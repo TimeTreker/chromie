@@ -12,6 +12,8 @@ import json
 import re
 from typing import Any
 
+from jsonschema import Draft202012Validator, validators
+from jsonschema.exceptions import ValidationError as SchemaValidationError
 from pydantic import ValidationError
 
 from shared.chromie_contracts.core_interpretation import (
@@ -62,6 +64,38 @@ from .planner_validation import (
     planner_contract_diagnostics,
 )
 from .prompt_projection import bounded_json
+
+
+def _one_matching_branch(validator, branches, instance, _schema):
+    matched = False
+    for branch in branches:
+        if next(validator.descend(instance, branch), None) is None:
+            if matched:
+                yield SchemaValidationError("Multiple branches matched")
+                return
+            matched = True
+    if not matched:
+        yield SchemaValidationError("No branch matched")
+
+
+def _any_matching_branch(validator, branches, instance, _schema):
+    for branch in branches:
+        if next(validator.descend(instance, branch), None) is None:
+            return
+    yield SchemaValidationError("No branch matched")
+
+
+_PlannerValidityChecker = validators.extend(
+    Draft202012Validator, {"oneOf": _one_matching_branch, "anyOf": _any_matching_branch},
+)
+
+
+def validate_fast_work_schema(schema: dict[str, Any], raw: dict[str, Any]) -> None:
+    """Check the complete contract before releasing Work; collect full diagnostics on rejection."""
+    # For valid plans, most union alternatives fail. Their first error rules them
+    # out without constructing a tree of every error in every nested alternative.
+    if not _PlannerValidityChecker(schema).is_valid(raw):
+        Draft202012Validator(schema).validate(raw)
 
 
 class CapabilityArgumentValidationError(PlannerDTOContractError):

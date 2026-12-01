@@ -367,6 +367,20 @@ class GoalDrivenRuntimeTests(unittest.TestCase):
         self.assertNotIn("fast", client.calls)
         self.assertFalse(result.metadata["work_reconciliation_required"])
 
+    def test_unselected_retained_work_preserves_the_planner_artifact(self):
+        coordinator = GoalDrivenRuntimeCoordinator(
+            agent_client=mock.Mock(), adapter=mock.Mock(),
+            policy=CognitiveRuntimePolicy(mode="apply"),
+        )
+        for plan in (respond_plan(), execute_plan()):
+            with self.subTest(disposition=plan.disposition):
+                result, status = asyncio.run(coordinator._apply_retained_work_reconciliation(
+                    plan=plan, activities=[{"origin": "retained_runtime", "activity_id": "other"}],
+                    turn_id="turn-no-change",
+                ))
+                self.assertEqual(status, "retained_work_unchanged")
+                self.assertEqual(result.model_dump(mode="json"), plan.model_dump(mode="json"))
+
     def test_retained_running_work_is_reused_only_by_explicit_planner_selection(self):
         class RetainedRuntime(FastAdvanceRuntime):
             async def reusable_request_snapshot(self, *, interaction_id, request_id):

@@ -11,17 +11,19 @@ The current focus remains Goal-driven single-authority architecture.
 
 | Axis | Current evidence |
 | --- | --- |
-| Implementation | The feature branch retains WHAT-only UMI. Planner selects identifiable dialogue, activated Memory or established scene records. The Host carries their identifiers into the SC need. At the point where Planner chooses evidence, its prompt now states which effects an ordinary spoken answer can deliver. The existing acquisition-stage rules and possessive-insensitive catalog search apply. Personal profile corrections and deletions respect the identified speaker and synchronize shared on-disk edits. |
-| Automatic verification | The branch local gate passed 176 benchmark tests, 4,433 main tests, 1,046 subtests and 20 legacy checks. 5 tests were skipped. Level A passed 45/45. The Planner revision matched all 6,000 frozen offline outcomes. All 14 current profile tests passed. |
-| Target validation | Eight frozen Planner requests improved from 5/8 to 7/8. The simulator twice delivered an honest limitation for both standalone singing and an unspecified reminder. The common 128 scored 93 complete, 12 partial and 23 failed, against 85 complete on the previous branch run and 94 on historical main. The additional 79 scored 43 complete, 13 partial and 23 failed, down from 45 complete. |
-| Deployment state | The original ten utterances and all 207 simulator scenarios ran with the fixed Gemma4 12B, the same role budgets, discarded audio and MuJoCo. The original Agent image was restored. Physical and release qualification remain open. |
+| Implementation | UMI owns WHAT. GA native decoding enforces referent-update preconditions. The streaming Planner chooses each outcome before selecting its evidence. The Host restores scoped observation IDs, short-circuits failed alternatives when validating a valid plan, and preserves plan identity when no retained work was selected. A material alternative marked by Planner enters the existing confirmation path. Native recognition of such alternatives remains unreliable. |
+| Automatic verification | The evaluated worktree passed 176 benchmark tests, 4,440 main tests, 1,168 subtests and 20 legacy Agent checks. Five tests were skipped and three warnings were reported. Level A passed 45/45. A replay of 421 archived Planner outputs preserved schema validity. Five real archive failures were accepted after the Host identity fix and five deliberately altered plans were still rejected. |
+| Target validation | The 128 common simulator cases scored 99 complete, 10 partial, 18 failed and one with insufficient direction evidence. Main scored 94 complete. Smoke was 21/22 versus 20/22, Core 72/96 versus 72/96, and Challenge 6/10 versus 2/10. The 79 additional cases scored 46 complete, 14 partial and 19 failed, against 43 complete on the previous feature revision. This library lacks a matched main run. |
+| Deployment state | The original ten inputs and both complete suites ran on the same Gemma 4 12B and 28 budgets with real services and simulated actions. Both suites ended safe-idle with stable service and source identity. The baseline Agent image was restored and the test services stopped. Physical audio, hardware and release qualification remain open. |
 
-The common suite passed 22/22 must-pass, 68/96 core and 3/10 challenge cases.
-Common and additional runs recorded eight and twelve integrity failures respectively.
-Early speech still promised medication reminders and child supervision before later
-disclosing the limitation. Food help still triggered unrequested milk delivery.
-The combined walking and singing cases also dropped supported Work. The feature revision
-retains this evidence for diagnosis. See [Handoff](../HANDOFF.md).
+The common runner mechanically accepted 117 cases on each branch. Six common
+feature cases and eleven additional cases recorded hard integrity failures. In
+C42, a deferred blink completed after the Shanghai forecast. Its completion
+event and the provider's default count of two prove the user outcome omitted
+from the runner's first execution summary. Eleven cases passed only on main
+and sixteen only on the feature. At least one utterance played twice in 18
+feature cases compared with two on main. [Handoff](../HANDOFF.md) locates the
+individual receipts, judgments and attribution.
 
 ## Social Cognition migration
 
@@ -60,26 +62,28 @@ This describes current intended ownership, not full conformance; see the open wo
 The [Roadmap](../ROADMAP.md#social-cognition-migration) owns delivery order.
 The [checkpoint](../DEVELOPMENT_CHECKPOINT.md) owns the active Issue and owner decisions.
 
-1. Preserve the distinction between evidence about a speaker and the requested property or effect.
-   Max and both visible bottles were grounded correctly. An unshown drawing still elicited
-   invented visual details. For child supervision, Planner identified the limitation but
-   early SC speech already accepted responsibility.
-2. Keep acquisition, offering a substitute and authorized delivery separate. The food replay
-   retained hunger through UMI and substituted milk in Planner. Inspect ingress and terminal
-   speech against executed Work and eliminate duplicate playback.
-3. Inspect cross-conversation personal facts at their first write. The simulated Chinese dog
-   and English allergy cases reached a new conversation with an empty profile. The separate
-   close-time candidate retained the expected volunteered fact in five cases across a reload, including
-   Hapi. Three of 19 final profiles were wrong or missing. All 19 substantive summaries
-   were withheld by the privacy contract. Resolving this remains a qualification requirement.
-4. Check compound effect coverage and actual dependency order. Existing contracts reject
-   illegal dependencies. The same-Goal sequence that needs a ready effect before a fresh
-   read remains open. Keep provider timeouts, SC generation limits and playback deadlines
-   separate from interpretation errors.
+1. Preserve the object and actor when UMI resolves an accepted offer or a change of
+   subject. In the original replay the milk offer reached UMI twice in context.
+   UMI emitted generic help, GA retained an unrelated marriage Goal and Planner
+   delivered water. Keep genuine consent, rejection and unanswered proposals distinct.
+2. Check that a record proves the specific effect or property. C94 and C95 cited the
+   speaker to answer about an unobserved drawing and shirt. C57 substituted a bottle
+   for pouring without consent. C36 and C128 promised unavailable effects.
+3. Reconcile delivered SC activities with the exact outstanding need. C37 repeated
+   a greeting after the first was delivered. C41 spoke a 214-second-old clock reading
+   again after handing over water. Inspect the 86 SC ingress deliberations against
+   nine on main before spending another full run.
+4. Inspect first writes and cross-session reads separately. Dog recall succeeded in
+   session and across conversations on this run. The shopping note was acknowledged
+   without a note write, and the stated allergy was omitted from the persistent fact
+   proposal. The separately evaluated session-close summary still fails its privacy
+   and content criteria. Voice and physical commissioning remain open.
 
 ## Evidence interpretation
 
-The 94/128 main, 76/128 older branch and 71/128 withdrawn experiment are retained historical
-reviews. The same model and budgets yielded different source selections after changes to the
-transaction. Read the paired cases, actual playback and provider receipts before attributing
-remaining failures to model weights. No current hardware or release evidence is claimed.
+The feature and main scores compare one run each on identical fixtures, observer,
+model and budgets on different dates. Only completed user outcomes count toward
+the score. The controlled fixed-input experiments isolate the Planner validation,
+decision order and archive repairs. The five-case net advantage does not assign
+every changed outcome to those repairs. No remaining case establishes an intrinsic
+model limit. Use [Handoff](../HANDOFF.md) to inspect the evidence before another run.

@@ -1463,7 +1463,11 @@ def _social_current_turn_output_guard(request: SocialCognitionRequest) -> str:
         return ""
     waiting_for_review = bool(value_review_responsibility_refs(request)) and not request.communication_needs
     pending = pending_work_responsibility_refs(request)
-    if pending and not waiting_for_review:
+    # Only a mixed turn needs the per-Responsibility exception for an
+    # independent reply. A wholly pending turn has no such reply to make.
+    if pending and not waiting_for_review and any(
+        item.local_ref not in pending for item in request.responsibilities
+    ):
         return (
             "\nCurrent-turn output guard: the Planner decision for these Responsibility refs "
             "is still pending: " + json.dumps(sorted(pending)) + ". For these refs, communicate "
@@ -1474,7 +1478,7 @@ def _social_current_turn_output_guard(request: SocialCognitionRequest) -> str:
             "own grounded interaction scope; do not turn a sibling reply into a commitment to "
             "the pending Work.\n"
         )
-    if waiting_for_review or pending_work_responsibility_refs(request):
+    if waiting_for_review or pending:
         return (
             "\nCurrent-turn output guard: this is interpretation ingress for task Work "
             "that Planner/Runtime has not established yet. If you speak now, acknowledge "

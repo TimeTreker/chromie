@@ -41,6 +41,10 @@ Work-start barrier. A required confirmation remains a causal barrier bound to th
 exact validated Plan/request; Social Cognition receives the established need and
 authors its words, while Host owns consent and expiry. A planning-input question
 likewise cites the Planner-owned gap; UMI interprets the next admitted user reply.
+For a material change marked by Planner, the hold covers the proposed Work even
+when the provider normally permits immediate execution. GA receives the pending
+question and its exact Goal scope when interpreting the reply. Only a matching
+affirmative decision can consume the token for execution.
 An initial communication result cannot predict an unfinished Planner decision.
 
 Use existing turn, Responsibility, Goal, Plan, request and Activity identities.

@@ -3365,18 +3365,21 @@ def test_current_turn_output_guard_keeps_task_acknowledgement_precommitment() ->
     from agent.app.social_cognition import _social_current_turn_output_guard
     from shared.chromie_contracts.core_interpretation import CognitiveResponsibilityProposal
 
-    current = request(context={"work_decision_pending": True, "pending_work_responsibility_refs": ["r1"]},
-        trigger="interpretation",
-        responsibilities=[CognitiveResponsibilityProposal(
-            local_ref="r1", outcome="bring the milk to the user",
+    job = CognitiveResponsibilityProposal(local_ref="r1", outcome="bring the milk", confidence=1.0)
+    greeting = CognitiveResponsibilityProposal(local_ref="r2", outcome="return the greeting", confidence=1.0)
 
-             confidence=1.0,
-        )],
-    )
-    guard = _social_current_turn_output_guard(current)
-    assert "Planner decision" in guard and "still pending" in guard
-    assert "No particular method, accepted task, future execution, started Work or result" in guard
-    assert "A receipt cannot fulfill their requested result" in guard
+    def guard(responsibilities, pending):
+        return _social_current_turn_output_guard(request(
+            trigger="interpretation", responsibilities=responsibilities,
+            context={"work_decision_pending": True, "pending_work_responsibility_refs": pending},
+        ))
+
+    whole_turn = guard([job], ["r1"])
+    assert "Use a receipt in the person's language that does not agree yet" in whole_turn
+    assert guard([job, greeting], ["r1", "r2"]) == whole_turn
+    mixed = guard([job, greeting], ["r1"])
+    assert 'is still pending: ["r1"]' in mixed
+    assert "Other independent Responsibilities retain their own grounded interaction scope" in mixed
 
 def test_current_turn_output_guard_keeps_direct_chat_compact() -> None:
     from agent.app.social_cognition import _social_current_turn_output_guard

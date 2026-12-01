@@ -315,7 +315,7 @@ def _responsibility_refs_first(node: Any, *, _seen: set[int] | None = None) -> N
     The model then writes a shared read for every Responsibility it serves instead of
     binding it to the one whose words it was writing (live 2026-10-15: one weather read
     for "will it rain" and "should I take an umbrella" was bound to the first only, and
-    Host rejected the turn). Order only; the offered values are unchanged.
+    Host rejected the turn). Project observation-backed answers after state expansion.
     Native alternatives reuse subtree objects; order each once per pass.
     """
     seen = set() if _seen is None else _seen
@@ -329,6 +329,12 @@ def _responsibility_refs_first(node: Any, *, _seen: set[int] | None = None) -> N
             first = ("role", "source_responsibility_refs")
             node["properties"] = {**{name: properties[name] for name in first},
                                   **{name: value for name, value in properties.items() if name not in first}}
+        if isinstance(properties, dict) and "supporting_facts" in properties:
+            # State expansion uses the canonical decision to require the right Activities.
+            # On the wire, the selected observation already distinguishes a perceived answer.
+            decision = properties["decision"]
+            if decision.get("enum") == ["answer_from_perception"]:
+                properties["decision"] = {**decision, "enum": ["answer"]}
         for value in node.values():
             _responsibility_refs_first(value, _seen=seen)
     elif isinstance(node, list):

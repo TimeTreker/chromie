@@ -754,6 +754,7 @@ class FastPlannerAdvance(BaseModel):
     schema_version: int = Field(default=1, ge=1)
     turn_id: str = Field(min_length=1, max_length=160)
     planner_tier: Literal["fast"] = "fast"
+    plan_relation: Literal["exact", "safe_adjustment", "alternative"] = "exact"
     disposition: PlanDisposition
     coverage: PlanCoverage
     covered_responsibility_refs: list[str] = Field(default_factory=list)
@@ -786,6 +787,11 @@ class FastPlannerAdvance(BaseModel):
     @model_validator(mode="after")
     def validate_advance_contract(self) -> "FastPlannerAdvance":
         authored_activity_roles = {item.role for item in self.activities}
+        if self.plan_relation != "exact" and (
+            self.disposition not in {"execute", "mixed"} or not self.reason_summary
+            or not any(item.role == "capability" and not item.deferred for item in self.activities)
+        ):
+            raise ValueError("a material alternative requires proposed Work and a reason for confirmation")
         if self.disposition == "execute" and "capability" not in authored_activity_roles:
             raise ValueError("executable Planner disposition requires a Capability Activity")
         if self.disposition == "mixed" and "capability" not in authored_activity_roles and len(

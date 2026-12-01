@@ -666,6 +666,7 @@ class _CognitiveScenarioClient:
 
         return FastPlannerAdvance(
             turn_id=str(request.sid),
+            plan_relation=plan.metadata.get("plan_relation", "exact"),
             disposition=plan.disposition,
             coverage=plan.coverage,
             covered_responsibility_refs=list(all_refs),

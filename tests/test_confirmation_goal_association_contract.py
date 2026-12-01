@@ -3,6 +3,7 @@ from __future__ import annotations
 import unittest
 from types import MethodType
 
+from agent.app.goal_association_prompt import build_association_prompt
 from orchestrator.orchestrator import VoiceAssistant
 from orchestrator.runtime.confirmation import ConfirmationDialogue
 from shared.chromie_contracts.core_interpretation import CognitiveWorkRequest
@@ -84,6 +85,9 @@ class ConfirmationGoalAssociationContractTests(unittest.IsolatedAsyncioTestCase)
         self.assertEqual(request.responsibilities[0].outcome, "yes")
         self.assertEqual(
             request.context["pending_confirmation_scope"],
-            {"confirmation_id": pending.confirmation_id, "goal_ids": ["goal-1"]},
+            {"confirmation_id": pending.confirmation_id, "goal_ids": ["goal-1"], "proposal": pending.prompt},
         )
         self.assertNotIn("route_decision", request.model_dump(mode="json"))
+        prompt = build_association_prompt(request, [])
+        self.assertIn(pending.prompt, prompt)
+        self.assertIn("goal-1", prompt)

@@ -294,7 +294,11 @@ def canonical_plan_from_fast_advance(
 
     outcomes: list[Any] = []
     unresolved = list(advance.unresolved)
-    plan_seed = json.dumps(advance.model_dump(mode="json"), sort_keys=True, separators=(",", ":"))
+    # Preserve the identity of previously accepted exact plans.
+    seed_fields = advance.model_dump(
+        mode="json", exclude={"plan_relation"} if advance.plan_relation == "exact" else set(),
+    )
+    plan_seed = json.dumps(seed_fields, sort_keys=True, separators=(",", ":"))
     plan_id = "fast_activity_plan_" + hashlib.sha256(plan_seed.encode()).hexdigest()[:20]
     needs: list[SocialCommunicationNeed] = []
     capability_indexes = [index for index, item in enumerate(advance.activities) if item.role == "capability"]
@@ -537,7 +541,9 @@ def canonical_plan_from_fast_advance(
         metadata={
             "resolver": "fast_planner_advance",
             "path_classification": "terminal",
-            "plan_relation": "exact",
+            "plan_relation": advance.plan_relation,
+            **({"user_confirmation_required": True, "reason": advance.reason_summary}
+               if advance.plan_relation != "exact" else {}),
             "task_list_revision": 1,
             "goal_grouped_task_list": True,
             "goal_ids_by_responsibility": refs_to_goals,

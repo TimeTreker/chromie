@@ -87,6 +87,12 @@ These values must coexist. A discourse referent therefore carries:
 A bounded focus stack orders currently salient referents without deleting
 background task-scoped referents.
 
+Goal Association may leave the referent update list empty. Its SGLang decoder requires
+an entity type and canonical value to introduce or correct a referent. Correction,
+focus, backgrounding and retirement also require at least one retained referent
+ID from the current scope. With an empty scope, introduction is the only available
+update.
+
 ## Neixiang and Chongqing example
 
 ### Existing Chongqing task

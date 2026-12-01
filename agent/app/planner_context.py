@@ -1073,6 +1073,9 @@ def recent_dialogue_prompt_projection(history: list[dict[str, Any]]) -> list[dic
     return records
 
 
+NO_SUPPORTING_RECORD = "no_supplied_record_establishes_this_answer"
+
+
 @dataclass
 class PlannerFactSources:
     """Request-local names for records already visible to this Planner invocation."""
@@ -1112,6 +1115,8 @@ class PlannerFactSources:
             if selected is None:
                 continue
             observed = [self.observation_ids[key] for key in selected if key in self.observation_ids]
+            if observed and decision["decision"] == "answer":
+                decision["decision"] = "answer_from_perception"
             decision["observed_refs"] = observed
             decision["answer_source"] = PERCEIVED_ANSWER_SOURCE if observed else OTHER_ANSWER_SOURCE
             sources = [self.context_ids[key] for key in selected if self.context_ids.get(key)]

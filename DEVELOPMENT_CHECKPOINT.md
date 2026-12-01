@@ -9,28 +9,36 @@ The current focus remains Goal-driven single-authority architecture.
 
 ## Active Issue — everyday live-cohort root-cause repairs
 
-The evaluated feature revision is based on `e3307868b`. Preserve WHAT-only UMI,
-Goal identity, Planner ownership of Work, SC wording and all 28 role-budget settings.
+The evaluated feature worktree was based on `ed80ec147`. Preserve WHAT-only UMI,
+Goal identity, Planner ownership of Work, SC wording and all 28 role budgets.
 
-## Resume point — Planner evidence and memory
+## Resume point — Planner evidence, delivery and working memory
 
-In the main C30 trace the retired media output category excluded scene-based answers and
-Planner identified the missing singing provider. On the branch UMI preserved the same
-requested effect. Planner instead listed no ability needs and cited the current speaker.
-The established observation ID passed Host validation and SC promised a performance.
-The current Planner prompt states the delivery scope of ordinary words where it selects
-evidence. Catalog search, validation, decision Schema and model profiles are unchanged.
+For C38 and C41, UMI and GA preserved both user outcomes. Planner recognized
+the delivery and information abilities but selected an observation as if it
+fulfilled physical delivery, then assigned both activities to the other Goal.
+Evaluating nested alternatives in the Host also exceeded the time available for
+valid handoff. One fixed-input change to instructions still failed. Putting the
+decision first alone lost bottle citations. The retained encoding lets the model
+choose work or an answer before supplying its source, including an explicit
+absence of support. The Host maps selected observations back to the canonical
+perceptual answer. Full rejection diagnostics and execution rules remain in force.
 
-The two archived failures now identify missing performance and reminder providers.
-Five controls remained correct, including same-session recall of Max and counting two
-bottles. The unshown drawing remains wrong. Both repaired cases passed focused simulation
-and the subsequent common suite. The common suite improved from 85 to 93 complete and
-the additional suite declined from 45 to 43. Main had 94 on the common suite. The
-original food follow-up now answered, but the prior turn retrieved milk without the
-user asking for delivery. Separate reminders and child supervision still attracted
-unsupported early promises. For a new compound-work failure and an arithmetic error,
-reverting just the prompt on identical requests also produced incorrect plans.
-[Handoff](HANDOFF.md) points to the paired outputs and every case judgment.
+Milk delivery and the Beijing forecast both completed in the common run.
+Fetching water and reading the clock also ran independently, but SC repeated
+the stale reading after the water handover. C30 disclosed the missing singing
+capability. In C42, later planner re-entry dispatched the required two blinks
+after the weather read. The simulator completion event is outside the first-batch
+observation summary. Across the shared 128 cases, the feature recovered 8/14
+previous main-only passes and kept 10/13 previous feature-only passes.
+
+In the original ten-turn replay, a no-op retained-work reconciliation had changed
+the fingerprint of an existing Planner artifact. Returning the original when no
+reuse or cancellation was selected removed five real archive failures. All
+ten inputs completed in the new replay. The agreed milk was still lost at UMI
+and water was handed over. Historical unrelated Goal associations and insufficient
+argument provenance also remain visible. See the paired cause tables in
+[Handoff](HANDOFF.md).
 
 The protected store now preserves two people's records with the same attribute, rechecks the
 disk when managers share the file, respects the requester when forgetting, and rolls back
@@ -52,7 +60,7 @@ substantive summary. Hapi survived a restart and remained visible only to the bo
   or communication motivation. Do not remove failed cases to raise reported quality.
 - Current keep-going completes diagnosis but waives no hard gate. Next general repairs
   follow STATUS in existing owners; global cardinality/meaning/lifecycle changes require
-  an explicit concrete amendment. The eight authorized iterations have ended.
+  an explicit concrete amendment. The owner capped this comparison at eight optimization iterations.
 
 - 2026-10-26: personality and social expression are one configurable character style; the factory Chromie is
   lively and cute (`lively_cute`, `lively` preset). SC orchestrates Soridormi skills, never motions (2026-10-25).

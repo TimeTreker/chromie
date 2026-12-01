@@ -1182,9 +1182,10 @@ class GoalDrivenRuntimeCoordinator:
 
     def with_runtime_confirmation_need(self, plan: CanonicalPlan) -> CanonicalPlan:
         """Add the Runtime-owned confirmation need for steps that need the person's yes."""
+        material_change = plan.metadata.get("plan_relation") in {"safe_adjustment", "alternative"}
         confirmation_steps = [step for step in plan.steps
             if not step.metadata.get("value_withheld")
-            and (self.adapter.interaction_runtime.capability_definition(step.capability_id).requires_confirmation
+            and (material_change or self.adapter.interaction_runtime.capability_definition(step.capability_id).requires_confirmation
                  or step.metadata.get("value_confirmation_required"))]
         value_question = next((step.metadata["value_judgment"] for step in confirmation_steps
             if step.metadata.get("value_confirmation_required")), None)
@@ -1195,6 +1196,8 @@ class GoalDrivenRuntimeCoordinator:
                     reference_id=plan.plan_id, source_goal_ids=list(dict.fromkeys(
                         goal_id for step in confirmation_steps for goal_id in step.source_goal_ids)),
                     delivery_phase="pre_action", facts={"provider_confirmation_steps": [step.model_dump(mode="json") for step in confirmation_steps],
+                        **({"plan_relation": plan.metadata["plan_relation"], "reason": plan.metadata.get("reason") or plan.goal_summary}
+                           if material_change else {}),
                         **({"value_question": value_question} if value_question else {})},
                 )]})
         return plan
@@ -1527,6 +1530,8 @@ class GoalDrivenRuntimeCoordinator:
             if step.reuse_activity_id in retained_by_id
         }
         cancelled = set(plan.cancel_activity_ids).intersection(retained_by_id)
+        if not selected and not cancelled:
+            return plan, "retained_work_unchanged"
         if cancelled.intersection(selected):
             raise ValueError("one Activity cannot be both reused and cancelled")
         checked = set(selected) | cancelled
@@ -1612,7 +1617,7 @@ class GoalDrivenRuntimeCoordinator:
                 **plan.metadata,
                 "retained_work_reconciliation_only": bool(selected) and len(selected) == len(plan.steps),
             },
-        }), "retained_work_delta_applied" if cancelled else "retained_work_reused" if selected else "retained_work_unchanged"
+        }), "retained_work_delta_applied" if cancelled else "retained_work_reused"
 
     @staticmethod
     def _is_direct_spoken_association(
@@ -2523,7 +2528,8 @@ class GoalDrivenRuntimeCoordinator:
         run.ready_fast_capability_status = "prepared_until_canonical_validation"
         capability_activities = [item for item in run.fast_advance.activities
                                  if isinstance(item, FastPlannerCapabilityActivity) and not item.deferred]
-        if self.policy.mode == "apply" and capability_activities and not self._goal_planning_started(run) and not any(
+        if (self.policy.mode == "apply" and run.fast_advance.plan_relation == "exact"
+            and capability_activities and not self._goal_planning_started(run)) and not any(
             item.role != "capability" and item.timing == "sequential" for item in run.fast_advance.activities
         ):
             eligible = await self.adapter.interaction_runtime.prepare_fast_planner_capability_activities(

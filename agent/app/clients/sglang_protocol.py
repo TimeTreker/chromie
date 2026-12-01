@@ -397,6 +397,34 @@ def _ga_relationship_branches(schema: dict[str, Any]) -> None:
     association["oneOf"] = branches
 
 
+def _bound_ga_referent_updates(schema: dict[str, Any]) -> None:
+    """Expose the existing referent-update DTO preconditions to native decoding."""
+    definitions = schema.get("$defs", {})
+    template = definitions.get("GoalAssociationModelReferentUpdate")
+    if not isinstance(template, dict) or "properties" not in template:
+        return
+    targets = template["properties"]["target_referent_ids"]["items"].get("enum")
+    introduce = copy.deepcopy(template)
+    fields = introduce["properties"]
+    fields["operation"]["enum"] = ["introduce"]
+    for name in ("entity_type", "canonical_value"):
+        fields[name]["minLength"] = 1
+        introduce["required"].append(name)
+    if targets == []:
+        fields["target_referent_ids"] = {"type": "array", "items": {"type": "string"}, "maxItems": 0}
+        definitions["GoalAssociationModelReferentUpdate"] = introduce
+        return
+
+    correct = copy.deepcopy(introduce)
+    correct["properties"]["operation"]["enum"] = ["correct"]
+    change_focus = copy.deepcopy(template)
+    change_focus["properties"]["operation"]["enum"] = ["focus", "background", "retire"]
+    for branch in (correct, change_focus):
+        branch["properties"]["target_referent_ids"]["minItems"] = 1
+        branch["required"].append("target_referent_ids")
+    definitions["GoalAssociationModelReferentUpdate"] = {"oneOf": [introduce, correct, change_focus]}
+
+
 def _openai_response_format(response_format: Any) -> dict[str, Any] | None:
     if response_format == "text":
         return None
@@ -404,6 +432,8 @@ def _openai_response_format(response_format: Any) -> dict[str, Any] | None:
         return {"type": "json_object"}
     if isinstance(response_format, dict):
         schema, _ = candidate_compatible_schema(response_format)
+        if schema.get("title") in {"GoalSegmentationModelOutput", "GoalAssociationModelOutput"}:
+            _bound_ga_referent_updates(schema)
         if schema.get("title") == "GoalAssociationModelOutput":
             _bound_ga_ownership_rows(schema)
             _complete_ga_change_branches(schema)

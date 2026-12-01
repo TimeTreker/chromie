@@ -259,6 +259,7 @@ async def resolve_pending_confirmation_meaning(
         "pending_confirmation_scope": {
             "confirmation_id": pending.confirmation_id,
             "goal_ids": sorted(pending_goal_ids),
+            "proposal": pending.prompt,
         },
     }
     request = CognitiveWorkRequest(

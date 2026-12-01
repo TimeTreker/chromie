@@ -366,7 +366,7 @@ open: the current native replay also exposes a correctly typed information/statu
 Goal being assigned unrelated physical Work, and a repeated nod reaching a Runtime
 parallel-contract rejection. Structural acceptance alone does not qualify these Plans.
  A Responsibility that
-could be a limitation first states `needed_abilities_fit`: `true` offers `work`, `answer`
+could be a limitation states `needed_abilities_fit`: `true` offers `work`, `answer`
 or `clarify`, `false` only `unavailable`, and the DTO rejects any other pairing (an uncertain
 referent whose abilities fit is a clarification, not a limitation). A turn-span argument
 citation is offered only inside the source words of a Responsibility the Capability can
@@ -377,9 +377,11 @@ outcome span before validation (`metadata.citation_reanchoring`). Identical idem
 they wait for the same state-changing Activities. When established perception is available, the streaming Planner selects the supporting records for
 each eligible Responsibility in `supporting_facts`. Local references identify recent admitted user
 statements, role-visible activated memory entries, or established perception interpretations.
-A perceptual answer selects one to eight distinct observations and decides `answer_from_perception`.
-For other decisions the model selects one context record or `other` for work, knowledge or an
-evidence gap. The Host resolves these references within the same request after native validation.
+The model emits the Responsibility decision before its supporting records. A wire `answer`
+with one to eight distinct observation references restores the canonical `answer_from_perception`.
+For a context-grounded answer the model selects the relevant context record. Work, general
+knowledge or an evidence gap can select `no_supplied_record_establishes_this_answer`.
+The Host resolves these references within the same request after validation.
 The canonical decision carries the exact observation IDs in `observed_refs`. An ordinary answer
 carries an empty observation list. When a selected context record has a source ID, the Host retains
 it by Responsibility in the response Need's `facts.context_source_ids`. Each uniform disposition

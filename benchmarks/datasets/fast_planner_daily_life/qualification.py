@@ -414,12 +414,15 @@ def declared_needed_abilities_fit(reply: Any, response_format: Any) -> Any:
             item = {"answer_source": OTHER_ANSWER_SOURCE, "observed_refs": [], **item}
         if (ref in fact_refs and isinstance(item, dict) and item.get("decision") in {"work", "clarify", "unavailable"}
                 and not {"supporting_facts", "answer_source", "observed_refs"}.intersection(item)):
-            item = {"supporting_facts": ["other"], **item}
+            from agent.app.planner_context import NO_SUPPORTING_RECORD
+            item = {"supporting_facts": [NO_SUPPORTING_RECORD], **item}
         if (ref in refs and isinstance(item, dict) and "needed_abilities_fit" not in item
                 and item.get("decision") != "answer_from_perception"):
             head = {key: value for key, value in item.items() if key in {"answer_source", "observed_refs", "supporting_facts"}}
             item = {**head, "needed_abilities_fit": item.get("decision") != "unavailable",
                     **{key: value for key, value in item.items() if key not in head}}
+        if ref in fact_refs and isinstance(item, dict) and item.get("decision") == "answer_from_perception":
+            item = {**item, "decision": "answer"}
         declared[ref] = item
     return {**reply, "responsibility_decisions": declared}
 

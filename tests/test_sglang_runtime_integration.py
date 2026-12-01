@@ -71,6 +71,42 @@ def test_schema_passes_visit_shared_nodes_once_without_changing_the_wire(stage):
 
 
 class SGLangProtocolTests(unittest.TestCase):
+    def test_decoder_referent_operations_require_their_own_inputs(self):
+        import copy
+        from jsonschema import Draft202012Validator
+
+        from agent.app.goal_association_contract import GoalSegmentationModelOutput
+        from agent.app.goal_association_schema import goal_association_response_schema
+
+        description = {"entity_type": "object", "canonical_value": "the red book"}
+        for retained in ([], [{"referent_id": "book"}]):
+            schema = goal_association_response_schema(
+                GoalSegmentationModelOutput, [], retained, responsibility_refs=["r1"],
+            )
+            original = copy.deepcopy(schema)
+            payload = build_sglang_chat_payload(
+                model="fixed", messages=[], compute_class=CognitionComputeClass.INTERACTIVE,
+                options={}, response_format=schema, stream=False, priority_step=100,
+            )
+            self.assertEqual(schema, original)
+            wire = payload["response_format"]["json_schema"]["schema"]
+            check = Draft202012Validator(wire["$defs"]["GoalAssociationModelReferentUpdate"])
+            for op in ("introduce", "correct", "focus", "background", "retire"):
+                needs_value = op in ("introduce", "correct")
+                for target in (None, [], ["book"], ["unknown"]):
+                    for value in ({}, description, {**description, "canonical_value": ""}):
+                        update = {"operation": op, "confidence": 1.0, **value}
+                        if target is not None:
+                            update["target_referent_ids"] = target
+                        valid_target = (op == "introduce" and not target) or (
+                            bool(retained) and target == ["book"]
+                        )
+                        with self.subTest(op=op, retained=retained, target=target, value=value):
+                            self.assertEqual(
+                                check.is_valid(update),
+                                valid_target and (not needs_value or value == description),
+                            )
+
     def test_planner_and_skill_wire_preserve_shapes_and_original_validation(self) -> None:
         import copy
         from jsonschema import Draft202012Validator

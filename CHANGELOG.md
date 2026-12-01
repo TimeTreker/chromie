@@ -5,6 +5,17 @@ remains available in Git history.
 
 ## Unreleased
 
+### Preserve Planner work decisions, evidence and archive identity
+
+- Select the required effect before its supporting record, retain canonical
+  observation references, and short-circuit nested validation for valid plans.
+- Preserve plan identity during no-op retained-work reconciliation. Enforce GA
+  referent preconditions during native decoding and bind material proposals to
+  the existing confirmation path.
+- Complete the original replay and both simulator cohorts. The feature delivered
+  99/128 shared cases against 94/128 on main, with remaining integrity, memory,
+  consent and duplicate-speech failures recorded in the handoff.
+
 ### Ground speech-only delivery in Planner evidence decisions
 
 - Identify missing providers for requested effects when an ordinary answer cannot fulfill

@@ -4,10 +4,13 @@ import copy
 from typing import Any
 import pytest
 from jsonschema import Draft202012Validator
+from jsonschema.exceptions import ValidationError as SchemaValidationError
 from agent.app.capabilities.catalog import CatalogCapability
 from agent.app.planner import PlannerResolver
 from agent.app.planner_model_contract import PlannerDTOContractError
-from agent.app.planner_fast_validation import AuthoritativeGroundingValidationError, validate_fast_advance_output
+from agent.app.planner_fast_validation import (
+    AuthoritativeGroundingValidationError, validate_fast_advance_output, validate_fast_work_schema,
+)
 from agent.app.planner_prompt import fast_advance_capability_prompt_projection, fast_advance_layered_prompt, fast_advance_semantic_capability_projection, fast_advance_streaming_capability_prompt_projection, fast_responsibility_decision_projection, fast_streaming_advance_system_prompt, planner_interaction_context_projection
 from agent.app.planner_schema import fast_streaming_advance_response_schema
 from orchestrator.runtime.cognitive_runtime import (
@@ -58,6 +61,30 @@ class _StreamingModel:
 
 def _request() -> CognitiveWorkRequest:
     return CognitiveWorkRequest(sid='turn-stream', text='你好', language='zh-CN', responsibilities=[CognitiveResponsibilityProposal(local_ref='reply', outcome='reply to the greeting',  confidence=0.98)], interpretation_confidence=0.98, context={})
+
+
+@pytest.mark.parametrize(("value", "accepted"), [
+    (2, True), ("read", True), (1, False), ("unknown", False), (True, False),
+])
+def test_fast_work_schema_preserves_exclusive_matches_and_failure_details(value, accepted):
+    schema = {
+        "$defs": {"positive": {"type": "integer", "minimum": 1}},
+        "properties": {"selection": {"oneOf": [
+            {"$ref": "#/$defs/positive"},
+            {"anyOf": [{"const": 1}, {"const": "read"}, {"type": "string", "pattern": "^read$"}]},
+        ]}},
+    }
+    raw = {"selection": value}
+    if accepted:
+        validate_fast_work_schema(schema, raw)
+        return
+    with pytest.raises(SchemaValidationError) as standard:
+        Draft202012Validator(schema).validate(raw)
+    with pytest.raises(SchemaValidationError) as actual:
+        validate_fast_work_schema(schema, raw)
+    assert actual.value.message == standard.value.message
+    assert actual.value.absolute_path == standard.value.absolute_path
+    assert [e.message for e in actual.value.context] == [e.message for e in standard.value.context]
 
 
 def test_capability_argument_decoder_order_matches_sorted_catalog_recursively():

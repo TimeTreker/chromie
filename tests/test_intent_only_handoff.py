@@ -12,7 +12,7 @@ from agent.app.cognitive_core.user_meaning_interpreter.model_interpreter import 
 from agent.app.cognitive_core.user_meaning_interpreter.schema import UserMeaningInterpretationRequest
 from agent.app.capabilities.catalog import CatalogCapability
 from agent.app.planner import PlannerResolver
-from agent.app.planner_context import fast_capability_context
+from agent.app.planner_context import NO_SUPPORTING_RECORD, fast_capability_context
 from agent.app.goal_association import GoalAssociationResolver
 from orchestrator.runtime.cognitive_runtime import GoalDrivenRuntimeCoordinator
 from shared.chromie_contracts.core_interpretation import CognitiveWorkRequest
@@ -1285,9 +1285,9 @@ def perceived_answer(selected, decision, authored=False):
     (True, [], "answer_from_perception", False, False, False),
     (True, ["observation2"], "answer_from_perception", False, False, False),  # provisional
     (False, ["observation1"], "answer_from_perception", False, False, False),
-    (True, ["other"], "answer", False, False, False),  # ordinary answer needs its delivery activity
+    (True, [NO_SUPPORTING_RECORD], "answer", False, False, False),  # ordinary answer needs its delivery activity
     (True, ["observation1"], "answer_from_perception", True, False, False),  # Host writes it
-    (True, ["other", "observation1"], "answer_from_perception", False, False, False),
+    (True, [NO_SUPPORTING_RECORD, "observation1"], "answer_from_perception", False, False, False),
     (True, None, "answer_from_perception", False, False, False),
 ])
 async def test_information_already_perceived_is_answered_from_the_cited_observation(
@@ -1314,6 +1314,10 @@ async def test_information_already_perceived_is_answered_from_the_cited_observat
         options=None, response_format=model.packets[0][1]["response_format"],
         stream=True, priority_step=1,
     )
+    if seen:
+        decisions = model.packets[0][1]["response_format"]["properties"]["responsibility_decisions"]
+        branches = decisions["properties"]["r1"]["oneOf"]
+        assert all(list(branch["properties"])[:2] == ["decision", "supporting_facts"] for branch in branches)
     sent = declared_ability_needs(raw, model.packets[0][1]["response_format"])
     errors = list(Draft202012Validator(payload["response_format"]["json_schema"]["schema"]).iter_errors(sent))
     assert (not errors) is decoder_ok, errors[:1]

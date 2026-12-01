@@ -215,6 +215,18 @@ def build_association_prompt(
     request: CognitiveWorkRequest, candidate_goals: list[dict[str, Any]],
 ) -> str:
     """UMI owns current meaning; GA only associates it with retained Goal history."""
+    confirmation = request.context.get("pending_confirmation_scope")
+    pending_question = ""
+    if isinstance(confirmation, dict) and confirmation.get("goal_ids") and confirmation.get("proposal"):
+        pending_question = (
+            "\nThe following proposal is awaiting this person's decision. Interpret the present reply "
+            "against this specific proposal. Explicit agreement to the proposed work is confirm; "
+            "declining or withdrawing the request is reject. A different request, a question, "
+            "partial agreement or a changed condition does not authorize the proposal. Retain the "
+            "actual meaning and target Goal IDs. Pending proposal JSON:\n"
+            + required_json({"goal_ids": confirmation["goal_ids"], "proposal": confirmation["proposal"]},
+                            None, label="Pending confirmation")
+        )
     return (
         "Compare every accepted current UMI Responsibility with the supplied retained Goal "
         "candidates. GA is association-only: for each Responsibility, either emit one exact "
@@ -260,6 +272,7 @@ def build_association_prompt(
         + "\nAccepted dialogue JSON:\n"
         + bounded_json(association_dialogue_projection(request.history or request.context.get("history") or []), 1400)
         + "\n" + immutable_source_turn_prompt(request)
+        + pending_question
     )
 
 

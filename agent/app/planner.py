@@ -94,6 +94,7 @@ from .planner_fast_validation import (
     reanchor_turn_citations_to_outcomes,
     project_responsibility_decisions,
     validate_fast_advance_output,
+    validate_fast_work_schema,
     validate_work_reuse_selection,
 )
 from .planner_fallback import materialize_planner_failure, materialize_planner_unavailable
@@ -276,9 +277,8 @@ class PlannerResolver:
                 if searched:
                     loaded_ids = tuple(searched)
                     continue
-                from jsonschema import Draft202012Validator
                 raw = parse_fast_work_document(raw_text)
-                Draft202012Validator(schema).validate(raw)
+                validate_fast_work_schema(schema, raw)
                 context_sources = fact_sources.restore_decisions(raw)
                 final_needs = take_ability_needs(
                     raw, loaded_capability_ids=loaded_capability_ids,

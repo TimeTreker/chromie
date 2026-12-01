@@ -23,6 +23,7 @@ from shared.chromie_contracts.user_turn import user_turn_source_tokens
 from .prompt_projection import bounded_json, required_json
 from .planner_grounding import provider_resolves_required_source
 from .planner_context import (
+    NO_SUPPORTING_RECORD,
     PlannerFactSources,
     PlannerGoalContext,
     canonical_goal_grounding,
@@ -175,7 +176,7 @@ UNRESOLVED_MEANING_PROMPT = (
 FAST_PERCEIVED_ANSWER_PROMPT = (
     "When a current situation.interpretations entry already observes what an information "
     "Responsibility asks (for example whether something is here, or where it is), that observation "
-    "is its Evidence: cite each observation used and decide answer_from_perception. "
+    "is its Evidence: ground the answer in each observation used. "
     "No Capability is needed to check, fetch or confirm an already observed fact. Beside executable "
     "Work, still author that Responsibility's complete_response Need with its position and explicit "
     "timing relative to Work; Host carries the cited observations, never chooses that order. "
@@ -1071,7 +1072,7 @@ def fast_advance_layered_prompt(
             "Use supporting_facts only as evidence of the fact being answered. Seeing the requester cannot support a performance. "
             "A dialogue record "
             "supplies what the person actually said. An observation supplies only its stated property and "
-            "value. For an aggregate select every observation used. Use other for information from "
+            f"value. For an aggregate select every observation used. Use {NO_SUPPORTING_RECORD} for information from "
             "general knowledge, insufficient evidence or new provider work. Do not count reviewing "
             "supplied records as an external ability.\n"
         )
@@ -1254,7 +1255,7 @@ def fast_streaming_advance_system_prompt() -> str:
         "four situations. (1) The sender told you its tracking code and now asks what code they gave you: "
         "ability_needs=[], decision=answer, ground the response in their statement. (2) Its current label is "
         "visible and the observations supply the requested code: ability_needs=[], "
-        "decision=answer_from_perception, cite the observations that establish the code. (3) They ask whether "
+        "ground the answer in the observations that establish the code. (3) They ask whether "
         "it has arrived and a tracking provider can check: request that read, decision=work, with the parcel "
         "and time scoped to their question. (4) They ask what was inside yesterday, but only the outside is "
         "visible and there is no record: the contents are unknown. Answer with that evidence gap, without "

@@ -21,7 +21,7 @@ from shared.chromie_contracts.plan import (
 
 from .planner_native_schema import REENTRY_DECISION_STATE_MAX_GOALS, reentry_assignment_states, _responsibility_refs_first, native_need_timing_schema, native_communication_parallel_contract
 from .planner_native_schema import share_planner_source_contracts
-from .planner_context import PlannerFactSources
+from .planner_context import NO_SUPPORTING_RECORD, PlannerFactSources
 from .planner_validation import _capability_acquires_information
 from .planner_fast_validation import fast_capability_acquires_information
 from .planner_grounding import (
@@ -2186,11 +2186,11 @@ def fast_advance_response_schema(
                             basis = {**citations, "items": {"type": "string", "enum": keys}}
                         else:
                             basis = {"type": "array", "minItems": 1, "maxItems": 1, "items": {
-                                "type": "string", "enum": [*fact_sources.context_ids, "other"]}}
-                        branch["properties"] = {"supporting_facts": basis, **properties}
-                        branch["required"] = [
-                            "supporting_facts", *[k for k in branch["required"] if k not in {"answer_source", "observed_refs"}],
-                        ]
+                                "type": "string", "enum": [*fact_sources.context_ids, NO_SUPPORTING_RECORD]}}
+                        branch["properties"] = {
+                            "decision": properties.pop("decision"), "supporting_facts": basis, **properties,
+                        }
+                        branch["required"] = list(branch["properties"])
             per_ref[ref] = copy.deepcopy(branches[0]) if len(branches) == 1 else {"oneOf": copy.deepcopy(branches)}
         decisions_schema.clear()
         decisions_schema.update({
