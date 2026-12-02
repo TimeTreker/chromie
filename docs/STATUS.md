@@ -11,19 +11,10 @@ The current focus remains Goal-driven single-authority architecture.
 
 | Axis | Current evidence |
 | --- | --- |
-| Implementation | UMI owns WHAT. GA native decoding enforces referent-update preconditions. The streaming Planner chooses each outcome before selecting its evidence. The Host restores scoped observation IDs, short-circuits failed alternatives when validating a valid plan, and preserves plan identity when no retained work was selected. A material alternative marked by Planner enters the existing confirmation path. Native recognition of such alternatives remains unreliable. |
-| Automatic verification | The evaluated worktree passed 176 benchmark tests, 4,440 main tests, 1,168 subtests and 20 legacy Agent checks. Five tests were skipped and three warnings were reported. Level A passed 45/45. A replay of 421 archived Planner outputs preserved schema validity. Five real archive failures were accepted after the Host identity fix and five deliberately altered plans were still rejected. |
-| Target validation | The 128 common simulator cases scored 99 complete, 10 partial, 18 failed and one with insufficient direction evidence. Main scored 94 complete. Smoke was 21/22 versus 20/22, Core 72/96 versus 72/96, and Challenge 6/10 versus 2/10. The 79 additional cases scored 46 complete, 14 partial and 19 failed, against 43 complete on the previous feature revision. This library lacks a matched main run. |
-| Deployment state | The original ten inputs and both complete suites ran on the same Gemma 4 12B and 28 budgets with real services and simulated actions. Both suites ended safe-idle with stable service and source identity. The baseline Agent image was restored and the test services stopped. Physical audio, hardware and release qualification remain open. |
-
-The common runner mechanically accepted 117 cases on each branch. Six common
-feature cases and eleven additional cases recorded hard integrity failures. In
-C42, a deferred blink completed after the Shanghai forecast. Its completion
-event and the provider's default count of two prove the user outcome omitted
-from the runner's first execution summary. Eleven cases passed only on main
-and sixteen only on the feature. At least one utterance played twice in 18
-feature cases compared with two on main. [Handoff](../HANDOFF.md) locates the
-individual receipts, judgments and attribution.
+| Implementation | UMI supplies the requested outcome. Planner counts a response beside executable Work when the user also wants an answer or utterance. SC can give a routine receipt while Planner is pending. At a Work result, SC compares the evidence with the delivered acts for that turn. The existing confirmation, validation and single-delegation rules still apply. |
+| Automatic verification | The evaluated implementation passed 176 benchmark tests, 4,440 main tests, 1,168 subtests and 20 legacy Agent checks. Five tests skipped and three warnings were emitted. Level A passed 45/45. The 31 frozen SC requests passed Schema, DTO and Host validation. Matched Planner probes included 13 requests across 12 scenarios. |
+| Target validation | Common simulator cases scored 103/128 complete (9 partial and 16 failed), against 99 on the previous feature and 94 on main. Smoke/Core/Challenge were 20/22, 78/96 and 5/10, compared with 21/22, 72/96 and 6/10 on the previous feature and 20/22, 72/96 and 2/10 on main. SC deep calls were 0/86/9 and cases with identical repeated playback were 7/18/2 in candidate/previous/main order. The additional 79 cases scored 40 complete, 15 partial and 24 failed, against 46 complete on the previous feature. The last 64 cases required a separate run after preflight rejected them. This group has no matched main total. The two suites together delivered 143/207 against 145/207 previously. The owner approved delivery of this diagnostic candidate on the feature branch. |
+| Deployment state | The original ten inputs, common cases and extension cases used the same Gemma 4 12B and 28 budgets with real services and simulated actions. The original replay completed ten notifications, including a terminal Planner error. The remaining hard failures preclude release. The original Agent image was restored and test services stopped. |
 
 ## Social Cognition migration
 
@@ -62,28 +53,28 @@ This describes current intended ownership, not full conformance; see the open wo
 The [Roadmap](../ROADMAP.md#social-cognition-migration) owns delivery order.
 The [checkpoint](../DEVELOPMENT_CHECKPOINT.md) owns the active Issue and owner decisions.
 
-1. Preserve the object and actor when UMI resolves an accepted offer or a change of
-   subject. In the original replay the milk offer reached UMI twice in context.
-   UMI emitted generic help, GA retained an unrelated marriage Goal and Planner
-   delivered water. Keep genuine consent, rejection and unanswered proposals distinct.
-2. Check that a record proves the specific effect or property. C94 and C95 cited the
-   speaker to answer about an unobserved drawing and shirt. C57 substituted a bottle
-   for pouring without consent. C36 and C128 promised unavailable effects.
-3. Reconcile delivered SC activities with the exact outstanding need. C37 repeated
-   a greeting after the first was delivered. C41 spoke a 214-second-old clock reading
-   again after handing over water. Inspect the 86 SC ingress deliberations against
-   nine on main before spending another full run.
-4. Inspect first writes and cross-session reads separately. Dog recall succeeded in
-   session and across conversations on this run. The shopping note was acknowledged
-   without a note write, and the stated allergy was omitted from the persistent fact
-   proposal. The separately evaluated session-close summary still fails its privacy
-   and content criteria. Voice and physical commissioning remain open.
+1. Preserve the user's need in offers and their acceptance. In the original replay
+   UMI understood hunger, but SC proposed water. The user accepted that offer and
+   Runtime delivered water. The final follow-up produced a Planner capability
+   step with no accepted matching ability. Host rejected it and notified the user.
+2. Reconcile speech with current Work and already delivered acts. C37 and C38
+   paraphrased earlier information. C41 restated a 208-second-old clock reading
+   as current. Seven cases repeated exact chunks. Among 167 identified turns,
+   112 opened with one of the two generic waiting phrases, up from 82. C8
+   acknowledged an identified ambiguity without asking the needed question.
+3. Preserve feasible components and validate the actual effect. C39 lost the
+   requested nod beside unavailable coffee. C57 reported pouring after only a
+   bottle delivery. C94 and C95 described unobserved visual details.
+4. Check first writes and later reads separately. C83 recalled Max within a
+   session, but C84 failed across conversations after the first SC call omitted
+   the stated dog name from its personal-fact proposal. The independent
+   session-close candidate still has content and privacy blockers. Voice and
+   physical commissioning remain open.
 
 ## Evidence interpretation
 
-The feature and main scores compare one run each on identical fixtures, observer,
-model and budgets on different dates. Only completed user outcomes count toward
-the score. The controlled fixed-input experiments isolate the Planner validation,
-decision order and archive repairs. The five-case net advantage does not assign
-every changed outcome to those repairs. No remaining case establishes an intrinsic
-model limit. Use [Handoff](../HANDOFF.md) to inspect the evidence before another run.
+Each score describes observed outcomes on the frozen fixtures and settings on its
+test date. Weather responses and live context may differ. Fixed-input replays
+support a prompt contribution to excess social deliberation. The full run gained
+nine previous failures and lost five previous passes. It does not isolate model
+weights as the cause of residual errors. [Handoff](../HANDOFF.md) links the evidence.

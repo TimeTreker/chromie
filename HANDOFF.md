@@ -7,42 +7,42 @@ Replace current facts; history remains in Git and [CHANGELOG](CHANGELOG.md).
 
 ## Current snapshot
 
-The diagnostic feature is `codex/sc-context-budget-failure-notice` in
-`/home/chromie/github/chromie`. The evaluated worktree was based on
-`ed80ec147`. Main's retained comparator is `55f5587d4`. The bound feature
-Agent source digest is `ac72d3639a71985d1cae603ae40f1104dd433e591914ce8ffa2f82ce04a1850f`.
-The common runtime identity is `6d59f2705ecdd70581317424018335d39aeeaa46f1205c6cd4fd3af0ce00b6cc`.
+The evaluated worktree used `codex/sc-context-budget-failure-notice` at parent
+`83970ef7b` in `/home/chromie/github/chromie`. The retained main comparison is
+`55f5587d4`. Agent source digest is
+`99e408978e12e48b6d727db8ba370f9425a53aef4d0fd3b82f864efa13f74d21`.
+The common run identity is `93fdc49c38bd563200d4c3a8402343b44124811e56f73f4968408f58a18c4b35`.
 Gemma 4 12B revision `707f0a3b8a3c7ad586ed01e27eafbad8a27dd0f7`,
-Soridormi `a49a87f68`, all role models and 28 budgets matched the comparator.
-Both complete cohorts returned test exit 1, retained a debug bundle and ended
-safe-idle. The original Agent image `sha256:f9138d8641f0` was restored and
-the six test services stopped. The source remains unqualified for release.
+Soridormi `a49a87f68`, effective role models and 28 budgets matched.
+The original Agent image `sha256:f9138d8641f0` was restored and all six
+test services stopped. Resume from the feature commit containing this handoff. Its parent
+`83970ef7b` retains the 99/128 comparison.
 
 ## Retained evidence
 
-The current local evidence root is `.chromie/acceptance/planner-validation-20261201/`.
-The shared comparator is under `.chromie/acceptance/fair-main-branch-20261116/qualified-v2/`.
-Raw local artifacts include private prompts and are kept outside Git.
+The current local evidence root is `.chromie/acceptance/sc-ingress-delivery-20261202/`.
+The previous feature results remain under `.chromie/acceptance/planner-validation-20261201/validated/`
+and main under `.chromie/acceptance/fair-main-branch-20261116/qualified-v2/`.
+Raw logs contain private local inputs and stay outside Git.
 
-- `核验报告.md`, `union-edges.json` and `all-historical-wire.jsonl` document
-  the validation timings, 3,584 structural combinations and 421 archived wires.
-  `decision-experiments.json`, `final-results.jsonl` and `实时核验.md` record the
-  failed variants, preserved controls and same-input production decisions.
-- `lineage-recorder-proof.json` reconstructs five archive failures, their five
-  successful repairs and five rejected tampered controls. `original-main-branch.json`
-  links the ten original utterances and the corresponding replies. The final
-  console reported both milk and water but delivered water after offering milk.
-- `validated/端到端逐例比较.md` and `validated/失败归因.md` cover all 128 common cases
-  and the 29 without full delivery. The feature passed 99 versus 94 on main.
-  `validated/扩展79例.md` covers the separate current library, 46 complete,
-  14 partial and 19 failed. `validated/{full,library79}/exits.json` binds
-  stable sources and services. Each sibling `bundle.log` records its own bundle.
-- `validated/branch-supplemental-receipts.json` contains the deferred C42 blink.
-  Main and feature issued 986 and 1,065 recorded unique model calls respectively.
-  Ingress SC chose deliberation nine times on main and 86 times on the feature.
-  The local logs retain timestamps and actual repeated speech in both arms.
-- `validated-canonical.log` and `validated/level-a/summary.json` contain the
-  canonical gate and the 45 Level A ability checks on this code.
+- `根因核验.md`, `128例配对.md`, `native-witness.json`, `bound-sc-cohort.json` and
+  `planner3-candidate.jsonl` contain matched old/new transactions and diagnostic controls.
+- `实时归因.md` and `128例实时复核.md` link all 128 functional results. The feature
+  scored 103 versus 99 previously and 94 on main. `full-communication.json` and
+  `candidate-trace-index.json` locate the remaining seven repeat cases and their
+  SC triggers. The 162 comparable first-playback medians were 29.1 s on the
+  candidate, 37.9 s previously and 30.1 s on main.
+- `原始对话复核.md` links all ten original inputs. Actual water delivery followed the
+  hunger-to-water offer and the final console notification reported a Planner error.
+- `扩展79例实时复核.md` links the 40 complete, 15 partial and
+  24 failed extension outcomes. The first launch recorded all 79
+  fixture IDs, but L15 timed out and L16–79 were blocked by an active simulated
+  task at preflight. `extension-resume/original-number.json` binds their independent
+  same-source rerun to the original IDs. Scores across the two recordings are diagnostic.
+- `live/{original,full,library79}/exits.json`, `extension-resume/focused/exits.json`,
+  adjacent `post-status.json` and `bundle.log` files retain lifecycle, safety and
+  bundle evidence. `runtime-restored.json`, `canonical.log` and `level-a/summary.json`
+  record restoration, canonical checks and 45/45 Level A cases.
 
 The local independent memory report is `.chromie/acceptance/conversation-close-20261127/验证报告.md`.
 The terminal review, final candidate patch against `30bf180d7`, exact-input replay and
@@ -60,16 +60,17 @@ Its `branch-canonical.log` records 4,433 main tests, 1,046 subtests and 20 legac
 ```bash
 set -e
 cd /home/chromie/github/chromie
-proof=.chromie/acceptance/planner-validation-20261201
-cat "$proof/validated/full/exits.json" "$proof/validated/library79/exits.json"
-cat "$proof/validated/端到端逐例比较.md" "$proof/validated/失败归因.md"
-cat "$proof/实时核验.md" "$proof/validated/扩展79例.md"
-python -m pytest -q tests/test_planner_streaming_commit.py tests/test_intent_only_handoff.py tests/test_cognitive_runtime_coordinator.py
+proof=.chromie/acceptance/sc-ingress-delivery-20261202
+cat "$proof/live/full/exits.json" "$proof/extension-resume/focused/exits.json"
+cat "$proof/实时归因.md" "$proof/原始对话复核.md"
+cat "$proof/128例实时复核.md" "$proof/扩展79例实时复核.md"
+python -m pytest -q tests/test_social_cognition.py tests/test_planner_streaming_commit.py
 python scripts/check_repository_policies.py
 ./scripts/run_tests.sh
 python scripts/check_docs.py
 ```
 
-Inspect existing primary inputs and delivery receipts before authorizing further
-optimization. The feature's aggregate advantage coexists with eleven main-only
-passes, higher repeated speech and unresolved long-term memory writes.
+Inspect the existing primary inputs and delivery receipts before another live run.
+The feature retains eight main-only misses and five losses against the previous
+feature. The original dialogue, extension evaluation, voice and hardware work remain
+open for qualification.

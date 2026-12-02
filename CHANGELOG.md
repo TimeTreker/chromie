@@ -5,6 +5,15 @@ remains available in Git history.
 
 ## Unreleased
 
+### Reduce routine social deliberation and repeated replies
+
+- Let SC acknowledge a received request directly and ground result updates in
+  newly completed work. Qualify Planner response counting for work that alone
+  fulfills the request.
+- The common simulator cohort scored 103/128 versus 99 on the previous feature
+  and 94 on main. Deep SC calls fell from 86 to zero and exact duplicate cases
+  from 18 to seven. Routine waiting phrases increased and five prior passes regressed.
+
 ### Preserve Planner work decisions, evidence and archive identity
 
 - Select the required effect before its supporting record, retain canonical

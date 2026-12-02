@@ -1457,8 +1457,18 @@ def _social_interaction_opportunity(
 
 
 def _social_current_turn_output_guard(request: SocialCognitionRequest) -> str:
-    """Place the current ingress truth boundary next to the output contract."""
+    """Place the current interaction's truth boundary next to the output contract."""
 
+    if request.trigger == "evidence" and request.evidence_refs and any(
+        need.owner == "runtime" and need.kind == "result" for need in request.communication_needs
+    ):
+        return (
+            "\nThe current event is a Work result. If speaking about it, report what the new Evidence "
+            "establishes about that Work. Compare with this turn's delivered and pending acts: a fresh "
+            "act must add something for the person. An earlier greeting, acknowledgement or answer about "
+            "another part does not report this outcome. For a required update, say what happened to the "
+            "evidenced Work. An optional update can stay pending if it adds nothing.\n"
+        )
     if request.trigger != "interpretation" or not request.responsibilities:
         return ""
     waiting_for_review = bool(value_review_responsibility_refs(request)) and not request.communication_needs
@@ -1493,6 +1503,8 @@ def _social_current_turn_output_guard(request: SocialCognitionRequest) -> str:
                "to carry out the reviewed request." if waiting_for_review else "")
             + (" A meaning uncertainty is listed for this Work: you may instead ask the one "
                "question that settles it." if uncertain_task_responsibility_refs(request) else "")
+            + (" If the next act is simply a receipt, choose disposition=communicate now and write it. "
+               "A pending Planner decision supplies no question for deeper social reasoning." if pending else "")
             + "\n"
         )
     return (

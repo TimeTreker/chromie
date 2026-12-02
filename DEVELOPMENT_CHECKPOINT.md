@@ -9,36 +9,38 @@ The current focus remains Goal-driven single-authority architecture.
 
 ## Active Issue — everyday live-cohort root-cause repairs
 
-The evaluated feature worktree was based on `ed80ec147`. Preserve WHAT-only UMI,
+The evaluated feature worktree was based on `83970ef7b`. Preserve WHAT-only UMI,
 Goal identity, Planner ownership of Work, SC wording and all 28 role budgets.
 
-## Resume point — Planner evidence, delivery and working memory
+## Resume point — social deliberation and repeated delivery
 
-For C38 and C41, UMI and GA preserved both user outcomes. Planner recognized
-the delivery and information abilities but selected an observation as if it
-fulfilled physical delivery, then assigned both activities to the other Goal.
-Evaluating nested alternatives in the Host also exceeded the time available for
-valid handoff. One fixed-input change to instructions still failed. Putting the
-decision first alone lost bottle citations. The retained encoding lets the model
-choose work or an answer before supplying its source, including an explicit
-absence of support. The Host maps selected observations back to the canonical
-perceptual answer. Full rejection diagnostics and execution rules remain in force.
+Across the 164 matched SC ingress requests, 79 that main answered directly
+triggered deeper social reasoning on the previous feature. Two changed in the
+opposite direction and seven deepened on both. All 86 deeper calls ultimately
+chose to communicate. Only eight of the 20 turns with repeated speech also had
+deep deliberation. Planner creating a formal reply for a pure action and SC
+reopening already expressed content on work and evidence callbacks explained
+the duplicate deliveries. Separate activity IDs reached actual playback.
 
-Milk delivery and the Beijing forecast both completed in the common run.
-Fetching water and reading the clock also ran independently, but SC repeated
-the stale reading after the water handover. C30 disclosed the missing singing
-capability. In C42, later planner re-entry dispatched the required two blinks
-after the weather read. The simulator completion event is outside the first-batch
-observation summary. Across the shared 128 cases, the feature recovered 8/14
-previous main-only passes and kept 10/13 previous feature-only passes.
+The evaluated prompts put routine receipt guidance beside the primary decision,
+compare each result with delivered speech and qualify the existing Planner
+response count instruction. All nine historical deep receipt probes moved to a
+valid single-call response. The fixed compound Planner cases retained their
+information needs. The same four simulator cases had zero deep calls and zero
+exact duplicate cases, but one focused shake failed despite succeeding on the
+complete run. An extra change to ability-fit wording inverted two real shake
+inputs in opposite directions and was rejected.
 
-In the original ten-turn replay, a no-op retained-work reconciliation had changed
-the fingerprint of an existing Planner artifact. Returning the original when no
-reuse or cancellation was selected removed five real archive failures. All
-ten inputs completed in the new replay. The agreed milk was still lost at UMI
-and water was handed over. Historical unrelated Goal associations and insufficient
-argument provenance also remain visible. See the paired cause tables in
-[Handoff](HANDOFF.md).
+The common run delivered 103/128 against 99 on the previous feature and 94 on
+main. All 164 SC ingress decisions communicated without deepening. Seven cases
+still repeated delivered text and routine waiting openers increased. The
+original text conversation delivered water after a hunger request and its final
+follow-up failed validation. Five previously passing common cases regressed. The
+extension fell from 46 to 40 complete. The owner approved delivery on the diagnostic
+feature branch. Use its parent `83970ef7b` for the 99/128 comparison.
+The extra suite required a separate same-source run for 64 preflight-blocked
+cases after a long episode timed out. Use the receipts and known failures in
+[Handoff](HANDOFF.md) before spending another live run.
 
 The protected store now preserves two people's records with the same attribute, rechecks the
 disk when managers share the file, respects the requester when forgetting, and rolls back
