@@ -5,7 +5,31 @@ exact commands. Replace it on each delivery; do not append history. The resume
 boundary is in the [checkpoint](DEVELOPMENT_CHECKPOINT.md); current status and the
 ordered open work are in [STATUS](docs/STATUS.md).
 
-## Current snapshot — 2026-10-29
+## Current snapshot
+
+The runtime integration starts from main at `55f5587d4`. Resume from the commit containing this handoff, checkpoint and status. The exact evaluation branch is `origin/codex/pluggable-inference-runtime` at `1d1788def`, based on `adf1c0a9d`. The frozen model screen used that branch. Main keeps its own role prompt (file SHA-256 `8fc646a502a34bcf49bdd4fa069daf5e4e7131aa898aec5af7d16258f96fcf2f`) and response Schema. The previously recorded hardware and live-service observations below are historical.
+
+The selected primary model is Gemma 4 12B on Basalt 0.7.1 with the original system prompt.
+The [comparison](docs/ACCELERATOR_LATENCY_EVIDENCE.md#gemma-4-12b-on-basalt-for-primary-interpretation)
+records the paired results and limits. The private evidence is retained on the evaluation host.
+Inspect the existing report and per-request ledger without starting an engine:
+
+```bash
+cd /home/chromie/github/chromie/.chromie/worktrees/pluggable-inference-runtime
+report=.chromie/acceptance/native-engines/basalt-umi-audit-20261209-MhljVe/qwen-prompt-semantic-ujf5R5
+ls -l "$report/Qwen36-Basalt-prompt-review-20261209.html" "$report/Qwen36-Basalt-prompt-review-20261209.csv"
+sha256sum agent/app/cognitive_core/user_meaning_interpreter/prompts/user_meaning_interpreter_system.txt
+```
+
+Integration checkout on the evaluation host: `/home/chromie/github/chromie/.chromie/worktrees/inference-runtime-main`. The retained `.chromie/acceptance/inference-runtime-integration/main-loopback-gate.log` records the complete passing local gate (172 benchmark, 4,134 main, 20 legacy, 5 skipped, 1,002 passing subtests). An earlier restricted run could not open localhost sockets in two HTTP tests. The repository gate passed with loopback available. The runtime, UMI and SGLang subset passed 91 tests and 118 subtests, and the existing Planner and continuity checks passed 141 tests. The documented Basalt binding also resolved to the measured Gemma alias with native grammar enabled. The live-model measurements were retained from the evaluation branch.
+
+```bash
+python scripts/check_repository_policies.py
+./scripts/run_tests.sh
+python scripts/check_docs.py
+```
+
+### Earlier everyday deployment
 
 - Checkout `/home/chromie/github/chromie`, branch `main`; the expected resume revision is
   the latest `origin/main` commit containing this file (the 2026-10-20 repair and build
@@ -16,7 +40,7 @@ ordered open work are in [STATUS](docs/STATUS.md).
   long-running skill `attend_to_person`. The
   MCP container mounts its `src`, so a `docker restart soridormi-runtime-mcp` loads it and
   resets the scene (user at -90 degrees, 1.5 m).
-- Live Agent: `chromie-agent:latest` = `loop2-20261029` (`69452792de50`), built from this delivery's source and
+- Live Agent: `chromie-agent:latest` = `loop2-20261029` (`69452792de50`), built from the loop-2 source and
   recreated with the quiet-mode timeout overrides; `--verify-agent-source` matched
   (`.chromie/acceptance/loop2-20261029/deploy/agent-source-verify.json`). Previous images: `loop1d-20261029`
   (`235b9b6a6bac`, turn 1), `loop1c-20261029` (`b6626baca950`), `loop1b-20261029` (`29d30095d179`),

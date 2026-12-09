@@ -9,9 +9,9 @@ from typing import Any, AsyncGenerator
 from pydantic import ValidationError
 
 from .capabilities.catalog import CapabilityCatalog
-from .clients.ollama_client import (
-    OllamaClient,
-    OllamaGenerationError,
+from .clients.inference_runtime import InferenceRuntime
+from .clients.inference_contract import (
+    InferenceError,
     llm_failure_metadata,
 )
 from .prompt_projection import RequiredPromptProjectionError, bounded_json
@@ -187,7 +187,7 @@ class PlannerResolver:
 
     def __init__(
         self,
-        ollama: OllamaClient,
+        inference: InferenceRuntime,
         catalog: CapabilityCatalog,
         *,
         num_ctx: int = 8192,
@@ -195,7 +195,7 @@ class PlannerResolver:
         cognitive_budget_profile: str = "interactive",
         max_capabilities: int = 24,
     ) -> None:
-        self.ollama = ollama
+        self.inference = inference
         self.catalog = catalog
         self.num_ctx = max(2048, int(num_ctx))
         self.num_predict = max(128, int(num_predict))
@@ -251,7 +251,7 @@ class PlannerResolver:
                     capabilities=capabilities, response_schema=schema)
                 raw_text = ""
                 searched: list[str] = []
-                async with aclosing(self.ollama.generate_stream(
+                async with aclosing(self.inference.generate_stream(
                     prompt, system=fast_streaming_advance_system_prompt(),
                     options={"temperature": 0, "top_p": 0.9, "num_ctx": self.num_ctx,
                              "num_predict": self.num_predict},
@@ -362,7 +362,7 @@ class PlannerResolver:
             yield FastPlannerStreamTerminal(turn_id=turn_id, advance=advance)
         except Exception as exc:
             failure = (exc.metadata() if isinstance(exc, RequiredPromptProjectionError)
-                else llm_failure_metadata(exc) if isinstance(exc, OllamaGenerationError)
+                else llm_failure_metadata(exc) if isinstance(exc, InferenceError)
                 else {"failure_class": "fast_stream_contract_invalid", "failure_domain": "model_contract",
                       "architecture_attribution": "fast_planner", "retryable": False})
             logger.warning("fast_planner_work_fail_closed sid=%s error_type=%s error=%s", request.sid, type(exc).__name__, getattr(exc, "message", str(exc)))
@@ -628,7 +628,7 @@ class PlannerResolver:
         parameter_provenance_repairs: list[dict[str, Any]] = []
         try:
                 if evidence_reentry:
-                    raw = await self.ollama.generate(
+                    raw = await self.inference.generate(
                         fast_evidence_reentry_prompt(
                             request,
                             capability_payload,
@@ -661,7 +661,7 @@ class PlannerResolver:
                         ),
                     )
                 else:
-                    raw = await self.ollama.generate(
+                    raw = await self.inference.generate(
                         fast_layered_prompt(
                             request,
                             capability_payload,

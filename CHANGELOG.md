@@ -5,6 +5,13 @@ remains available in Git history.
 
 ## Unreleased
 
+### Pluggable Inference Runtime
+
+- Select Gemma 4 12B on Basalt with its original primary interpretation prompt. The RTX 5090 frozen comparison and citation review are recorded in [accelerator evidence](docs/ACCELERATOR_LATENCY_EVIDENCE.md#gemma-4-12b-on-basalt-for-primary-interpretation).
+
+- Route cognitive model calls through a common execution contract with capability checks, admission, deadlines and per-request receipts.
+- Support deployment bindings for Ollama, Basalt, SGLang and Strata.
+
 ### Optimization loop turn 2: deliberation while the social skill runs (2026-10-29)
 
 - While the long-running social skill ran, a Social Cognition deliberation (which decides nothing about the skill)

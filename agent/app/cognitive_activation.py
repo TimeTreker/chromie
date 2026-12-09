@@ -10,7 +10,7 @@ from shared.chromie_contracts.cognitive_activation import (
     CognitiveActivationDecision,
 )
 
-from .clients.ollama_client import OllamaClient
+from .clients.inference_runtime import InferenceRuntime
 
 
 COGNITIVE_ACTIVATION_AUTHORITY_PROMPT = """You are Chromie's Cognitive Activation authority.
@@ -36,7 +36,7 @@ by the request. Return only the supplied JSON schema.
 class CognitiveActivationResolver:
     def __init__(
         self,
-        model: OllamaClient,
+        model: InferenceRuntime,
         *,
         num_ctx: int = 4096,
         num_predict: int = 384,

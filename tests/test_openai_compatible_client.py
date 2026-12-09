@@ -12,9 +12,7 @@ from agent.app.clients.model_client_factory import build_model_client
 from agent.app.clients.ollama_client import OllamaGenerationError
 from agent.app.clients.openai_client import OpenAICompatibleClient
 from agent.app.clients.openai_protocol import build_openai_chat_payload
-from agent.app.cognitive_core.user_meaning_interpreter.model_interpreter import (
-    OllamaUserMeaningInterpreter,
-)
+from agent.app.cognitive_core.user_meaning_interpreter.engine import build_user_meaning_interpreter
 from agent.app.inference_compute import CognitionComputeClass
 from agent.app.settings import AgentServiceSettings, OpenAICompatibleProviderSettings
 
@@ -125,7 +123,7 @@ def test_factory_selects_the_remote_client_by_configuration_only(monkeypatch: py
     pinned = build_model_client(model="gpt-5", timeout_ms=5400, purpose="reflection",
                                 service_settings=_service_settings("http://127.0.0.1:9"))
 
-    assert isinstance(client, OpenAICompatibleClient)
+    assert isinstance(client.backend, OpenAICompatibleClient)
     assert client.model == "remote-model" and client.timeout_ms == 120000
     assert profiled.model == "remote-model"
     assert pinned.model == "remote-model"  # a role key is never a remote name
@@ -241,7 +239,7 @@ def test_client_types_untrusted_completions(content: str, finish_reason: str, fa
 
 def test_user_meaning_interpreter_uses_the_remote_service() -> None:
     with RecordedChatServer(lambda _body: ('{"kind":"speak","text":"hello"}', "stop")) as server:
-        interpreter = OllamaUserMeaningInterpreter(
+        interpreter = build_user_meaning_interpreter(
             ollama_url="http://127.0.0.1:9", model="qwen3.5:4b", inference_provider="openai",
             openai_settings=_service_settings(server.url).openai, timeout_ms=5400,
         )

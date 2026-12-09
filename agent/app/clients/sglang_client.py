@@ -13,10 +13,12 @@ import httpx
 from shared.chromie_runtime.llm_diagnostics import (
     log_llm_call_evidence,
     ollama_prompt_preflight_diagnostics,
+    ollama_completion_diagnostics,
 )
 from shared.chromie_runtime.runtime_trace import TraceModule
 
 from ..inference_compute import CognitionComputeClass
+from .inference_contract import current_request_id
 from ..settings import AgentServiceSettings
 from .ollama_client import (
     LayeredPrompt,
@@ -30,6 +32,7 @@ from .sglang_protocol import (
     assert_no_sglang_reasoning,
     build_sglang_chat_payload,
     sglang_completion_content,
+    sglang_to_completion_evidence,
     sglang_stream_delta,
 )
 
@@ -42,6 +45,8 @@ class SGLangGenerationError(OllamaGenerationError):
 
 class SGLangClient(OllamaClient):
     """Chromie model-client contract over SGLang's OpenAI-compatible transport."""
+
+    engine = "sglang"
 
     TRACE_MODULE = TraceModule(
         name="agent.sglang",
@@ -70,12 +75,32 @@ class SGLangClient(OllamaClient):
             service_settings=service_settings,
         )
         self.priority_step = max(1, int(priority_step))
-        self._log_init()
+        if self.engine in {"sglang", "openai"}:
+            self._log_init()
+
+    def check_native_schema(self, schema: dict[str, Any]) -> None:
+        wire = self._payload("", system=None, options={}, response_format=schema, stream=False)
+        encoded = wire["response_format"]["json_schema"]["schema"]
+        if encoded != schema:
+            raise SGLangGenerationError(
+                "The configured decoder translates this schema and cannot guarantee exact native enforcement",
+                failure_class="unsupported_capability", failure_domain="inference_runtime",
+                architecture_attribution=self.engine, retryable=False,
+            )
 
     def _request_headers(self) -> dict[str, str]:
         """Per-request HTTP headers; the qualified local engine needs none."""
 
         return {}
+
+    def _check_wire_error(self, status: int, body: str) -> None:
+        if status >= 400:
+            raise SGLangGenerationError(
+                f"{self.engine} returned HTTP {status}: {body[:300]}",
+                failure_class="http_error", failure_domain="inference_transport",
+                architecture_attribution="not_evaluated", retryable=True,
+                details={"purpose": self.purpose, "model": self.model, "status_code": status},
+            )
 
     def _log_init(self) -> None:
         logger.info(
@@ -156,7 +181,7 @@ class SGLangClient(OllamaClient):
                 raise SGLangGenerationError(
                     "SGLang prompt budget could not be verified with its serving tokenizer",
                     failure_class="prompt_budget_unverified", failure_domain="llm_budget",
-                    architecture_attribution="sglang", retryable=False,
+                    architecture_attribution=self.engine, retryable=False,
                     details={"purpose": self.purpose, "model": self.model,
                              "result_trusted": False, "new_execution_allowed": False},
                 ) from exc
@@ -197,6 +222,7 @@ class SGLangClient(OllamaClient):
         response_format: ResponseFormat = "text",
         prefix_probe_call_id: str | None = None,
         evidence_context: dict[str, Any] | None = None,
+        completion_evidence: bool = False,
     ) -> str | dict[str, Any]:
         request_options = dict(options or {})
         payload = self._payload(
@@ -221,23 +247,13 @@ class SGLangClient(OllamaClient):
                 response = await client.post(url, json=payload)
             data = {"http_status": response.status_code, "body": response.text}
             if response.status_code >= 400:
-                body = response.text[:1000]
-                raise SGLangGenerationError(
-                    f"SGLang returned HTTP {response.status_code}: {body[:300]}",
-                    failure_class="http_error",
-                    failure_domain="inference_transport",
-                    architecture_attribution="not_evaluated",
-                    retryable=True,
-                    details={
-                        "purpose": self.purpose,
-                        "model": self.model,
-                        "status_code": response.status_code,
-                    },
-                )
+                self._check_wire_error(response.status_code, response.text)
             decoded = response.json()
             if not isinstance(decoded, dict):
                 raise ValueError("SGLang completion response is not an object")
             data = decoded
+            if data.get("error") is not None:
+                self._check_wire_error(response.status_code, response.text)
             text, finish_reason = sglang_completion_content(data)
             if finish_reason == "length":
                 raise SGLangGenerationError(
@@ -248,6 +264,25 @@ class SGLangClient(OllamaClient):
                     retryable=False,
                     details={"purpose": self.purpose, "model": self.model},
                 )
+            if finish_reason != "stop":
+                raise SGLangGenerationError(
+                    "Completion has no successful terminal reason", failure_class="stream_transport_invalid",
+                    failure_domain="provider_contract", architecture_attribution="not_evaluated", retryable=False,
+                )
+            if completion_evidence:
+                evidence = sglang_to_completion_evidence(data)
+                for diagnostic in ollama_completion_diagnostics(
+                    options=request_options, data=evidence, prompt_chars=len(prompt) + len(system or ""),
+                ):
+                    self._log_budget_diagnostic(diagnostic.level, diagnostic.render())
+                    if diagnostic.level >= logging.ERROR:
+                        raise SGLangGenerationError(
+                            diagnostic.render(), failure_class=diagnostic.event.removeprefix("llm_"),
+                            failure_domain="llm_budget", architecture_attribution="not_evaluated",
+                            retryable=False, details=dict(diagnostic.fields),
+                        )
+                completed = True
+                return evidence
             if prefix_probe_call_id:
                 _PREFIX_CACHE_TRACKER.record_response(prefix_probe_call_id, data)
             if response_format != "text":
@@ -277,7 +312,7 @@ class SGLangClient(OllamaClient):
                 call_id=prefix_probe_call_id or "llmcall_untracked",
                 purpose=self.purpose,
                 stage=str((evidence_context or {}).get("prompt_family") or self.purpose),
-                transport="sglang.chat",
+                transport=f"{self.engine}.chat",
                 request=payload,
                 response=data,
                 status=("accepted" if active_error is None else
@@ -325,7 +360,7 @@ class SGLangClient(OllamaClient):
                     "options": request_options,
                     "response_format": response_format,
                     "stream": True,
-                    "provider": "sglang",
+                    "provider": self.engine,
                 },
                 ensure_ascii=False,
                 sort_keys=True,
@@ -334,6 +369,7 @@ class SGLangClient(OllamaClient):
             ).encode("utf-8")
         ).hexdigest()
         probe = _PREFIX_CACHE_TRACKER.begin(
+            call_id=current_request_id.get(),
             purpose=self.purpose,
             prompt_family=family,
             model=self.model,
@@ -366,18 +402,7 @@ class SGLangClient(OllamaClient):
                 ) as response:
                     if response.status_code >= 400:
                         body = (await response.aread()).decode("utf-8", errors="replace")
-                        raise SGLangGenerationError(
-                            f"SGLang returned HTTP {response.status_code}: {body[:300]}",
-                            failure_class="http_error",
-                            failure_domain="inference_transport",
-                            architecture_attribution="not_evaluated",
-                            retryable=True,
-                            details={
-                                "purpose": self.purpose,
-                                "model": self.model,
-                                "status_code": response.status_code,
-                            },
-                        )
+                        self._check_wire_error(response.status_code, body)
                     async for line in response.aiter_lines():
                         line = line.strip()
                         if not line or not line.startswith("data:"):
@@ -388,8 +413,15 @@ class SGLangClient(OllamaClient):
                         chunk = json.loads(data_text)
                         if not isinstance(chunk, dict):
                             raise ValueError("SGLang streaming chunk is not an object")
+                        if chunk.get("error") is not None:
+                            self._check_wire_error(response.status_code, data_text)
                         assert_no_sglang_reasoning(chunk)
                         delta, observed_finish_reason = sglang_stream_delta(chunk)
+                        if finish_reason is not None and (delta or observed_finish_reason is not None):
+                            raise SGLangGenerationError(
+                                "Stream contains output after its terminal choice", failure_class="stream_transport_invalid",
+                                failure_domain="provider_contract", architecture_attribution=self.engine, retryable=False,
+                            )
                         if observed_finish_reason is not None:
                             finish_reason = observed_finish_reason
                         if delta:
@@ -404,12 +436,12 @@ class SGLangClient(OllamaClient):
                     retryable=False,
                     details={"purpose": self.purpose, "model": self.model},
                 )
-            if finish_reason is None:
+            if finish_reason != "stop":
                 raise SGLangGenerationError(
                     "SGLang stream ended without a finish_reason",
                     failure_class="stream_transport_invalid",
                     failure_domain="provider_contract",
-                    architecture_attribution="sglang",
+                    architecture_attribution=self.engine,
                     retryable=True,
                     details={"purpose": self.purpose, "model": self.model},
                 )
@@ -445,7 +477,7 @@ class SGLangClient(OllamaClient):
                 call_id=call_id,
                 purpose=self.purpose,
                 stage=family,
-                transport="sglang.chat_stream",
+                transport=f"{self.engine}.chat_stream",
                 request=payload,
                 response={
                     "model": self.model,

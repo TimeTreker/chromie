@@ -6,7 +6,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from .prompt_projection import bounded_json
-from .clients.ollama_client import OllamaClient
+from .clients.inference_runtime import InferenceRuntime
 from .cognitive_identity import (
     STABLE_MIND_SEMANTIC_CONTRACT,
     bounded_stable_mind_json,
@@ -56,12 +56,12 @@ class ReflectionResolver:
 
     def __init__(
         self,
-        ollama: OllamaClient,
+        inference: InferenceRuntime,
         *,
         num_ctx: int = 8192,
         num_predict: int = 640,
     ) -> None:
-        self.ollama = ollama
+        self.inference = inference
         self.num_ctx = max(2048, int(num_ctx))
         self.num_predict = max(128, int(num_predict))
 
@@ -102,7 +102,7 @@ class ReflectionResolver:
                     ),
                 )
 
-        raw = await self.ollama.generate(
+        raw = await self.inference.generate(
             self._prompt(request, opportunity),
             system=self._system_prompt(),
             options={

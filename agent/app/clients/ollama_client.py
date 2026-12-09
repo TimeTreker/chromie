@@ -7,17 +7,24 @@ import logging
 import re
 import sys
 import time
-from dataclasses import dataclass
-from typing import Any, AsyncGenerator, Literal
+from typing import Any, AsyncGenerator
 
 
 from ..inference_compute import CognitionComputeClass, compute_class_for_purpose
+from .inference_contract import current_request_id
 from ..settings import AgentServiceSettings
+from .inference_contract import (
+    InferenceError as OllamaGenerationError,
+    LayeredPrompt as LayeredPrompt,
+    ResponseFormat as ResponseFormat,
+    llm_failure_metadata as llm_failure_metadata,
+)
 
 import httpx
 
 from shared.chromie_runtime.llm_diagnostics import (
     PrefixCacheTracker,
+    new_llm_call_id,
     log_llm_call_evidence,
     ollama_completion_diagnostics,
     ollama_prompt_preflight_diagnostics,
@@ -31,178 +38,6 @@ from shared.chromie_runtime.ollama_non_thinking import (
 
 
 logger = logging.getLogger("chromie.agent.ollama")
-
-ResponseFormat = Literal["text", "json"] | dict[str, Any]
-
-
-@dataclass(frozen=True)
-class LayeredPrompt:
-    """Stable prompt layers plus the volatile session/turn suffix.
-
-    Ollama still owns tokenization and KV-cache lifetime.  This value only makes
-    the request prefix explicit so role-local builders cannot accidentally put
-    turn state ahead of otherwise reusable material.
-    """
-
-    identity_world: tuple[str, ...] = ()
-    operating_contract: tuple[str, ...] = ()
-    capability_contract: tuple[str, ...] = ()
-    volatile_suffix: str = ""
-
-    @classmethod
-    def promote(
-        cls,
-        rendered_prompt: str,
-        *,
-        identity_world: tuple[str, ...] = (),
-        operating_contract: tuple[str, ...] = (),
-        capability_contract: tuple[str, ...] = (),
-    ) -> "LayeredPrompt":
-        """Move exact rendered fragments ahead of the volatile suffix once."""
-
-        suffix = str(rendered_prompt)
-        layers = (identity_world, operating_contract, capability_contract)
-        for fragments in layers:
-            for fragment in fragments:
-                if not fragment:
-                    continue
-                if fragment not in suffix:
-                    raise ValueError(
-                        "stable prompt fragment is absent from rendered prompt"
-                    )
-                suffix = suffix.replace(fragment, "", 1)
-        return cls(
-            identity_world=tuple(item for item in identity_world if item),
-            operating_contract=tuple(
-                item for item in operating_contract if item
-            ),
-            capability_contract=tuple(
-                item for item in capability_contract if item
-            ),
-            volatile_suffix=suffix,
-        )
-
-    @staticmethod
-    def _join(fragments: tuple[str, ...]) -> str:
-        content = "".join(fragments).rstrip()
-        return f"{content}\n\n" if content else ""
-
-    def stable_layer_items(
-        self,
-        *,
-        system: str | None,
-    ) -> tuple[tuple[str, str], ...]:
-        return (
-            ("layer0_constitutional_foundation", system or ""),
-            ("layer1_identity_world", self._join(self.identity_world)),
-            ("layer2_operating_contract", self._join(self.operating_contract)),
-            ("layer3_capability_contract", self._join(self.capability_contract)),
-        )
-
-    def render(self) -> str:
-        return "".join(
-            (
-                self._join(self.identity_world),
-                self._join(self.operating_contract),
-                self._join(self.capability_contract),
-                self.volatile_suffix,
-            )
-        )
-
-    def __str__(self) -> str:
-        return self.render()
-
-    def __contains__(self, value: object) -> bool:
-        return isinstance(value, str) and value in self.render()
-
-    def casefold(self) -> str:
-        return self.render().casefold()
-
-    def index(self, value: str, *bounds: int) -> int:
-        return self.render().index(value, *bounds)
-
-
-class OllamaGenerationError(RuntimeError):
-    """Typed inference failure with immediate domain facts, not causal judgment."""
-
-    def __init__(
-        self,
-        message: str,
-        *,
-        failure_class: str,
-        failure_domain: str,
-        architecture_attribution: str,
-        retryable: bool,
-        details: dict[str, Any] | None = None,
-    ) -> None:
-        super().__init__(message)
-        self.failure_class = failure_class
-        self.failure_domain = failure_domain
-        self.architecture_attribution = architecture_attribution
-        self.retryable = bool(retryable)
-        self.details = dict(details or {})
-
-    def metadata(self) -> dict[str, Any]:
-        public_details = {
-            key: value
-            for key, value in self.details.items()
-            if not str(key).startswith("_")
-        }
-        return {
-            "failure_class": self.failure_class,
-            "failure_domain": self.failure_domain,
-            "architecture_attribution": self.architecture_attribution,
-            "retryable": self.retryable,
-            **public_details,
-        }
-
-    def incident_evidence(self) -> dict[str, Any]:
-        value = self.details.get("_incident_evidence")
-        return dict(value) if isinstance(value, dict) else {}
-
-
-def llm_failure_metadata(exc: Exception) -> dict[str, Any]:
-    """Return stable failure-domain facts without assigning root cause."""
-
-    metadata = getattr(exc, "metadata", None)
-    if callable(metadata):
-        return dict(metadata())
-    if isinstance(exc, httpx.TimeoutException):
-        return {
-            "failure_class": "timeout",
-            "failure_domain": "inference_transport",
-            "architecture_attribution": "not_evaluated",
-            "retryable": True,
-        }
-    if isinstance(exc, httpx.HTTPError):
-        return {
-            "failure_class": "http_error",
-            "failure_domain": "inference_transport",
-            "architecture_attribution": "not_evaluated",
-            "retryable": True,
-        }
-    if isinstance(exc, json.JSONDecodeError):
-        return {
-            "failure_class": "structured_output_invalid",
-            "failure_domain": "model_contract",
-            "architecture_attribution": "not_evaluated",
-            "retryable": True,
-        }
-    if type(exc).__name__ == "ValidationError":
-        return {
-            "failure_class": "structured_output_validation",
-            "failure_domain": "model_contract",
-            "architecture_attribution": "not_evaluated",
-            "retryable": True,
-        }
-    return {
-        "failure_class": "unclassified_model_failure",
-        "failure_domain": "model_or_runtime",
-        "architecture_attribution": "not_evaluated",
-        "retryable": False,
-    }
-
-
 
 _PREFIX_CACHE_TRACKER = PrefixCacheTracker()
 
@@ -227,6 +62,7 @@ class OllamaClient:
     ):
         configured = service_settings or AgentServiceSettings()
         self.base_url = (base_url or configured.ollama_url).rstrip("/")
+        self.keep_alive: str | None = None
         self.model = model or configured.model
         self.timeout_ms = int(timeout_ms or configured.timeout_ms)
         self.purpose = str(purpose or "unspecified").strip() or "unspecified"
@@ -240,10 +76,10 @@ class OllamaClient:
             configured.llm_context_safety_margin_tokens
         )
 
-        logger.info(
-            "ollama_client_init purpose=%s compute_class=%s base_url=%s model=%s timeout_ms=%s "
+        logging.getLogger(f"chromie.{self.TRACE_MODULE.name}").info(
+            "inference_transport_init backend=%s purpose=%s compute_class=%s base_url=%s model=%s timeout_ms=%s "
             "default_num_ctx=%s default_num_predict=%s context_safety_margin_tokens=%s",
-            self.purpose,
+            self.TRACE_MODULE.name, self.purpose,
             self.compute_class.value,
             self.base_url,
             self.model,
@@ -260,6 +96,9 @@ class OllamaClient:
         if "num_predict" not in resolved and self.default_num_predict > 0:
             resolved["num_predict"] = self.default_num_predict
         return resolved
+
+    def check_native_schema(self, schema: dict[str, Any]) -> None:
+        """The native adapter forwards the complete schema for engine acceptance."""
 
     @staticmethod
     def _chat_messages(prompt: str, *, system: str | None) -> list[dict[str, str]]:
@@ -290,6 +129,7 @@ class OllamaClient:
         prompt_family: str | None = None,
         turn_id: str | None = None,
         attempt: int | None = None,
+        completion_evidence: bool = False,
     ) -> str | dict[str, Any]:
         request_options = self._effective_options(options)
         layered_prompt = prompt if isinstance(prompt, LayeredPrompt) else None
@@ -327,6 +167,7 @@ class OllamaClient:
             else {}
         )
         start_probe = _PREFIX_CACHE_TRACKER.begin(
+            call_id=current_request_id.get(),
             purpose=self.purpose,
             prompt_family=family,
             model=self.model,
@@ -378,6 +219,7 @@ class OllamaClient:
                     options=request_options,
                     response_format=response_format,
                     prefix_probe_call_id=call_id,
+                    **({"completion_evidence": True} if completion_evidence else {}),
                     evidence_context={
                         **trace_correlations,
                         "trace_id": trace_id or None,
@@ -518,6 +360,7 @@ class OllamaClient:
         ).hexdigest()
         family = str(prompt_family or self.purpose).strip() or self.purpose
         start_probe = _PREFIX_CACHE_TRACKER.begin(
+            call_id=current_request_id.get(),
             purpose=self.purpose,
             prompt_family=family,
             model=self.model,
@@ -589,6 +432,11 @@ class OllamaClient:
                                 failure_domain="provider_contract",
                                 architecture_attribution="ollama",
                                 retryable=True,
+                            )
+                        if final_payload is not None:
+                            raise OllamaGenerationError(
+                                "Ollama returned data after its terminal frame", failure_class="stream_transport_invalid",
+                                failure_domain="provider_contract", architecture_attribution="ollama", retryable=False,
                             )
                         if chunk.get("error"):
                             raise OllamaGenerationError(
@@ -705,6 +553,10 @@ class OllamaClient:
                         "new_execution_allowed": False,
                     },
                 )
+            if final_payload.get("done_reason") not in (None, "stop"):
+                raise OllamaGenerationError("Ollama stream ended with an unsuccessful stop reason",
+                                            failure_class="incomplete_output", failure_domain="provider_contract",
+                                            architecture_attribution="ollama", retryable=False)
             _PREFIX_CACHE_TRACKER.record_response(call_id, provider_payload)
             status = "completed"
             log_llm_call_evidence(
@@ -790,6 +642,7 @@ class OllamaClient:
         response_format: ResponseFormat = "text",
         prefix_probe_call_id: str | None = None,
         evidence_context: dict[str, Any] | None = None,
+        completion_evidence: bool = False,
     ) -> str | dict[str, Any]:
         payload: dict[str, Any] = {
             "model": self.model,
@@ -798,6 +651,8 @@ class OllamaClient:
             "think": False,
         }
 
+        if self.keep_alive:
+            payload["keep_alive"] = self.keep_alive
         if options:
             payload["options"] = options
 
@@ -1158,6 +1013,12 @@ class OllamaClient:
                 )
                 raise failure
 
+            if (data.get("done") is False or data.get("done_reason") not in (None, "stop")
+                    or (data.get("done") is not True and data.get("done_reason") != "stop")):
+                raise OllamaGenerationError("Ollama response lacks a successful terminal marker",
+                                            failure_class="incomplete_output", failure_domain="provider_contract",
+                                            architecture_attribution="ollama", retryable=False)
+
         except OllamaGenerationError as exc:
             if not evidence_recorded:
                 record_evidence(
@@ -1229,6 +1090,10 @@ class OllamaClient:
                 },
             )
             raise
+
+        if completion_evidence:
+            record_evidence(status="accepted", response_payload=data)
+            return data
 
         if response_format == "text":
             record_evidence(status="accepted", response_payload=data)
@@ -1316,3 +1181,60 @@ class OllamaClient:
             text = re.sub(r"\s*```$", "", text)
 
         return text.strip()
+
+    async def warm_model(self, num_ctx: int, timeout_s: float | None) -> dict[str, Any]:
+        payload: dict[str, Any] = {
+            "model": self.model,
+            "prompt": "Reply with exactly one word: ready",
+            "stream": False,
+            "think": False,
+            "options": {
+                "temperature": 0,
+                "num_ctx": num_ctx,
+                "num_predict": 1,
+            },
+        }
+        if self.keep_alive:
+            payload["keep_alive"] = self.keep_alive
+        call_id = new_llm_call_id("user_meaning_interpreter")
+        started = time.perf_counter()
+        data: dict[str, Any] | None = None
+        try:
+            async with httpx.AsyncClient(
+                timeout=timeout_s or self.timeout_ms / 1000,
+                trust_env=False,
+            ) as client:
+                response = await client.post(f"{self.base_url}/api/generate", json=payload)
+                response.raise_for_status()
+                provider_data = response.json()
+                data = enforce_non_thinking_ollama_response(
+                    provider_data, structured_output=False
+                ).response
+        except (httpx.HTTPError, ValueError, TypeError, OllamaGenerationError) as exc:
+            log_llm_call_evidence(
+                logger,
+                call_id=call_id,
+                purpose="user_meaning_interpreter",
+                stage="startup_warm",
+                transport="ollama.generate",
+                request=payload,
+                response=data,
+                status="failed",
+                elapsed_ms=(time.perf_counter() - started) * 1000.0,
+                correlations={},
+                error={"error_type": type(exc).__name__, "message": str(exc)},
+            )
+            raise
+        log_llm_call_evidence(
+            logger,
+            call_id=call_id,
+            purpose="user_meaning_interpreter",
+            stage="startup_warm",
+            transport="ollama.generate",
+            request=payload,
+            response=data,
+            status="accepted",
+            elapsed_ms=(time.perf_counter() - started) * 1000.0,
+            correlations={},
+        )
+        return data or {}

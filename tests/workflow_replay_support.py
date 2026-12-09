@@ -19,7 +19,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from agent.app.clients.ollama_client import OllamaClient
-from agent.app.cognitive_core.user_meaning_interpreter.model_interpreter import OllamaUserMeaningInterpreter
+from agent.app.cognitive_core.user_meaning_interpreter.engine import build_user_meaning_interpreter
 from agent.app.cognitive_core.user_meaning_interpreter.schema import UserMeaningInterpretationRequest
 from agent.app.planner import PlannerResolver
 from agent.app.goal_association import GoalAssociationResolver
@@ -111,7 +111,7 @@ class Episode(PlannerActivationFixture):
         self.contract_failure = None
         self.catalog = case['catalog']
         self.model_timeout_ms = timeout_ms = int((replay.candidate.get('timeout', 60) + 1) * 1000) if replay.candidate else 5000
-        self.umi = OllamaUserMeaningInterpreter(ollama_url=url, model='fixture-umi', deep_model='fixture-umi-deep', timeout_ms=timeout_ms, num_ctx=131072, num_predict=2048)
+        self.umi = build_user_meaning_interpreter(ollama_url=url, model='fixture-umi', deep_model='fixture-umi-deep', timeout_ms=timeout_ms, num_ctx=131072, num_predict=2048)
         settings = AgentServiceSettings(ollama_num_ctx=131072, ollama_num_predict=2048)
         def model(role):
             return OllamaClient(base_url=url, model='fixture-'+role, purpose=role, timeout_ms=timeout_ms, service_settings=settings)

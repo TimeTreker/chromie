@@ -32,6 +32,19 @@
       ]
     },
     {
+      "path": "agent/app/clients/inference_runtime.py",
+      "symbol": "InferenceRuntime._run",
+      "ordinal": 1,
+      "classification": "typed_failure_mapping",
+      "owner": "agent",
+      "contract": "Preserve the backend error on the terminal event and emit one failed receipt before releasing the request.",
+      "review_status": "reviewed",
+      "body_sha256": "0dd808499ca2b121f78eb66ace665b102b191904fedc6002c29bad6faab5512e",
+      "failure_signals": [
+        "state_update"
+      ]
+    },
+    {
       "path": "agent/app/clients/ollama_client.py",
       "symbol": "OllamaClient._generate",
       "ordinal": 1,
@@ -80,7 +93,7 @@
       "contract": "Map bounded Deep User Meaning Interpretation transport, parse, schema, or authority failure to InterpretationUnavailableError; never accept the preliminary consequential user-gap decision.",
       "review_status": "reviewed",
       "path": "agent/app/cognitive_core/user_meaning_interpreter/model_interpreter.py",
-      "symbol": "OllamaUserMeaningInterpreter._accept_or_deepen_interpretation",
+      "symbol": "UserMeaningInterpreter._accept_or_deepen_interpretation",
       "ordinal": 1,
       "body_sha256": "48383426f28602f3ed562b02dd5edf520d7325858a5de56695c629861dc32ed3",
       "failure_signals": [
@@ -93,7 +106,7 @@
       "contract": "Map model transport/runtime failures to InterpretationUnavailableError; never continue with untrusted semantic output.",
       "review_status": "reviewed",
       "path": "agent/app/cognitive_core/user_meaning_interpreter/model_interpreter.py",
-      "symbol": "OllamaUserMeaningInterpreter.interpret_user_meaning",
+      "symbol": "UserMeaningInterpreter.interpret_user_meaning",
       "ordinal": 1,
       "body_sha256": "c1ba9c11c9c34d5dfb0c2a02f9c9bad5bbe0277b20e5b5160bc1fb094bdc3bc8",
       "failure_signals": [
@@ -150,7 +163,7 @@
       "owner": "agent.fast_planner",
       "contract": "Map primary Work and bounded capability lookup failures into a typed failure before any Activity is released. No partial plan or semantic repair is admitted. Required-context overflow makes no model call. SC owns communication. Regression: tests/test_intent_only_handoff.py and tests/test_planner_streaming_commit.py.",
       "review_status": "reviewed",
-      "body_sha256": "52ec999e9c161732b5c220ab033eff2503719e0ab46d00716898705b00906630",
+      "body_sha256": "a9a38981ad2b130876c58124a8c3e9fd39b8ff794ea1af3906ae6f2bb728211d",
       "failure_signals": [
         "diagnostic",
         "state_update"
@@ -245,7 +258,7 @@
       "owner": "agent",
       "contract": "Contain inference/validation failures as a failed Value Judgment (status=failed, classified failure_class) that withholds every value-reviewed effect; never authorizes Work. Regression: tests/test_value_judgment.py.",
       "review_status": "reviewed",
-      "body_sha256": "d0135b9c82699ddd255d9e0ad5c6b02ba45e68604df31a8f57c218ac52b3b71c",
+      "body_sha256": "fef91e00c27a39eefd3bb92a77f4459d83d0090d0c99b2c964468a7a90911375",
       "failure_signals": [
         "diagnostic",
         "return",

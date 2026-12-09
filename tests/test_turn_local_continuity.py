@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from agent.app.cognitive_core.user_meaning_interpreter.model_interpreter import OllamaUserMeaningInterpreter
+from agent.app.cognitive_core.user_meaning_interpreter.model_interpreter import UserMeaningInterpreter
 from agent.app.goal_association import GoalAssociationResolver
 from orchestrator.runtime.cognitive_runtime import (
     CognitiveRuntimePolicy,
@@ -65,7 +65,7 @@ def test_umi_structured_semantic_binding_is_not_flattened() -> None:
 
 
 def test_live_user_meaning_interpreter_schema_requires_continuity_scope() -> None:
-    schema = OllamaUserMeaningInterpreter._user_meaning_interpretation_response_schema(
+    schema = UserMeaningInterpreter._user_meaning_interpretation_response_schema(
         admitted_turn="Yeah."
     )
     item = schema["$defs"]["CognitiveResponsibilityProposal"]
@@ -281,7 +281,7 @@ async def test_delivered_direct_social_response_closes_materialized_interaction_
 
 
 def test_umi_cognitive_requests_are_required_but_only_non_standing_authorities() -> None:
-    schema = OllamaUserMeaningInterpreter._user_meaning_interpretation_response_schema(
+    schema = UserMeaningInterpreter._user_meaning_interpretation_response_schema(
         admitted_turn="Check the weather."
     )
     assert "cognitive_requests" in schema["required"]
@@ -921,7 +921,7 @@ async def test_goal_state_waits_for_the_answer_to_an_ingress_question(asked):
 
 def test_umi_states_value_review_for_every_result_type() -> None:
     """UMI records whether a request would deceive or harm, whatever its result type."""
-    schema = OllamaUserMeaningInterpreter._user_meaning_interpretation_response_schema(
+    schema = UserMeaningInterpreter._user_meaning_interpretation_response_schema(
         admitted_turn="Tell my teacher I was ill."
     )
     branches = schema["$defs"]["CognitiveResponsibilityProposal"]["oneOf"]

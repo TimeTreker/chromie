@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from .clients.ollama_client import llm_failure_metadata
+from .clients.inference_contract import llm_failure_metadata
 from .planner_context import planner_goal_context
 from shared.chromie_contracts.core_interpretation import CognitiveWorkRequest
 from shared.chromie_contracts.plan import CanonicalPlan, SocialCommunicationNeed, communication_need_id

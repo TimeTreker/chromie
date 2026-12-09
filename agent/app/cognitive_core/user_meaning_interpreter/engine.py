@@ -6,17 +6,49 @@ from typing import Any
 
 from ...settings import (
     UserMeaningInterpreterSettings as Settings,
+    AnthropicProviderSettings, OpenAICompatibleProviderSettings, agent_service_settings,
     user_meaning_interpreter_settings as settings,
 )
 from .errors import InterpretationUnavailableError
-from .model_interpreter import OllamaUserMeaningInterpreter
+from ...clients.model_client_factory import build_model_client
+from ...clients.inference_runtime import InferenceRuntime
+from ...inference_compute import CognitionComputeClass
+from .model_interpreter import UserMeaningInterpreter
 from .schema import UserMeaningInterpretationDecision, UserMeaningInterpretationRequest
 
 
 logger = logging.getLogger("chromie.agent.user_meaning_interpreter")
 
 
-user_meaning_interpreter = OllamaUserMeaningInterpreter(
+def build_user_meaning_interpreter(
+    *, ollama_url: str, model: str, timeout_ms: int, deep_model: str | None = None,
+    inference_provider: str = "ollama", sglang_url: str | None = None, sglang_priority_step: int = 100,
+    anthropic_settings: AnthropicProviderSettings | None = None, openai_settings: OpenAICompatibleProviderSettings | None = None,
+    num_ctx: int = 4096, num_predict: int = 512, keep_alive: str | None = None, prompt_path: Path | None = None,
+) -> UserMeaningInterpreter:
+    configured = agent_service_settings.model_copy(update={
+        "llm_provider": inference_provider, "ollama_url": ollama_url,
+        "sglang_url": sglang_url or agent_service_settings.sglang_url, "sglang_priority_step": sglang_priority_step,
+        "anthropic": anthropic_settings or agent_service_settings.anthropic,
+        "openai": openai_settings or agent_service_settings.openai,
+    })
+
+    def bind(role: str, selected: str, compute: CognitionComputeClass) -> InferenceRuntime:
+        return build_model_client(
+            model=selected, timeout_ms=max(timeout_ms, 100), purpose=role, compute_class=compute,
+            service_settings=configured, keep_alive=keep_alive,
+            model_role="user_meaning_interpreter" if role == "startup_warm" else role,
+        )
+
+    return UserMeaningInterpreter(
+        primary=bind("user_meaning_interpreter", model, CognitionComputeClass.INTERPRETATION),
+        deeper=bind("user_meaning_interpreter_deep", deep_model or model, CognitionComputeClass.INTERPRETATION),
+        warm=bind("startup_warm", model, CognitionComputeClass.BACKGROUND),
+        num_ctx=num_ctx, num_predict=num_predict, keep_alive=keep_alive, prompt_path=prompt_path,
+    )
+
+
+user_meaning_interpreter = build_user_meaning_interpreter(
     ollama_url=settings.ollama_url,
     model=settings.model,
     deep_model=settings.deep_model,
@@ -66,8 +98,8 @@ def interpretation_profile() -> dict[str, Any]:
 
     return {
         "authority": "meaning_and_cognitive_orchestration",
-        "model": settings.model,
-        "deep_model": settings.deep_model,
+        "model": user_meaning_interpreter.model,
+        "deep_model": user_meaning_interpreter.deep_model,
         "output": [
             "responsibilities", "confidence", "meaning_uncertainties",
             "cognitive_requests",

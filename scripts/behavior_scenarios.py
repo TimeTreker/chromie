@@ -85,7 +85,9 @@ from shared.chromie_contracts.plan import canonical_plan_fingerprint
 from shared.chromie_contracts.semantic_task import ResponsePlan
 from agent.app.cognitive_core.user_meaning_interpreter.errors import InterpretationUnavailableError
 from agent.app.planner_validation import fast_activity_execution_groups
-from agent.app.cognitive_core.user_meaning_interpreter.model_interpreter import OllamaUserMeaningInterpreter
+from agent.app.clients.model_client_factory import build_model_client
+from agent.app.settings import AgentServiceSettings
+from agent.app.cognitive_core.user_meaning_interpreter.model_interpreter import UserMeaningInterpreter
 from agent.app.cognitive_core.user_meaning_interpreter.schema import (
     UserMeaningInterpretationDecision,
     UserMeaningInterpretationRequest,
@@ -134,11 +136,11 @@ class _UserMeaningInterpretationLlm:
         return self.decision
 
 
-class _ScriptedUserMeaningInterpreter(OllamaUserMeaningInterpreter):
+class _ScriptedUserMeaningInterpreter(UserMeaningInterpreter):
     """Run the bounded User Meaning Interpretation transaction with scripted model output.
 
     The primary interpretation, normalization, and deterministic validators run
-    through ``OllamaUserMeaningInterpreter.interpret_user_meaning()``. Invalid primary DTOs fail
+    through ``UserMeaningInterpreter.interpret_user_meaning()``. Invalid primary DTOs fail
     closed without a second same-authority model call.
     Only the external model completion is replaced by a file-backed script.
     """
@@ -147,12 +149,10 @@ class _ScriptedUserMeaningInterpreter(OllamaUserMeaningInterpreter):
         self,
         script: list[dict[str, Any]],
     ) -> None:
-        super().__init__(
-            ollama_url="http://scenario.invalid",
-            model="scenario-fast-goal-interpreter",
-            timeout_ms=1000,
-            num_predict=160,
-        )
+        session = build_model_client(model="scenario-fast-goal-interpreter", timeout_ms=1000,
+                                     purpose="user_meaning_interpreter",
+                                     service_settings=AgentServiceSettings(ollama_url="http://scenario.invalid"))
+        super().__init__(primary=session, deeper=session, warm=session, num_predict=160)
         self.script = [dict(item) for item in script]
         self.calls = 0
         self.stages: list[str] = []

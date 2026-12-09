@@ -3,7 +3,7 @@ from __future__ import annotations
 import unittest
 
 from orchestrator.runtime.conversation_state import ConversationStateManager
-from agent.app.cognitive_core.user_meaning_interpreter.model_interpreter import OllamaUserMeaningInterpreter
+from agent.app.cognitive_core.user_meaning_interpreter.engine import build_user_meaning_interpreter
 from agent.app.cognitive_core.user_meaning_interpreter.schema import UserMeaningInterpretationRequest
 from shared.chromie_contracts.semantic_task import (
     SemanticGoal,
@@ -226,7 +226,7 @@ class ConversationSemanticTaskTests(unittest.TestCase):
 
 class InterpreterSemanticTaskPromptTests(unittest.TestCase):
     def test_prompt_exposes_semantic_continuity_without_task_identity(self) -> None:
-        interpreter = OllamaUserMeaningInterpreter(
+        interpreter = build_user_meaning_interpreter(
             ollama_url="http://example.invalid",
             model="test-model",
             timeout_ms=800,

@@ -18,8 +18,9 @@ ROOT = Path(__file__).resolve().parents[3]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from agent.app.cognitive_core.user_meaning_interpreter.engine import build_user_meaning_interpreter
 from agent.app.cognitive_core.user_meaning_interpreter.model_interpreter import (  # noqa: E402
-    OllamaUserMeaningInterpreter,
+    UserMeaningInterpreter,
 )
 from agent.app.cognitive_core.user_meaning_interpreter.schema import (  # noqa: E402
     UserMeaningInterpretationRequest,
@@ -203,7 +204,7 @@ def validate_dataset(dataset_root: Path = DATASET_ROOT) -> dict[str, Any]:
         raise ValueError("scenario tree digest mismatch")
     cases: list[dict[str, Any]] = []
     errors: list[str] = []
-    interpreter = OllamaUserMeaningInterpreter(
+    interpreter = build_user_meaning_interpreter(
         ollama_url="http://dataset-validator.invalid",
         model="dataset-validator",
         timeout_ms=1000,
@@ -236,7 +237,7 @@ def validate_dataset(dataset_root: Path = DATASET_ROOT) -> dict[str, Any]:
                 "host_validation_expectation", {"status": "accept"}
             )
             try:
-                OllamaUserMeaningInterpreter._validate_interpretation_content(
+                UserMeaningInterpreter._validate_interpretation_content(
                     request, json.dumps(wire, ensure_ascii=False)
                 )
             except Exception as exc:

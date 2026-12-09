@@ -14,6 +14,7 @@ from shared.chromie_runtime.llm_diagnostics import log_llm_call_evidence
 from shared.chromie_runtime.runtime_trace import TraceModule
 
 from ..inference_compute import CognitionComputeClass
+from .inference_contract import current_request_id
 from ..settings import AgentServiceSettings, AnthropicProviderSettings
 from .anthropic_protocol import (
     anthropic_completion_evidence,
@@ -91,9 +92,9 @@ def build_anthropic_request(
     elif isinstance(response_format, dict):
         translation = claude_output_schema(response_format)
         digest = _schema_digest(response_format)
-        native = not force_prompt_schema and digest not in _PROMPT_ONLY_SCHEMAS and (
-            settings.structured_output == "native"
-            or (settings.structured_output == "auto" and translation.native_eligible)
+        native = settings.structured_output == "native" or (
+            settings.structured_output == "auto" and translation.native_eligible
+            and not force_prompt_schema and digest not in _PROMPT_ONLY_SCHEMAS
         )
         if native:
             output_config["format"] = {"type": "json_schema", "schema": translation.schema}
@@ -181,6 +182,11 @@ def _check_stop(message: Any, *, purpose: str, model: str) -> None:
                 "result_trusted": False, "new_execution_allowed": False,
             },
         )
+
+    if stop_reason not in {"end_turn", "stop_sequence"}:
+        raise AnthropicGenerationError("Claude completion lacks a successful stop reason",
+                                       failure_class="incomplete_output", failure_domain="provider_contract",
+                                       architecture_attribution="anthropic", retryable=False)
 
 
 async def _final_message(client: Any, request: dict[str, Any]) -> Any:
@@ -342,6 +348,7 @@ class ClaudeClient(OllamaClient):
         response_format: ResponseFormat = "text",
         prefix_probe_call_id: str | None = None,
         evidence_context: dict[str, Any] | None = None,
+        completion_evidence: bool = False,
     ) -> str | dict[str, Any]:
         started = time.perf_counter()
         request: dict[str, Any] | None = None
@@ -368,6 +375,8 @@ class ClaudeClient(OllamaClient):
             if response_format != "text":
                 parsed = self._parse_json(text)
             completed = True
+            if completion_evidence:
+                return evidence
             return text.strip() if response_format == "text" else parsed or {}
         finally:
             active_error = None if completed else sys.exc_info()[1]
@@ -414,6 +423,7 @@ class ClaudeClient(OllamaClient):
             settings=self.anthropic_settings,
         )
         probe = _PREFIX_CACHE_TRACKER.begin(
+            call_id=current_request_id.get(),
             purpose=self.purpose,
             prompt_family=family,
             model=self.model,

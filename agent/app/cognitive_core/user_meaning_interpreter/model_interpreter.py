@@ -5,24 +5,16 @@ import hashlib
 import json
 import logging
 import re
-import time
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-import httpx
 from pydantic import ValidationError
 
-from ...clients.anthropic_client import claude_complete
-from ...clients.openai_client import check_canonical_schema
-from ...clients.openai_protocol import bearer_headers, build_openai_chat_payload
-from ...clients.ollama_client import OllamaGenerationError
-from ...clients.sglang_protocol import (
-    build_sglang_chat_payload,
-    sglang_to_completion_evidence,
-)
+from ...clients.inference_runtime import InferenceRuntime
+from ...clients.model_client_factory import warm_model_client
 from ...inference_compute import user_meaning_interpreter_compute_class
-from ...settings import AnthropicProviderSettings, OpenAICompatibleProviderSettings, agent_service_settings
+from ...settings import agent_service_settings
 
 from shared.chromie_contracts.memory import role_memory_context
 
@@ -31,18 +23,6 @@ from shared.chromie_contracts.user_turn import user_turn_source_span_schema, use
 
 from shared.chromie_contracts.core_interpretation import responsibility_binding_material_value
 
-
-from shared.chromie_runtime.ollama_non_thinking import (
-    OllamaNonThinkingViolation,
-    enforce_non_thinking_ollama_response,
-)
-from shared.chromie_runtime.llm_diagnostics import (
-    log_llm_call_evidence,
-    new_llm_call_id,
-    ollama_completion_diagnostics,
-    ollama_prompt_preflight_diagnostics,
-)
-from shared.chromie_runtime.log_colors import colorize_for_cli
 
 from ...prompt_projection import bounded_json, required_json
 from .errors import InterpretationUnavailableError
@@ -610,48 +590,18 @@ def _user_meaning_interpretation_identity_context(mind: Any) -> str:
     )
 
 
-class OllamaUserMeaningInterpreter:
-    def __init__(
-        self,
-        *,
-        ollama_url: str,
-        model: str,
-        deep_model: str | None = None,
-        inference_provider: str = "ollama",
-        sglang_url: str | None = None,
-        sglang_priority_step: int = 100,
-        anthropic_settings: AnthropicProviderSettings | None = None,
-        openai_settings: OpenAICompatibleProviderSettings | None = None,
-        timeout_ms: int,
-        num_ctx: int = 4096,
-        num_predict: int = 512,
-        keep_alive: str | None = None,
-        prompt_path: Path | None = None,
-    ) -> None:
-        self.ollama_url = ollama_url.rstrip("/")
-        self.inference_provider = str(inference_provider or "ollama").strip().casefold()
-        if self.inference_provider not in {"ollama", "sglang", "anthropic", "openai"}:
-            raise ValueError(f"unsupported User Meaning Interpreter provider: {self.inference_provider!r}")
-        self.sglang_url = str(sglang_url or "").rstrip("/")
-        self.sglang_priority_step = max(1, int(sglang_priority_step))
-        self.anthropic_settings = anthropic_settings or AnthropicProviderSettings()
-        self._anthropic_client: Any = None
-        self.openai_settings = openai_settings or OpenAICompatibleProviderSettings()
-        if self.inference_provider == "anthropic":
-            model = self.anthropic_settings.model_for_role(model)
-            deep_model = self.anthropic_settings.model_for_role(deep_model or model)
-            timeout_ms = max(int(timeout_ms), self.anthropic_settings.timeout_floor_ms)
-        elif self.inference_provider == "openai":
-            model = self.openai_settings.model_for_role(model, purpose="user_meaning_interpreter")
-            deep_model = self.openai_settings.model_for_role(deep_model, purpose="user_meaning_interpreter_deep")
-            timeout_ms = max(int(timeout_ms), self.openai_settings.timeout_floor_ms)
-        self.model = model
-        self.deep_model = str(deep_model or model).strip() or model
-        self.timeout_s = max(0.1, timeout_ms / 1000.0)
+class UserMeaningInterpreter:
+    def __init__(self, *, primary: InferenceRuntime, deeper: InferenceRuntime, warm: InferenceRuntime,
+                 num_ctx: int = 4096, num_predict: int = 512,
+                 keep_alive: str | None = None, prompt_path: Path | None = None) -> None:
+        self.primary = primary
+        self.deeper = deeper
+        self.warm = warm
+        self.model = primary.model
+        self.deep_model = deeper.model
+        self.timeout_s = primary.timeout_ms / 1000
         self.num_ctx = max(2048, int(num_ctx))
         self.num_predict = max(32, num_predict)
-        self.prompt_chars_per_token_estimate = agent_service_settings.llm_prompt_chars_per_token_estimate
-        self.context_safety_margin_tokens = agent_service_settings.llm_context_safety_margin_tokens
         self.keep_alive = (keep_alive or "").strip() or None
         self.prompt_path = prompt_path or Path(__file__).parent / "prompts" / "user_meaning_interpreter_system.txt"
         self.debug_raw_output = agent_service_settings.user_meaning_interpreter_debug_raw
@@ -1197,345 +1147,28 @@ class OllamaUserMeaningInterpreter:
             )
 
     async def warm_model(self, *, timeout_s: float | None = None) -> dict[str, Any]:
-        if self.inference_provider in {"anthropic", "openai"}:
-            # No local weights to load; a probe would only spend a paid request.
-            return {}
-        if self.inference_provider == "sglang":
-            return await self._chat_logged(
-                {
-                    "model": self.model,
-                    "messages": [
-                        {"role": "user", "content": "Reply with exactly one word: ready"}
-                    ],
-                    "stream": False,
-                    # This readiness probe still traverses the ordinary completion
-                    # diagnostics used by semantic UMI calls.  A one-token SGLang
-                    # cap necessarily reports finish_reason=length before the
-                    # provider can emit its normal terminal marker, which is
-                    # correctly indistinguishable from truncation at that shared
-                    # boundary.  Give the one-word probe enough headroom to reach
-                    # an ordinary terminal stop instead of weakening truncation
-                    # rejection for real cognition.
-                    "options": {
-                        "temperature": 0,
-                        "num_ctx": self.num_ctx,
-                        "num_predict": 8,
-                    },
-                },
-                stage="startup_warm",
-            )
-        payload: dict[str, Any] = {
-            "model": self.model,
-            "prompt": "Reply with exactly one word: ready",
-            "stream": False,
-            "think": False,
-            "options": {
-                "temperature": 0,
-                "num_ctx": self.num_ctx,
-                "num_predict": 1,
-            },
-        }
-        if self.keep_alive:
-            payload["keep_alive"] = self.keep_alive
-        call_id = new_llm_call_id("user_meaning_interpreter")
-        started = time.perf_counter()
-        data: dict[str, Any] | None = None
-        try:
-            async with httpx.AsyncClient(
-                timeout=timeout_s or max(self.timeout_s, 0.1),
-                trust_env=False,
-            ) as client:
-                response = await client.post(f"{self.ollama_url}/api/generate", json=payload)
-                response.raise_for_status()
-                provider_data = response.json()
-                data = enforce_non_thinking_ollama_response(
-                    provider_data, structured_output=False
-                ).response
-        except (httpx.HTTPError, ValueError, TypeError, OllamaGenerationError) as exc:
-            log_llm_call_evidence(
-                logger,
-                call_id=call_id,
-                purpose="user_meaning_interpreter",
-                stage="startup_warm",
-                transport="ollama.generate",
-                request=payload,
-                response=data,
-                status="failed",
-                elapsed_ms=(time.perf_counter() - started) * 1000.0,
-                correlations={},
-                error={"error_type": type(exc).__name__, "message": str(exc)},
-            )
-            raise
-        log_llm_call_evidence(
-            logger,
-            call_id=call_id,
-            purpose="user_meaning_interpreter",
-            stage="startup_warm",
-            transport="ollama.generate",
-            request=payload,
-            response=data,
-            status="accepted",
-            elapsed_ms=(time.perf_counter() - started) * 1000.0,
-            correlations={},
-        )
-        return data or {}
+        return await warm_model_client(self.warm, num_ctx=self.num_ctx, timeout_s=timeout_s)
 
-    async def _chat_anthropic(self, payload: dict[str, Any], *, stage: str) -> dict[str, Any]:
-        if self._anthropic_client is None:
-            import anthropic
-
-            kwargs: dict[str, Any] = {"timeout": self.timeout_s, "max_retries": 0}
-            if self.anthropic_settings.base_url:
-                kwargs["base_url"] = self.anthropic_settings.base_url
-            self._anthropic_client = anthropic.AsyncAnthropic(**kwargs)
-        _text, data, _request, decision = await claude_complete(
-            self._anthropic_client,
-            model=str(payload.get("model") or self.model),
-            messages=[dict(item) for item in payload.get("messages") or [] if isinstance(item, dict)],
-            response_format=payload.get("format") or "text",
-            options=dict(payload.get("options") or {}),
-            settings=self.anthropic_settings,
-            purpose=f"user_meaning_interpreter:{stage}",
+    async def _chat(self, payload: dict[str, Any], *, stage: str, turn_id: str | None = None) -> dict[str, Any]:
+        client = self.deeper if stage == "user_meaning_interpretation_deep" else self.primary
+        messages = payload["messages"]
+        system = messages[0]["content"] if messages[0]["role"] == "system" else None
+        result = await client.generate(
+            messages[-1]["content"], system=system, options=payload["options"],
+            response_format=payload.get("format", "text"), prompt_family=stage,
+            turn_id=turn_id, completion_evidence=True,
         )
-        logger.info(
-            "user_meaning_interpreter_anthropic_call stage=%s mode=%s input_tokens=%s output_tokens=%s",
-            stage, decision["mode"], data.get("prompt_eval_count"), data.get("eval_count"),
-        )
-        return data
-
-    async def _chat_openai(self, payload: dict[str, Any], *, stage: str) -> dict[str, Any]:
-        if not self.model:
-            raise OllamaGenerationError(
-                "AGENT_OPENAI_MODEL is required when AGENT_LLM_PROVIDER=openai",
-                failure_class="provider_configuration",
-                failure_domain="inference_transport",
-                architecture_attribution="not_evaluated",
-                retryable=False,
-            )
-        response_format = payload.get("format", "text")
-        wire_payload = build_openai_chat_payload(
-            model=str(payload.get("model") or self.model),
-            messages=[dict(item) for item in payload.get("messages") or [] if isinstance(item, dict)],
-            compute_class=user_meaning_interpreter_compute_class(stage),
-            options=dict(payload.get("options") or {}),
-            response_format=response_format,
-            stream=False,
-            structured_output=self.openai_settings.structured_output,
-        )
-        async with httpx.AsyncClient(
-            timeout=self.timeout_s, trust_env=False, headers=bearer_headers(self.openai_settings.api_key()),
-        ) as client:
-            response = await client.post(f"{self.openai_settings.base_url}/chat/completions", json=wire_payload)
-            response.raise_for_status()
-            provider_data = response.json()
-        data = sglang_to_completion_evidence(provider_data)
-        self._validate_completion(payload, data, stage=stage)
-        if isinstance(response_format, dict):
-            check_canonical_schema(
-                str(data.get("message", {}).get("content") or ""), response_format,
-                purpose=f"user_meaning_interpreter:{stage}", model=str(wire_payload["model"]),
-            )
-        return data
-
-    async def _chat(self, payload: dict[str, Any], *, stage: str) -> dict[str, Any]:
-        if self.inference_provider == "openai":
-            # Remote services report context overflow themselves; the local
-            # preflight describes a local num_ctx.
-            return await self._chat_openai(payload, stage=stage)
-        if self.inference_provider == "anthropic":
-            # The local context-window preflight and num_predict truncation checks
-            # describe a local model; Claude reports truncation by stop_reason.
-            return await self._chat_anthropic(payload, stage=stage)
-        options = dict(payload.get("options") or {})
-        prompt_chars = self._payload_prompt_chars(payload)
-        preflight = ollama_prompt_preflight_diagnostics(
-            prompt_chars=prompt_chars,
-            options=options,
-            chars_per_token=self.prompt_chars_per_token_estimate,
-            safety_margin_tokens=self.context_safety_margin_tokens,
-        )
-        for diagnostic in preflight:
-            logger.log(diagnostic.level, "%s", colorize_for_cli(diagnostic.render(), diagnostic.level))
-        blocking = next(
-            (
-                item
-                for item in preflight
-                if item.event == "llm_prompt_budget_exceeded" and item.level >= logging.ERROR
-            ),
-            None,
-        )
-        if blocking is not None:
-            raise OllamaGenerationError(
-                f"User Meaning Interpreter request rejected before inference: {blocking.render()}",
-                failure_class="prompt_budget_exceeded",
-                failure_domain="llm_budget",
-                architecture_attribution="not_evaluated",
-                retryable=False,
-                details={
-                    "purpose": f"user_meaning_interpreter:{stage}",
-                    "model": payload.get("model") or self.model,
-                    "stage": stage,
-                    **blocking.fields,
-                    "automatic_retry_allowed": False,
-                    "context_reduction_allowed": False,
-                    "result_trusted": False,
-                    "new_execution_allowed": False,
-                    "_incident_evidence": {"request": payload},
-                },
-            )
-        if self.inference_provider == "sglang":
-            if not self.sglang_url:
-                raise OllamaGenerationError(
-                    "User Meaning Interpreter SGLang URL is not configured",
-                    failure_class="provider_configuration",
-                    failure_domain="inference_transport",
-                    architecture_attribution="not_evaluated",
-                    retryable=False,
-                )
-            wire_payload = build_sglang_chat_payload(
-                model=str(payload.get("model") or self.model),
-                messages=[dict(item) for item in payload.get("messages") or [] if isinstance(item, dict)],
-                compute_class=user_meaning_interpreter_compute_class(stage),
-                options=options,
-                response_format=payload.get("format", "text"),
-                stream=False,
-                priority_step=self.sglang_priority_step,
-            )
-            async with httpx.AsyncClient(timeout=self.timeout_s, trust_env=False) as client:
-                response = await client.post(f"{self.sglang_url}/chat/completions", json=wire_payload)
-                response.raise_for_status()
-                provider_data = response.json()
-            data = sglang_to_completion_evidence(provider_data)
-            self._validate_completion(payload, data, stage=stage)
-            return data
-        async with httpx.AsyncClient(timeout=self.timeout_s, trust_env=False) as client:
-            response = await client.post(f"{self.ollama_url}/api/chat", json=payload)
-            response.raise_for_status()
-            provider_data = response.json()
-        try:
-            boundary = enforce_non_thinking_ollama_response(
-                provider_data, structured_output=bool(payload.get("format"))
-            )
-        except OllamaNonThinkingViolation as exc:
-            raise OllamaGenerationError(
-                str(exc),
-                failure_class="thinking_output_violation",
-                failure_domain="provider_contract",
-                architecture_attribution="ollama_or_model_template",
-                retryable=True,
-                details={
-                    "purpose": f"user_meaning_interpreter:{stage}",
-                    "model": payload.get("model") or self.model,
-                    "violation": exc.reason,
-                    "result_trusted": False,
-                    "new_execution_allowed": False,
-                },
-            ) from exc
-        data = boundary.response
-        if boundary.recovered:
-            logger.warning(
-                "user_meaning_interpreter_non_thinking_boundary_recovered stage=%s model=%s recovery=%s",
-                stage,
-                payload.get("model") or self.model,
-                boundary.recovery,
-            )
-        self._validate_completion(payload, data, stage=stage)
-        return data
-
-    def _validate_completion(
-        self, payload: dict[str, Any], data: dict[str, Any], *, stage: str
-    ) -> None:
-        options = dict(payload.get("options") or {})
-        prompt_chars = self._payload_prompt_chars(payload)
-        completion = ollama_completion_diagnostics(
-            options=options,
-            data=data,
-            prompt_chars=prompt_chars,
-        )
-        for diagnostic in completion:
-            logger.log(diagnostic.level, "%s", colorize_for_cli(diagnostic.render(), diagnostic.level))
-        blocking = next(
-            (
-                item
-                for item in completion
-                if item.event in {"llm_output_truncated", "llm_prompt_truncated"}
-                and item.level >= logging.ERROR
-            ),
-            None,
-        )
-        if blocking is not None:
-            failure_class = "output_truncated" if blocking.event == "llm_output_truncated" else "prompt_truncated"
-            raise OllamaGenerationError(
-                f"User Meaning Interpreter result rejected: {blocking.render()}",
-                failure_class=failure_class,
-                failure_domain="llm_budget",
-                architecture_attribution="not_evaluated",
-                retryable=False,
-                details={
-                    "purpose": f"user_meaning_interpreter:{stage}",
-                    "model": payload.get("model") or self.model,
-                    "stage": stage,
-                    **blocking.fields,
-                    "automatic_retry_allowed": False,
-                    "context_reduction_allowed": False,
-                    "result_trusted": False,
-                    "new_execution_allowed": False,
-                    "_incident_evidence": {"request": payload, "response": data},
-                },
-            )
+        if not isinstance(result, dict):
+            raise ValueError("Missing inference completion evidence")
+        return result
 
     async def _chat_logged(
-        self,
-        payload: dict[str, Any],
-        *,
-        stage: str,
+        self, payload: dict[str, Any], *, stage: str,
         request: UserMeaningInterpretationRequest | None = None,
     ) -> dict[str, Any]:
-        call_id = new_llm_call_id("user_meaning_interpreter")
-        started = time.perf_counter()
         self._log_payload_profile(payload, stage=stage, request=request)
-        try:
-            data = await self._chat(payload, stage=stage)
-        except (httpx.HTTPError, ValueError, TypeError, OllamaGenerationError) as exc:
-            log_llm_call_evidence(
-                logger,
-                call_id=call_id,
-                purpose="user_meaning_interpreter",
-                stage=stage,
-                transport=f"{self.inference_provider}.chat",
-                request=payload,
-                response=None,
-                status="failed",
-                elapsed_ms=(time.perf_counter() - started) * 1000.0,
-                correlations={
-                    "sid": request.sid if request is not None else None,
-                    "compute_class": user_meaning_interpreter_compute_class(stage).value,
-                },
-                error={"error_type": type(exc).__name__, "message": str(exc)},
-            )
-            raise
+        data = await self._chat(payload, stage=stage, turn_id=request.sid if request else None)
         self._log_response_summary(data, stage=stage, request=request)
-        parsed_output: Any = None
-        try:
-            parsed_output = _extract_json_object(str(data.get("message", {}).get("content") or ""))
-        except (ValidationError, ValueError, TypeError, json.JSONDecodeError):
-            pass
-        log_llm_call_evidence(
-            logger,
-            call_id=call_id,
-            purpose="user_meaning_interpreter",
-            stage=stage,
-            transport=f"{self.inference_provider}.chat",
-            request=payload,
-            response=data,
-            status="accepted",
-            elapsed_ms=(time.perf_counter() - started) * 1000.0,
-            correlations={
-                "sid": request.sid if request is not None else None,
-                "compute_class": user_meaning_interpreter_compute_class(stage).value,
-            },
-            parsed_output=parsed_output,
-        )
         return data
 
     @staticmethod

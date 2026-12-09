@@ -11,7 +11,7 @@ from shared.chromie_contracts.user_turn import (
     AttentionSpeechAct,
 )
 
-from ..clients.ollama_client import OllamaClient
+from ..clients.inference_runtime import InferenceRuntime
 
 
 logger = logging.getLogger("chromie.agent.cognitive_gateway.attention_review")
@@ -64,7 +64,7 @@ class AttentionReviewer:
 
     def __init__(
         self,
-        client: OllamaClient | None,
+        client: InferenceRuntime | None,
         *,
         min_suppression_confidence: float = 0.72,
         num_ctx: int = 2048,

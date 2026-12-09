@@ -467,16 +467,17 @@ def sglang_completion_content(payload: dict[str, Any]) -> tuple[str, str | None]
 def sglang_stream_delta(payload: dict[str, Any]) -> tuple[str, str | None]:
     assert_no_sglang_reasoning(payload)
     choices = payload.get("choices")
-    if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
+    if choices == [] and isinstance(payload.get("usage"), dict):
         return "", None
+    if not isinstance(choices, list) or len(choices) != 1 or not isinstance(choices[0], dict):
+        raise ValueError("Unexpected streaming choices")
     choice = choices[0]
     delta = choice.get("delta")
     content = delta.get("content") if isinstance(delta, dict) else ""
     finish_reason = choice.get("finish_reason")
-    return (
-        content if isinstance(content, str) else "",
-        str(finish_reason) if finish_reason is not None else None,
-    )
+    if content is not None and not isinstance(content, str):
+        raise ValueError("Streaming content delta is not text")
+    return content or "", str(finish_reason) if finish_reason is not None else None
 
 
 def sglang_to_completion_evidence(payload: dict[str, Any]) -> dict[str, Any]:

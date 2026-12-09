@@ -5,7 +5,7 @@ import json
 import pytest
 from jsonschema import Draft202012Validator
 
-from agent.app.cognitive_core.user_meaning_interpreter.model_interpreter import OllamaUserMeaningInterpreter, _source_tokens
+from agent.app.cognitive_core.user_meaning_interpreter.model_interpreter import UserMeaningInterpreter, _source_tokens
 from agent.app.cognitive_core.user_meaning_interpreter.schema import UserMeaningInterpretationRequest
 
 from agent.app.capabilities.catalog import CatalogCapability
@@ -69,7 +69,7 @@ async def test_weather_goal_to_planner_preserves_information_and_temporal_scope(
     mode_override, foreign_quote, text, location, date, period,
 ):
     source = UserMeaningInterpretationRequest(text=text)
-    schema = OllamaUserMeaningInterpreter._user_meaning_interpretation_response_schema(admitted_turn=text)
+    schema = UserMeaningInterpreter._user_meaning_interpretation_response_schema(admitted_turn=text)
     primary = {"confidence": 1.0, "responsibilities": [{
         "local_ref": "r1", "outcome": text, "output_mode": "information", "confidence": 1.0,
         "continuity_scope": "goal",
@@ -83,7 +83,7 @@ async def test_weather_goal_to_planner_preserves_information_and_temporal_scope(
         {"authority": "planner", "responsibility_refs": ["r1"],
          "reason_summary": "Meaning is ready for HOW."},
     ], "meaning_uncertainties": []}
-    interpreted = OllamaUserMeaningInterpreter._validate_interpretation_content(
+    interpreted = UserMeaningInterpreter._validate_interpretation_content(
         source, json.dumps(primary), response_schema=schema,
     )
     request = CognitiveWorkRequest(sid="weather-contract", text=text,

@@ -12,7 +12,8 @@ import json
 import logging
 from typing import Any
 
-from .clients.ollama_client import OllamaClient, OllamaGenerationError, llm_failure_metadata
+from .clients.inference_runtime import InferenceRuntime
+from .clients.inference_contract import InferenceError, llm_failure_metadata
 
 from shared.chromie_contracts.core_interpretation import CognitiveWorkRequest
 from shared.chromie_contracts.value_judgment import (
@@ -68,8 +69,8 @@ def value_judgment_facts(request: CognitiveWorkRequest) -> dict[str, Any]:
 
 
 class ValueJudgmentResolver:
-    def __init__(self, ollama: OllamaClient, *, num_ctx: int = 32768, num_predict: int = 256) -> None:
-        self.ollama = ollama
+    def __init__(self, inference: InferenceRuntime, *, num_ctx: int = 32768, num_predict: int = 256) -> None:
+        self.inference = inference
         self.num_ctx = max(4096, int(num_ctx))
         self.num_predict = max(64, int(num_predict))
 
@@ -86,7 +87,7 @@ class ValueJudgmentResolver:
 
     async def resolve(self, request: CognitiveWorkRequest) -> ValueJudgmentResult:
         try:
-            raw = await self.ollama.generate(
+            raw = await self.inference.generate(
                 self.prompt(request),
                 system=VALUE_JUDGMENT_SYSTEM_PROMPT,
                 options={"temperature": 0, "top_p": 0.9, "num_ctx": self.num_ctx, "num_predict": self.num_predict},
@@ -97,7 +98,7 @@ class ValueJudgmentResolver:
             )
             judgment = ValueJudgmentModelOutput.model_validate(raw)
         except Exception as exc:  # noqa: BLE001 - every failure withholds reviewed effects
-            failure = llm_failure_metadata(exc) if isinstance(exc, OllamaGenerationError) else {
+            failure = llm_failure_metadata(exc) if isinstance(exc, InferenceError) else {
                 "failure_class": "value_judgment_contract_invalid", "failure_domain": "model_contract"}
             logger.warning("value_judgment_fail_closed sid=%s error_type=%s error=%s",
                            request.sid, type(exc).__name__, str(exc)[:300])

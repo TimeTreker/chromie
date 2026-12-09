@@ -936,3 +936,37 @@ agents:
 The live endpoint URL is supplied by `${SORIDORMI_MCP_URL}`. Probe the endpoint
 against the manifest before enabling execution; the checked-in JSON is not proof
 that the currently running server has the same schema.
+
+## Agent inference execution contract
+
+`InferenceRuntime.execute(InferenceRequest)` exposes ordered `InferenceEvent`
+values for the bound `ModelSpec` and `BackendSpec`. The request carries the role's
+prompt, sampling options, format, streaming mode, required capabilities and turn
+correlation. An optional positive `timeout_ms` shortens the role deadline.
+Production role convenience methods consume the same execution.
+The Runtime matches requirements to `BackendCapabilities` before dispatch.
+Adapters implement `InferenceBackend`. State changes apply to this one invocation.
+
+A stream delta is provisional. A terminal event carries the `InferenceReceipt`
+and any failure. Consumer closure or task cancellation records the receipt in
+the Agent log as `inference_receipt`. Its request ID joins the private LLM call
+evidence. The record contains backend, model, role, turn, elapsed wall time in
+milliseconds, time to first observed output, emitted output count, terminal
+state, failure class and backend stop evidence. The deployment key, elapsed
+admission time and backend-call wall time identify the measured boundary. Wall time includes admission and
+backend work. Engine counters remain in the native call evidence.
+
+`completed` requires successful transport completion and the requested output
+shape. Roles retain semantic and provenance validation. Rejections include
+`unsupported_capability`, `resource_exhausted`, budget failures, transport
+errors, `output_truncated`, missing terminal evidence and schema failures.
+An invalid request Schema yields `invalid_schema` before dispatch. For Strata,
+an array-root Schema rejected by the API yields `unsupported_capability`. A
+structured truncation yields `output_truncated` for both the buffered HTTP
+error and the streamed error event, including when the latter uses HTTP 200.
+`timeout` uses one absolute deadline. `client_cancelled` records a client
+interruption. Backend stop is `unknown` until observed, `not_dispatched` for
+pre-admission rejection, or `terminal_observed` after a verified completion.
+An HTTP disconnect from the Host cancels the active cognitive request. The
+streaming response handles disconnects after streaming has begun. No current
+adapter promises an acknowledged backend abort.

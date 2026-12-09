@@ -1060,3 +1060,70 @@ operations:
 Provider-independent physical-motion truth still belongs to the body/runtime
 telemetry source. Chromie records it when that source reports a trustworthy
 milestone; it does not infer motion from command acknowledgement.
+
+## Frozen cognitive workload comparison
+
+Use `scripts/run_workflow_replay.py` for role-level comparisons. Pick one real
+role (`umi`, `ga` or `fast`), a frozen family, exact artifact SHA-256,
+engine version or image digest and the served model. The candidate receives
+only the actual role packet. The role and downstream workflow own acceptance.
+The runner records each submitted workload digest, elapsed time, case verdict
+and any uncovered downstream branch. Its existing provider-qualification
+companion measures streaming, concurrency and contention separately.
+
+Run the control and candidate on the same repository tree and hardware, with
+the same role, family and timeout and fresh evidence directories. Choose an explicit engine for each run. Basalt, SGLang and Strata take their
+versioned chat URL. Any of them can serve as the control.
+Supply `--candidate-engine-version` and `--candidate-artifact-sha256` on both
+runs. Pass `--compare-summary CONTROL/summary.json` on the second run.
+Comparison requires matching source, case hashes, exact weights/quantization
+identity and the ordered hashes of the actual model calls. The comparison
+reports latency distributions and individual passing cases that regressed.
+GPU topology, external contention, deployment settings and model provenance
+must also be bound in the operator record before using results for promotion.
+
+For a deployed-engine contract check, invoke the same runtime that serves
+cognitive roles. Set the variables below to the selected deployment's actual
+identities. The command checks its model list, submits distinct concurrent
+structured and streamed requests, and retains the returned objects and receipts.
+
+```bash
+python scripts/qualify_inference_provider.py runtime-contract \
+  --provider "$ENGINE" --base-url "$API_ROOT" --model "$SERVED_MODEL" \
+  --provider-version "$ENGINE_VERSION" --model-revision "$MODEL_REVISION" \
+  --output ".chromie/acceptance/${ENGINE}-runtime.json"
+```
+
+For a grammar-enabled Basalt deployment, add `--native-schema` to require
+constrained decoding. For Strata, the structured result is buffered and
+post-validated. The three engines require individual deployment records.
+
+### Gemma 4 12B on Basalt for primary interpretation
+
+The owner selected the original Gemma 4 12B prompt on Basalt for primary User
+Meaning Interpretation. The RTX 5090 comparison used Basalt 0.7.1, the Gemma
+text FP8 pack (SHA-256 `21a5db46db60e5c0c4a7bdaf6963ecc3d5f7b5cf3507b02fa18a567307125b25`),
+native constrained generation, a warmed single slot, an 8192-token context and
+a 512-token output budget. The durations cover the primary request through
+its complete response. The tested role prompt file has SHA-256
+`a574853e71cfecbc8cbf1cfde7d731541b915745cb3577693ab594b7e7daad62`.
+
+| Model and system prompt | Meaning /23 | Complete citation /23 | Both /23 | Both on context controls /16 | Median seconds A / B |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Gemma original | 23 | 23 | 23 | 9 | 2.638 / 2.639 |
+| Qwen3.6-35B-A3B original | 18 | 21 | 17 | 11 | 0.951 / 0.945 |
+| Qwen preserve wording | 22 | 21 | 21 | 8 | 0.918 / 0.925 |
+| Qwen resolve context first | 18 | 21 | 17 | 10 | 0.914 / 0.905 |
+| Qwen standalone wording | 22 | 20 | 20 | 4 | 0.897 / 0.909 |
+| Qwen explicit outcome description | 22 | 21 | 21 | 12 | 0.931 / 0.924 |
+
+Each model/prompt returned identical primary outputs in both rounds. Equivalent
+paraphrases passed. Gemma preserved the walking method on four contrast cases,
+retained the requested Chinese greeting and cited both the bottle's location
+50 metres ahead and its requested delivery. All five Qwen versions identified
+the bottle and distance but cited only the delivery question. The earlier
+lexical score for Gemma was 12/23. The table reports a separate review of
+meaning and original source spans. Each supplementary context set ran once.
+Two of its 18 requests lacked the reminder subject in the input sent to the
+model. The denominator of 16 counts cases with sufficient input. Planner,
+other roles and live conversation require separate evidence.

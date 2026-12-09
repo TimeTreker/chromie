@@ -13,6 +13,8 @@ proof, then default target-evidence closure.
 
 ## Active Issue — everyday live-cohort root-cause repairs
 
+The owner authorized the independent inference runtime for main and chose the original Gemma 4 12B prompt on Basalt for primary interpretation. Main keeps its existing cognition contracts. The 23/23 result is bound to the evaluated feature prompt and Schema; role-wide, main-revision live and physical validation remain open. See [retained inference evidence](docs/ACCELERATOR_LATENCY_EVIDENCE.md#gemma-4-12b-on-basalt-for-primary-interpretation).
+
 Run the everyday live-text cohort (`scenarios/everyday/`, 124 cases; `scenarios/model_limited/` holds cases the
 owner skips as local-model limits) against
 Soridormi MuJoCo, judge every case, and repair each failure at its earliest

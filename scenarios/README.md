@@ -107,7 +107,7 @@ behavior belongs in maintained suites that exercise the current typed owners dir
 
 User Meaning Interpretation fixtures may use `stub.llm_script` instead of one final
 `stub.llm_decision`. The scenario runner then executes the real bounded
-`OllamaUserMeaningInterpreter.interpret_user_meaning()` normalization and validation
+`UserMeaningInterpreter.interpret_user_meaning()` normalization and validation
 transaction while replacing only external model completions. A script contains one primary
 stage. When that accepted result retains a genuine consequential `meaning_uncertainties`
 entry, it

@@ -303,7 +303,7 @@ class OllamaClientTests(unittest.IsolatedAsyncioTestCase):
         response = mock.Mock()
         response.status_code = 200
         response.text = '{"response":"ready"}'
-        response.json.return_value = {"response": "ready"}
+        response.json.return_value = {"response": "ready", "done": True, "done_reason": "stop"}
         response.raise_for_status.return_value = None
 
         http_client = mock.AsyncMock()
