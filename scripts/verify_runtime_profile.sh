@@ -81,6 +81,9 @@ if [ "$manifest_fingerprint" != "${CHROMIE_RUNTIME_ENV_FINGERPRINT:-}" ]; then
 fi
 
 services=(chromie-asr chromie-llm "$tts_service" chromie-agent)
+if [ "$CHROMIE_ACTIVE_PROFILE" = "rtx5090" ]; then
+  services+=(chromie-basalt)
+fi
 declare -A service_env
 for service in "${services[@]}"; do
   container_id="$(docker compose "${compose_args[@]}" ps -q "$service")"
@@ -129,6 +132,7 @@ for name in \
   check_value chromie-agent "$name"
 done
 
+check_value chromie-agent AGENT_INFERENCE_CONFIG
 check_value chromie-agent AGENT_LLM_PROVIDER
 if [ "${AGENT_LLM_PROVIDER:-ollama}" = "sglang" ]; then
   check_value chromie-agent AGENT_SGLANG_URL
@@ -197,5 +201,12 @@ if [ "${AGENT_LLM_PROVIDER:-ollama}" = "sglang" ]; then
   echo "[profile-check] Active SGLang model: ${AGENT_MODEL}"
 else
   echo "[profile-check] Active Ollama models: $(./scripts/list_runtime_ollama_models.sh | paste -sd, -)"
+fi
+if [ -n "${AGENT_INFERENCE_CONFIG:-}" ]; then
+  docker exec "$agent_container_id" python -c '
+from app.cognitive_core.user_meaning_interpreter.engine import user_meaning_interpreter as role
+print(f"[profile-check] Primary interpretation: {role.primary.spec.backend.name} / {role.primary.model}")
+print(f"[profile-check] Deep interpretation: {role.deeper.spec.backend.name} / {role.deeper.model}")
+'
 fi
 echo "[profile-check] All container environments match .env.runtime; Agent packaged source matches this checkout."

@@ -7,9 +7,35 @@ ordered open work are in [STATUS](docs/STATUS.md).
 
 ## Current snapshot
 
-The runtime integration starts from main at `55f5587d4`. Resume from the commit containing this handoff, checkpoint and status. The exact evaluation branch is `origin/codex/pluggable-inference-runtime` at `1d1788def`, based on `adf1c0a9d`. The frozen model screen used that branch. Main keeps its own role prompt (file SHA-256 `8fc646a502a34bcf49bdd4fa069daf5e4e7131aa898aec5af7d16258f96fcf2f`) and response Schema. The previously recorded hardware and live-service observations below are historical.
+The RTX 5090 startup change starts from the main runtime integration at `9554201f6`. Resume from the commit containing this handoff, checkpoint and status. The exact evaluation branch is `origin/codex/pluggable-inference-runtime` at `1d1788def`, based on `adf1c0a9d`. The frozen model screen used that branch. Main keeps its own role prompt (file SHA-256 `8fc646a502a34bcf49bdd4fa069daf5e4e7131aa898aec5af7d16258f96fcf2f`) and response Schema. The frozen results apply to the exact evaluation branch.
 
-The selected primary model is Gemma 4 12B on Basalt 0.7.1 with the original system prompt.
+The RTX 5090 startup default is Gemma 4 12B on Basalt 0.7.1 for primary interpretation and its warmup. Deep interpretation and the other roles share SGLang. Each branch keeps its own primary prompt and response Schema.
+
+On the RTX 5090 host, resume with the revision containing this snapshot. The main-based checkout is
+`/home/chromie/github/chromie/.chromie/worktrees/rtx5090-basalt-primary`. It uses the installed
+Basalt pack and local model cache. Build the Agent once to pick up the new source, then launch
+from the same directory. Profile verification prints the primary and deep routes.
+
+```bash
+./scripts/compose.sh build chromie-agent
+./scripts/start_chromie.sh
+```
+
+The startup-only check used the installed engines, local speech model caches and the checkout’s Agent
+source in an isolated Compose project. Basalt, SGLang, ASR, CosyVoice and the Agent were healthy
+together. The Agent completed its normal Basalt warmup. SGLang reported healthy over the Agent network.
+Basalt placed 11.1 GiB of weights on the GPU and 1.9 GiB in system RAM. Available GPU memory at the
+idle snapshot was 4667 MiB. The earlier 8 GiB SGLang offload setting could not load Basalt at 64K; the
+profile now allows 22 GiB of SGLang CPU offload. Basalt explicitly accepts its internal Compose hostname.
+Service health and warmup establish routing. Whole-turn latency, playback and current-revision semantic
+scores were not measured. The frozen benchmark was skipped at the owner’s request.
+
+Evidence under `.chromie/acceptance/rtx5090-basalt-startup/` in the main-based checkout includes
+`warm.log`, `health.json`, `services.log`, `gpu.csv`, `weights.sha256`, `routes.log` and the
+non-benchmark test logs `pytest.log` and `pytest-final.log`. In the first regression run two
+Ollama provenance tests inherited the generated RTX 5090 profile. They now use the explicit
+provider fixtures from the SC branch. The focused provenance suite passed (11 tests, 13 subtests).
+
 The [comparison](docs/ACCELERATOR_LATENCY_EVIDENCE.md#gemma-4-12b-on-basalt-for-primary-interpretation)
 records the paired results and limits. The private evidence is retained on the evaluation host.
 Inspect the existing report and per-request ledger without starting an engine:
@@ -21,7 +47,7 @@ ls -l "$report/Qwen36-Basalt-prompt-review-20261209.html" "$report/Qwen36-Basalt
 sha256sum agent/app/cognitive_core/user_meaning_interpreter/prompts/user_meaning_interpreter_system.txt
 ```
 
-Integration checkout on the evaluation host: `/home/chromie/github/chromie/.chromie/worktrees/inference-runtime-main`. The retained `.chromie/acceptance/inference-runtime-integration/main-loopback-gate.log` records the complete passing local gate (172 benchmark, 4,134 main, 20 legacy, 5 skipped, 1,002 passing subtests). An earlier restricted run could not open localhost sockets in two HTTP tests. The repository gate passed with loopback available. The runtime, UMI and SGLang subset passed 91 tests and 118 subtests, and the existing Planner and continuity checks passed 141 tests. The documented Basalt binding also resolved to the measured Gemma alias with native grammar enabled. The live-model measurements were retained from the evaluation branch.
+The preceding runtime-only integration checkout on the evaluation host: `/home/chromie/github/chromie/.chromie/worktrees/inference-runtime-main`. The retained `.chromie/acceptance/inference-runtime-integration/main-loopback-gate.log` records the complete passing local gate (172 benchmark, 4,134 main, 20 legacy, 5 skipped, 1,002 passing subtests). An earlier restricted run could not open localhost sockets in two HTTP tests. The repository gate passed with loopback available. The runtime, UMI and SGLang subset passed 91 tests and 118 subtests, and the existing Planner and continuity checks passed 141 tests. The documented Basalt binding also resolved to the measured Gemma alias with native grammar enabled. The live-model measurements were retained from the evaluation branch.
 
 ```bash
 python scripts/check_repository_policies.py

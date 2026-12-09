@@ -575,7 +575,7 @@ class Settings(BaseModel):
 
     @property
     def remote_inference(self) -> bool:
-        local_hosts = {"localhost", "127.0.0.1", "::1", "chromie-llm", "host.docker.internal"}
+        local_hosts = {"localhost", "127.0.0.1", "::1", "chromie-llm", "chromie-basalt", "host.docker.internal"}
         return self.llm_provider in REMOTE_LLM_PROVIDERS or any(
             urlsplit(self.inference.backends[binding.backend].endpoint).hostname not in local_hosts
             for binding in self.inference.models.values()

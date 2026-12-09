@@ -1,5 +1,4 @@
-# RTX 5090 runtime selected by its hardware profile. Keep the same service owner
-# so Agent health dependencies, lifecycle and diagnostics follow the chosen LLM.
+# RTX 5090 services for primary interpretation (Basalt) and the remaining roles (SGLang).
 services:
   chromie-llm:
     # One image for every SGLang profile: both overlays build llm/sglang/Dockerfile.
@@ -34,6 +33,13 @@ services:
       - "0.125"
       - --mem-fraction-static
       - "0.80"
+      # Reserve GPU headroom for the primary interpreter and speech services.
+      - --cpu-offload-gb
+      - "22"
+      - --cuda-graph-backend-decode
+      - disabled
+      - --cuda-graph-backend-prefill
+      - disabled
       - --chunked-prefill-size
       - "2048"
       - --schedule-policy
@@ -71,3 +77,54 @@ services:
       timeout: 10s
       retries: 40
       start_period: 300s
+
+  chromie-basalt:
+    image: chromie-sglang:${CHROMIE_IMAGE_TAG:?CHROMIE_IMAGE_TAG must be set}
+    init: true
+    restart: unless-stopped
+    gpus: all
+    networks:
+      - chromie-net
+    depends_on:
+      chromie-llm:
+        condition: service_healthy
+    working_dir: /basalt
+    entrypoint: ["/bin/bash", "-ec"]
+    command:
+      - |
+        export LD_LIBRARY_PATH="/lib13:$$LD_LIBRARY_PATH"
+        exec /basalt/bin/basalt serve /models/gemma-4-12b-it-fp8.basalt \
+          --python /opt/sglang/bin/python --host 0.0.0.0 --port 8080 \
+          --allowed-host chromie-basalt --alias chromie-gemma4-12b --max-context 65536 --max-running 1 --reasoning-effort none
+    environment:
+      CHROMIE_ACTIVE_PROFILE: ${CHROMIE_ACTIVE_PROFILE:?CHROMIE_ACTIVE_PROFILE must be generated}
+      CHROMIE_RUNTIME_ENV_FINGERPRINT: ${CHROMIE_RUNTIME_ENV_FINGERPRINT:?CHROMIE_RUNTIME_ENV_FINGERPRINT must be generated}
+      TZ: ${CHROMIE_HOST_TIMEZONE:?CHROMIE_HOST_TIMEZONE must be detected}
+    volumes:
+      - /etc/localtime:/etc/localtime:ro
+      - type: bind
+        source: ${CHROMIE_BASALT_ASSET_ROOT:-/mnt/DATA/chromie-acceptance/pluggable-inference}/engines/basalt-v0.7.1-linux-x64
+        target: /basalt
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${CHROMIE_BASALT_ASSET_ROOT:-/mnt/DATA/chromie-acceptance/pluggable-inference}/engines/cuda13-libs
+        target: /lib13
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${CHROMIE_BASALT_ASSET_ROOT:-/mnt/DATA/chromie-acceptance/pluggable-inference}/models/gemma-local
+        target: /models
+        read_only: true
+        bind: {create_host_path: false}
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import json, urllib.request; h=json.load(urllib.request.urlopen('http://chromie-basalt:8080/health',timeout=4)); raise SystemExit(0 if h.get('loaded') and h.get('model')=='chromie-gemma4-12b' and h.get('max_context')==65536 else 1)"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 150s
+
+  chromie-agent:
+    depends_on:
+      chromie-basalt:
+        condition: service_healthy

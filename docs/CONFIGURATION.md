@@ -106,7 +106,7 @@ All risky or incomplete execution paths are default-off.
 | `ORCH_ENABLE_SORIDORMI_CAPABILITIES` | `0` | Allow named Soridormi skills in the structured path. |
 | `ORCH_ADDRESSEDNESS_GATE_ENABLED` | `1` | Supply bounded host engagement evidence to Cognitive Gateway. High-confidence unaddressed ambient speech may be suppressed by Gateway Attention Review; stop/cancel and unusable audio remain deterministic. |
 | `ORCH_ADDRESSEDNESS_ENGAGEMENT_TIMEOUT_SEC` | `45` | Keep natural follow-ups addressed after the last accepted exchange. Active tasks also keep engagement open; Gateway-suppressed ambient turns do not refresh the exchange window. |
-| `AGENT_LLM_PROVIDER` | `ollama` | Model transport selected at Agent composition: `ollama` or `sglang` for the local engine the hardware profile declares (RTX 5090 selects `sglang`), `anthropic` for Claude, `openai` for any other remote OpenAI-compatible service. Local stays the default; a remote provider is an explicit per-deployment choice. This does not change UMI/Planner semantic authority or establish behavior qualification. |
+| `AGENT_LLM_PROVIDER` | `ollama` | Model transport selected at Agent composition: `ollama` or `sglang` for the local engine the hardware profile declares (RTX 5090 selects `sglang` for unbound roles and binds primary interpretation to Basalt), `anthropic` for Claude, `openai` for any other remote OpenAI-compatible service. Local stays the default; a remote provider is an explicit per-deployment choice. This does not change UMI/Planner semantic authority or establish behavior qualification. |
 | `AGENT_INFERENCE_CONFIG` | Empty | Optional Agent-owned JSON deployment bindings. See [Inference bindings](#inference-bindings). |
 | `AGENT_SGLANG_URL` | `http://chromie-llm:30000/v1` (the profile-selected SGLang `chromie-llm` service) | OpenAI-compatible SGLang base URL used only when `AGENT_LLM_PROVIDER=sglang`. |
 | `AGENT_SGLANG_PRIORITY_STEP` | `100` | Operational translation step from provider-neutral compute ranks to SGLang request priority. |
@@ -194,7 +194,7 @@ lifetime, not foreground service delay. Development use does not qualify promoti
 | `ORCH_LOCK_FILE` | Host lock preventing duplicate Orchestrator processes. `start_chromie.sh` checks the same lock before generating runtime files or mutating containers, so a stale host process cannot remain attached across a rebuild. |
 | `ORCH_RUNTIME_OVERRIDE_FILE` | Optional shell env file sourced after `.env.runtime`; intended for supervised acceptance, not normal persistent configuration. |
 | `TTS_COSYVOICE_OLLAMA_MODEL` | Compact Ollama model used for fast and lightweight Agent lanes while the default CosyVoice service shares the GPU; default `qwen3:4b`. |
-| `TTS_COSYVOICE_COMPACT_COGNITION` | Shared-GPU cognition policy; `.env.common` default `1`. With the default CosyVoice backend, `1` makes `start_services.sh`, `start_orchestrator.sh` and `start_chromie.sh` replace every role model with `TTS_COSYVOICE_OLLAMA_MODEL` and keep one resident Ollama model; `start_services.sh` records the effective values in `.chromie/services.compact-cognition.env` so `verify_runtime_profile.sh` checks the containers it started. The maintained RTX 4090 Laptop profile sets `0` and assigns every LLM role to one shared SGLang engine served as `chromie-qwen35-4b` (Qwen3.5-4B AWQ; `qwen3.5:4b` remains only its Ollama fallback tag); RTX 5090 similarly assigns all reasoning roles to one shared `chromie-gemma4-12b` SGLang FP8 engine. ASR and TTS retain their specialized models. Each hardware profile owns its own model artifact and memory/context budget; source selection does not by itself qualify live contention or speech headroom. |
+| `TTS_COSYVOICE_COMPACT_COGNITION` | Shared-GPU cognition policy; `.env.common` default `1`. With the default CosyVoice backend, `1` makes `start_services.sh`, `start_orchestrator.sh` and `start_chromie.sh` replace every role model with `TTS_COSYVOICE_OLLAMA_MODEL` and keep one resident Ollama model; `start_services.sh` records the effective values in `.chromie/services.compact-cognition.env` so `verify_runtime_profile.sh` checks the containers it started. The maintained RTX 4090 Laptop profile sets `0` and assigns every LLM role to one shared SGLang engine served as `chromie-qwen35-4b` (Qwen3.5-4B AWQ; `qwen3.5:4b` remains only its Ollama fallback tag); RTX 5090 serves `chromie-gemma4-12b` on Basalt for primary interpretation and SGLang for the other reasoning roles. ASR and TTS retain their specialized models. Each hardware profile owns its own model artifact and memory/context budget; source selection does not by itself qualify live contention or speech headroom. |
 
 The default launcher selects `chromie-tts` on port 5000 and validates the
 source-controlled `assets/tts/voices` catalog before service creation.
@@ -210,8 +210,7 @@ post-UMI SC, GA and Planner branches can be admitted together. This covers one
 maximum-size Planner request plus smaller concurrent work, not three simultaneous full
 49K requests. Earlier laptop SGLang+CosyVoice evidence proved only the 32K cache topology;
 the promoted source configuration therefore requires fresh 49K shared-GPU qualification.
-The RTX 5090 profile similarly assigns every reasoning role to one shared
-`chromie-gemma4-12b` SGLang FP8 model with a 65536-token context. Neither topology merges
+The RTX 5090 profile gives primary interpretation its own Basalt service and assigns the remaining roles to SGLang. Both serve `chromie-gemma4-12b` with a 65536-token context. Neither topology merges
 role authority or changes ASR/TTS models. Select a fallback explicitly with
 `--tts-backend oute` or `--tts-backend qwen3`; the selection is scoped to that
 launch and does not rewrite `.env.local`.
@@ -1097,11 +1096,11 @@ run it on an Ollama profile or with that service stopped.
 
 The Compose owner pins Google Gemma4-12B-IT revision
 `707f0a3b8a3c7ad586ed01e27eafbad8a27dd0f7`, served as `chromie-gemma4-12b`, with online FP8
-linear weights, BF16 compute/cache, 65536 context/cache tokens, two requests and a
-0.125 sliding/full cache ratio. Prefill chunks are 2048 tokens. Priority scheduling
+linear weights, BF16 compute/cache, 65536 context/cache tokens, up to three requests and a
+0.125 sliding/full cache ratio. For co-residency with Basalt and voice services, SGLang has a 22 GiB CPU weight-offload budget and disables prefill and decode CUDA graphs. This can increase SGLang request times. Prefill chunks are 2048 tokens. Priority scheduling
 uses the existing compute-class adapter and a preemption threshold of 10; Host speech
 leases pause/resume generation and are revoked by foreground input. ASR and TTS
-retain their specialized models. Real-weight startup, provider protocol, three saturated
+retain their specialized models. On the earlier SGLang-only deployment, real-weight startup, provider protocol, three saturated
 preemption trials and three synthetic speech pause/resume/recovery trials passed. The
 51-case behavior preview remains unqualified: four mechanical passes, none fully qualified
 because of retained Schema/Host and semantic failures. See the current checkpoint for
@@ -1219,23 +1218,22 @@ The Agent reads `AGENT_INFERENCE_CONFIG` once at startup. Its JSON object has
 `backends` and `models` dictionaries. A model key is the role purpose used at
 composition, such as `fast_planner`, `user_meaning_interpreter` or
 `user_meaning_interpreter_deep`. An exact binding precedes an optional `*`
-binding. An unbound role uses the existing deployment profile. Removing the
-variable restores that profile. For the selected primary interpretation deployment, the following binding assumes
-the Agent and a grammar-enabled Basalt server share a network and the server
-publishes the Gemma FP8 pack under its measured alias. Use the server's actual
-service address. Set the role's context and output settings to 8192 and 512
-when using the measured profile. See the [RTX 5090 comparison](ACCELERATOR_LATENCY_EVIDENCE.md#gemma-4-12b-on-basalt-for-primary-interpretation).
+binding. An unbound role uses the existing deployment profile. An empty deployment map uses the profile provider for every role. The RTX 5090 profile binds only the primary interpreter. Its readiness warmup follows the same binding. Deep interpretation, Planner and the other roles retain their SGLang route. The default binding is:
 
 ```json
 {
   "backends": {
-    "basalt": {"type": "basalt", "endpoint": "http://basalt:8080/v1", "native_schema": true, "max_in_flight": 1, "max_waiting": 4}
+    "basalt": {"type": "basalt", "endpoint": "http://chromie-basalt:8080/v1", "native_schema": true, "max_in_flight": 1, "max_waiting": 4}
   },
   "models": {
-    "user_meaning_interpreter": {"backend": "basalt", "model": "chromie-gemma4-12b", "context_window": 8192, "max_output_tokens": 512}
+    "user_meaning_interpreter": {"backend": "basalt", "model": "chromie-gemma4-12b", "context_window": 65536}
   }
 }
 ```
+
+Compose starts Basalt 0.7.1 on its internal network with grammar support. The service accepts its exact Compose hostname, `chromie-basalt`. The Agent waits for that hostname to report the loaded model and context. Both engines keep a 65536-token context; operator modes continue to supply the role budgets. The earlier [frozen model comparison](ACCELERATOR_LATENCY_EVIDENCE.md#gemma-4-12b-on-basalt-for-primary-interpretation) used an 8192-token context and its own interpretation prompt.
+
+`CHROMIE_BASALT_ASSET_ROOT` is an RTX 5090 Compose setting. Its default is `/mnt/DATA/chromie-acceptance/pluggable-inference`; set it in `.env.local` when the assets reside elsewhere. The directory must contain `engines/basalt-v0.7.1-linux-x64/`, `engines/cuda13-libs/` and `models/gemma-local/gemma-4-12b-it-fp8.basalt`. The overlay mounts these read-only and fails startup for missing mounts. The pack digest is pinned in the [model lock](../release/model-lock.json). Other hardware profiles use their own engine configurations. This setting belongs to the overlay for as long as it uses the installed engine and model layout.
 
 The operator supplies the deployed model name and reachable endpoint. Ollama
 takes its native root. Basalt, SGLang and Strata take their versioned chat root.
@@ -1248,7 +1246,7 @@ A positive `max_in_flight` enables a shared per-endpoint Agent request limit.
 `max_waiting` defaults to zero and a full queue rejects the request. Omitting
 the limit delegates queueing to the engine. These limits apply per Agent
 process. Nonlocal routes require the existing remote disclosure policy at
-startup. Basalt and Strata bindings are opt-in. The native-schema requirement
+startup. Basalt is selected by the RTX 5090 primary binding; other Basalt and Strata deployments require explicit bindings. The native-schema requirement
 distinguishes constrained generation from Strata's buffered post-validation.
 Basalt defaults to host-validated structured output. Set the optional backend
 field `native_schema` to true only for a pinned Basalt deployment with grammar

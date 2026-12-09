@@ -101,8 +101,8 @@ The maintained RTX 5090 and RTX 4090 Laptop hardware profiles own model,
 context-window, output-budget, and residency topology; they do **not** own
 human-facing interaction deadlines. Both profiles reserve each stage's complete
 declared output budget plus a 2048-token safety margin before inference and
-reject prompt or completion truncation as an LLM-budget failure. RTX 5090 keeps
-its declared shared Gemma4-12B SGLang profile. RTX 4090 Laptop assigns every LLM role to
+reject prompt or completion truncation as an LLM-budget failure. RTX 5090 sends primary User Meaning Interpretation and its warmup to a local Basalt
+Gemma 4 12B FP8 service. Deep interpretation and the other reasoning roles use SGLang. RTX 4090 Laptop assigns every LLM role to
 one Qwen3.5-4B model served as `chromie-qwen35-4b` by its own pinned SGLang AWQ override, retains the 16K/512
 User Meaning Interpretation request budget, reserves 48K for the Planner and deliberative roles, and keeps 32K for
 other downstream roles. One resident engine avoids cross-role weight/context reloads while
@@ -131,7 +131,7 @@ qualification watchdog merely because that profile was auto-detected.
 | `nvidia_blackwell` | RTX 5080/5070 and laptop Blackwell | `gemma4:e2b` | `qwen3:4b` | 2048 |
 | `rtx4090` | Desktop RTX 4090 | `gemma4:e2b` | `qwen3:4b` | 4096 |
 | `rtx4090_laptop` | RTX 4090 Laptop GPU | `chromie-qwen35-4b` (SGLang, Qwen3.5-4B AWQ) for all LLM roles | same | 4096 |
-| `rtx5090` | Desktop RTX 5090 | `chromie-gemma4-12b` (SGLang, Gemma4-12B FP8) for all LLM roles | same | 8192 |
+| `rtx5090` | Desktop RTX 5090 | `chromie-gemma4-12b` (Basalt for primary interpretation, SGLang for the other LLM roles) | same | 8192 |
 | `jetson_orin_nano_super` | 8 GB shared-memory Orin edge target | `gemma4:e2b` | `qwen3:4b` | 2048 |
 | `jetson_agx_orin` | AGX Orin | `gemma4:e2b` | `qwen3:4b` | 2048 |
 | `jetson_thor` | AGX Thor placeholder profile | `gemma4:12b` | `qwen3:4b` | 4096 |
@@ -140,7 +140,7 @@ On the Ollama profiles the quality model is `AGENT_MODEL`, and the same model is
 assigned to the deliberative roles (`AGENT_DELIBERATIVE_MODEL`: Social Cognition's deep client and
 Reflection). The fast model is used by User Meaning Interpretation (Fast and Deep), Cognitive
 Gateway attention, Goal Association and the Planner (including terminal Evidence
-re-entry). RTX 5090 and RTX 4090 Laptop assign every role to one SGLang engine.
+re-entry). RTX 4090 Laptop assigns every role to one SGLang engine. The RTX 5090 profile starts both engines through [the maintained Compose overlay](docs/CONFIGURATION.md#maintained-sglang-startup).
 
 With the default CosyVoice TTS backend, `TTS_COSYVOICE_COMPACT_COGNITION=1`
 (the `.env.common` default) makes the launchers replace every role model above

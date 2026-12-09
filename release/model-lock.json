@@ -9,6 +9,16 @@
       "source": "k2-fsa/sherpa-onnx release asset"
     }
   },
+  "basalt": {
+    "version": "0.7.1",
+    "served_models": {
+      "chromie-gemma4-12b": {
+        "artifact": "models/gemma-local/gemma-4-12b-it-fp8.basalt",
+        "quantization": "fp8",
+        "sha256": "21a5db46db60e5c0c4a7bdaf6963ecc3d5f7b5cf3507b02fa18a567307125b25"
+      }
+    }
+  },
   "ollama": {
     "agent_models": [
       "gemma4:e2b",

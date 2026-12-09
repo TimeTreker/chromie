@@ -7,6 +7,8 @@ remains available in Git history.
 
 ### Pluggable Inference Runtime
 
+- Start Gemma 4 12B on Basalt for primary interpretation and its warmup on RTX 5090. Deep interpretation and other roles continue to use SGLang.
+
 - Select Gemma 4 12B on Basalt with its original primary interpretation prompt. The RTX 5090 frozen comparison and citation review are recorded in [accelerator evidence](docs/ACCELERATOR_LATENCY_EVIDENCE.md#gemma-4-12b-on-basalt-for-primary-interpretation).
 
 - Route cognitive model calls through a common execution contract with capability checks, admission, deadlines and per-request receipts.

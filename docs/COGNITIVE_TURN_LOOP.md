@@ -686,9 +686,8 @@ Chromie carries this only as provider-neutral operational compute class metadata
 SC precedes UMI, then Goal Association, then Planner; deliberative Work and
 background consolidation follow. These are request priorities within the selected engine.
 UMI still produces one authoritative result and independently fans out to SC, GA and Fast.
-The owner-selected RTX 5090 topology shares one resident Gemma 12B SGLang instance.
-Each role keeps its own request context; designated depth changes do not create a
-second semantic reviewer or a second model instance.
+On RTX 5090, primary UMI uses Gemma 4 12B on Basalt. Deep UMI and the other
+reasoning roles share a Gemma 4 12B SGLang instance. Each role owns its request context.
 The mapping expresses relative scheduling intent, not semantic authority and not fixed raw
 provider integers. A runtime/provider adapter may translate it into SGLang, vLLM, or another
 engine's priority/preemption controls. Ollama may record the class without being able to
@@ -696,9 +695,9 @@ honor it. No scheduler may inspect user content and no compute class may alter t
 UMI/GA/Planner transaction.
 
 Accordingly, Goal Association remains logically concurrent but is not on the critical path
-to an eligible independent SC acknowledgement. The owner selected one resident
-Gemma 12B engine after the dual-engine resource probes on 2026-09-14. Independent
-requests share model weights while retaining distinct context and authority.
+to an eligible independent SC acknowledgement. During leased vocal delivery, the
+RTX 5090 Host pauses SGLang generation through voice release. New foreground
+input can revoke the lease. The lease targets SGLang and leaves Basalt available.
 Actual preemption/resumption, whole-turn quality and speech latency require
 retained evidence. See
 [Accelerator Telemetry and Latency Evidence Gates](ACCELERATOR_LATENCY_EVIDENCE.md#foreground-priority-inference-runtime-candidate-qualification).
