@@ -11,7 +11,7 @@ from jsonschema import Draft202012Validator
 
 from .capabilities.catalog import CapabilityCatalog
 from .capabilities.validator import validate_args_for_schema
-from .clients.ollama_client import OllamaClient
+from .clients.inference_runtime import InferenceRuntime
 from .cognitive_identity import (
     STABLE_MIND_SEMANTIC_CONTRACT,
     bounded_identity_json,
@@ -1795,8 +1795,8 @@ def planner_work_capability_ids(context: dict[str, Any]) -> set[str]:
 
 class SocialCognitionResolver:
     def __init__(
-        self, model: OllamaClient, catalog: CapabilityCatalog, *,
-        deep_model: OllamaClient | None = None, num_ctx: int = 8192,
+        self, model: InferenceRuntime, catalog: CapabilityCatalog, *,
+        deep_model: InferenceRuntime | None = None, num_ctx: int = 8192,
         num_predict: int = 1024,
     ) -> None:
         self.model = model

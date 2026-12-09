@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from agent.app.cognitive_core.user_meaning_interpreter.model_interpreter import OllamaUserMeaningInterpreter
+from agent.app.cognitive_core.user_meaning_interpreter.model_interpreter import UserMeaningInterpreter
 from agent.app.goal_association import GoalAssociationResolver
 from orchestrator.runtime.cognitive_runtime import (
     CognitiveRuntimePolicy,
@@ -67,7 +67,7 @@ def test_umi_structured_semantic_binding_is_not_flattened() -> None:
 
 
 def test_live_umi_schema_has_complete_meaning_without_lifetime_category() -> None:
-    schema = OllamaUserMeaningInterpreter._user_meaning_interpretation_response_schema(admitted_turn="Yeah.")
+    schema = UserMeaningInterpreter._user_meaning_interpretation_response_schema(admitted_turn="Yeah.")
     item = schema["$defs"]["CognitiveResponsibilityProposal"]
     assert set(item["properties"]) == {"local_ref", "outcome", "value_review", "confidence", "source_evidence"}
     assert set(item["required"]) == set(item["properties"])
@@ -413,7 +413,7 @@ async def test_incomplete_social_delivery_cannot_close_a_goal(status, delivered)
 
 
 def test_umi_cognitive_requests_are_required_but_only_non_standing_authorities() -> None:
-    schema = OllamaUserMeaningInterpreter._user_meaning_interpretation_response_schema(
+    schema = UserMeaningInterpreter._user_meaning_interpretation_response_schema(
         admitted_turn="Check the weather."
     )
     assert "cognitive_requests" in schema["required"]
@@ -1157,7 +1157,7 @@ async def test_goal_state_waits_for_the_answer_to_an_ingress_question(asked):
 
 
 def test_umi_risk_review_is_required_without_a_result_category() -> None:
-    schema = OllamaUserMeaningInterpreter._user_meaning_interpretation_response_schema(admitted_turn="Please help.")
+    schema = UserMeaningInterpreter._user_meaning_interpretation_response_schema(admitted_turn="Please help.")
     meaning = schema["$defs"]["CognitiveResponsibilityProposal"]
     assert "value_review" in meaning["required"]
     assert meaning["properties"]["value_review"]["type"] == "boolean"
@@ -1173,7 +1173,7 @@ def test_umi_standing_activation_is_rejected_at_parser_and_shared_boundaries():
     }], "meaning_uncertainties": []}
     wire['cognitive_requests'] = [{'authority': 'social_cognition', 'responsibility_refs': ['r1']}]
     with pytest.raises(ValueError, match='non-standing'):
-        OllamaUserMeaningInterpreter._validate_interpretation_content(
+        UserMeaningInterpreter._validate_interpretation_content(
             UserMeaningInterpretationRequest(text='Hello.'), json.dumps(wire))
     with pytest.raises(ValidationError, match='non-standing'):
         CoreInterpretationResult(turn_id='standing', session_id='standing', confidence=1,

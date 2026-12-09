@@ -53,11 +53,41 @@ def run_one_case(job):
             result['verdict'] = failure.get('verdict', 'unexpected_failure')
             result['contract_failure'] = failure.get('contract_failure')
     result['external_candidate_calls'] = replay.candidate_calls
+    result['candidate_workload'] = [
+        {'sha256': r['workload_sha256'], 'elapsed_ms': r['elapsed_ms']} for r in replay.records
+        if r.get('source') == 'candidate' and 'workload_sha256' in r
+    ]
     result.update(family=case.get('coverage_family',case['family']), split=case.get('split','prototype'))
     result.setdefault('verdict', 'pass' if result['passed'] else 'unexpected_failure')
     result['case_sha256'] = hashlib.sha256(path.read_bytes()).hexdigest()
     (state/'result.json').write_text(json.dumps(result, ensure_ascii=False, indent=2)+'\n')
     return {k:v for k,v in result.items() if k not in {'events','model_records'}}
+
+
+def compare_runs(control, candidate):
+    from shared.chromie_runtime.latency_evidence import distribution
+
+    left, right = control.get('candidate') or {}, candidate['candidate']
+    if (not left.get('artifact_sha256') or left['artifact_sha256'] != right.get('artifact_sha256')
+            or not left.get('engine_version') or left.get('role') != right.get('role')
+            or left.get('timeout') != right.get('timeout')
+            or not control.get('source_unchanged') or not candidate['source_unchanged']
+            or any(control.get(k) != candidate[k] for k in ('cohort_manifest_sha256', 'source_files'))):
+        raise ValueError('model artifact, source or frozen cohort identity mismatch')
+
+    def workload(report):
+        return [(row['case_sha256'], [p['sha256'] for p in row['candidate_workload']]) for row in report['cases']]
+
+    if not candidate['cases'] or workload(control) != workload(candidate):
+        raise ValueError('actual candidate workload differs between runs')
+    reports = [control, candidate]
+    times = [[p['elapsed_ms'] for row in run['cases'] for p in row['candidate_workload']] for run in reports]
+    if not all(times) or any(len(t) != run['external_candidate_calls'] for t, run in zip(times, reports)):
+        raise ValueError('missing measured candidate calls')
+    regressions = [b['case'] for a, b in zip(control['cases'], candidate['cases']) if a['passed'] and not b['passed']]
+    return {'control_engine': left['engine_version'], 'candidate_engine': right['engine_version'],
+            'control_latency_ms': distribution(times[0]), 'candidate_latency_ms': distribution(times[1]),
+            'regressions': regressions, 'both_runs_passed': control['passed'] and candidate['passed']}
 
 
 def main() -> int:
@@ -67,10 +97,13 @@ def main() -> int:
     parser.add_argument('--family', action='append', help='Focused diagnostic family; omit for an aggregate')
     parser.add_argument('--evidence-dir', type=Path, required=True, help='New, unused output directory')
     parser.add_argument('--candidate-role', choices=('umi', 'ga', 'fast'))
-    parser.add_argument('--candidate-provider', choices=('ollama', 'anthropic'), default='ollama',
-                        help='anthropic answers the selected role with Claude; reads ANTHROPIC_API_KEY')
-    parser.add_argument('--candidate-url', help='Explicit Ollama-compatible service base URL (optional base URL override for anthropic); only the selected role is forwarded')
+    parser.add_argument('--candidate-provider', choices=('ollama', 'anthropic', 'sglang', 'basalt', 'strata'), default='ollama',
+                        help='Transport for the selected cognitive role')
+    parser.add_argument('--candidate-url', help='Explicit model service base URL (optional base URL override for anthropic); only the selected role is forwarded')
     parser.add_argument('--candidate-model')
+    parser.add_argument('--candidate-artifact-sha256', help='Exact weights and quantization artifact identity for comparison')
+    parser.add_argument('--candidate-engine-version', help='Pinned engine release, commit or image digest')
+    parser.add_argument('--compare-summary', type=Path, help='Compare to an identity-bound control summary')
     parser.add_argument('--candidate-timeout', type=float, default=60)
     args = parser.parse_args()
     selected = (args.candidate_role, args.candidate_url or args.candidate_provider == 'anthropic', args.candidate_model)
@@ -78,6 +111,11 @@ def main() -> int:
         parser.error('candidate role, URL and model must be supplied together (anthropic needs no URL)')
     candidate = {'role':args.candidate_role, 'url':args.candidate_url, 'model':args.candidate_model,
                  'timeout':args.candidate_timeout, 'provider':args.candidate_provider} if all(selected) else None
+    if args.compare_summary or args.candidate_artifact_sha256 or args.candidate_engine_version:
+        import re
+        if not candidate or not re.fullmatch(r'[0-9a-f]{64}', args.candidate_artifact_sha256 or '') or not args.candidate_engine_version:
+            parser.error('comparison requires a candidate, artifact SHA-256 and engine version')
+        candidate.update(artifact_sha256=args.candidate_artifact_sha256, engine_version=args.candidate_engine_version)
     if candidate and args.workers != 1:
         parser.error('candidate inference uses one worker to preserve provider concurrency')
     if sys.flags.optimize:
@@ -130,6 +168,12 @@ def main() -> int:
         'counts':{verdict:sum(row['verdict']==verdict for row in rows) for verdict in sorted({row['verdict'] for row in rows})},
     }
     summary['passed'] = summary['passed'] and summary['source_unchanged']
+    if args.compare_summary:
+        try:
+            summary['comparison'] = compare_runs(json.loads(args.compare_summary.read_text()), summary)
+        except (ValueError, KeyError) as exc:
+            summary['comparison_error'] = str(exc)
+            summary['passed'] = False
     (args.evidence_dir/'summary.json').write_text(json.dumps(summary, ensure_ascii=False, indent=2)+'\n')
     return 0 if summary['passed'] else 1
 

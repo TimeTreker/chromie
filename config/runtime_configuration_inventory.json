@@ -594,6 +594,15 @@
     },
     {
       "boolean": false,
+      "category": "service_internal",
+      "key": "AGENT_INFERENCE_CONFIG",
+      "owners": [
+        "agent/app/settings.py",
+        "docker-compose.yml"
+      ]
+    },
+    {
+      "boolean": false,
       "category": "acceptance_override",
       "key": "AGENT_LLM_CONTEXT_SAFETY_MARGIN_TOKENS",
       "owners": [
@@ -4100,10 +4109,10 @@
       "bounded_compatibility_alias": 0,
       "profile_constant": 104,
       "public_choice": 9,
-      "service_internal": 252
+      "service_internal": 253
     },
     "compatibility_aliases": 0,
     "public_boolean_choices": 1,
-    "total_keys": 395
+    "total_keys": 396
   }
 }

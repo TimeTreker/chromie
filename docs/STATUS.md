@@ -11,10 +11,10 @@ The current focus remains Goal-driven single-authority architecture.
 
 | Axis | Current evidence |
 | --- | --- |
-| Implementation | UMI supplies the requested outcome. Planner counts a response beside executable Work when the user also wants an answer or utterance. SC can give a routine receipt while Planner is pending. At a Work result, SC compares the evidence with the delivered acts for that turn. The existing confirmation, validation and single-delegation rules still apply. |
-| Automatic verification | The evaluated implementation passed 176 benchmark tests, 4,440 main tests, 1,168 subtests and 20 legacy Agent checks. Five tests skipped and three warnings were emitted. Level A passed 45/45. The 31 frozen SC requests passed Schema, DTO and Host validation. Matched Planner probes included 13 requests across 12 scenarios. |
-| Target validation | Common simulator cases scored 103/128 complete (9 partial and 16 failed), against 99 on the previous feature and 94 on main. Smoke/Core/Challenge were 20/22, 78/96 and 5/10, compared with 21/22, 72/96 and 6/10 on the previous feature and 20/22, 72/96 and 2/10 on main. SC deep calls were 0/86/9 and cases with identical repeated playback were 7/18/2 in candidate/previous/main order. The additional 79 cases scored 40 complete, 15 partial and 24 failed, against 46 complete on the previous feature. The last 64 cases required a separate run after preflight rejected them. This group has no matched main total. The two suites together delivered 143/207 against 145/207 previously. The owner approved delivery of this diagnostic candidate on the feature branch. |
-| Deployment state | The original ten inputs, common cases and extension cases used the same Gemma 4 12B and 28 budgets with real services and simulated actions. The original replay completed ten notifications, including a terminal Planner error. The remaining hard failures preclude release. The original Agent image was restored and test services stopped. |
+| Implementation | On the independent inference branch, cognitive role composition and UMI use the request runtime. Existing provider transports, role schemas and semantic validators remain the owners at their respective boundaries. Deployment bindings select Ollama, SGLang, Basalt or Strata. |
+| Automatic verification | The complete local gate passed 176 benchmark, 4,461 main and 20 legacy Agent tests, with 5 main tests skipped and 1,168 subtests passed. The focused runtime, SGLang and UMI set passed 108 tests and 239 subtests. Nine focused Strata receipt and invalid-Schema regressions passed. General Ability Level A passed 45/45. |
+| Target validation | RTX 5090, Basalt 0.7.1 and Gemma 4 12B FP8. The original prompt passed semantic and citation review on 23/23 frozen primary UMI requests in both rounds (2.638 / 2.639 s median) and 9/16 evaluable context controls in one round. Qwen with the explicit outcome description scored 21/23 and 12/16 at 0.931 / 0.924 s. The migration also has an Ollama parity check, SGLang request overlap and cancellation evidence, and Strata buffered structured generation and truncation receipts. [Retained measurements](ACCELERATOR_LATENCY_EVIDENCE.md#gemma-4-12b-on-basalt-for-primary-interpretation). |
+| Deployment state | The owner selected Gemma 4 12B on Basalt for primary interpretation. The qualification deployment was stopped after measurement. All three engines have live GPU evidence. The three-engine Qwen primary UMI comparison is complete. Qualification across all cognitive roles remains open. The everyday delivery branch and its deployment retain their checkpoint. |
 
 ## Social Cognition migration
 
@@ -52,6 +52,10 @@ This describes current intended ownership, not full conformance; see the open wo
 
 The [Roadmap](../ROADMAP.md#social-cognition-migration) owns delivery order.
 The [checkpoint](../DEVELOPMENT_CHECKPOINT.md) owns the active Issue and owner decisions.
+
+The primary model selection is recorded. Finish the remaining same-artifact provider
+and cognitive qualification in [the inference roadmap](../ROADMAP.md#pluggable-inference-runtime).
+On the everyday delivery branch the ordered work continues below.
 
 1. Preserve the user's need in offers and their acceptance. In the original replay
    UMI understood hunger, but SC proposed water. The user accepted that offer and

@@ -6,7 +6,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from .clients.ollama_client import LayeredPrompt
+from .clients.inference_contract import LayeredPrompt
 from .cognitive_identity import (
     owner_approved_identity_context,
 )

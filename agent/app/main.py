@@ -1,9 +1,10 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 import secrets
 
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import JSONResponse, ORJSONResponse, StreamingResponse
 
 from .settings import (
@@ -23,7 +24,7 @@ from .agent_skills import (
 )
 from .clients.external_information_client import HttpExternalInformationClient
 from .clients.model_client_factory import build_model_client
-from .clients.ollama_client import OllamaGenerationError, llm_failure_metadata
+from .clients.inference_contract import InferenceError, llm_failure_metadata
 from .clients.weather_client import OpenMeteoWeatherClient
 from .local_tool_execution import LocalToolExecutor
 from .remote_disclosure import apply_remote_inference_disclosure, disclose_request_context
@@ -98,7 +99,7 @@ if settings.remote_inference:
     )
 
 
-ollama_client = build_model_client(
+default_inference = build_model_client(
     model=settings.model,
     timeout_ms=settings.timeout_ms,
     purpose="agent_default",
@@ -435,13 +436,9 @@ async def health() -> HealthResponse:
     engine = work_dag_service.engine_status()
     return HealthResponse(
         ok=True,
-        model=settings.model,
-        inference_provider=settings.llm_provider,
-        inference_url=(
-            settings.sglang_url
-            if settings.llm_provider == "sglang"
-            else settings.ollama_url
-        ),
+        model=default_inference.model,
+        inference_provider=default_inference.spec.backend.name,
+        inference_url=default_inference.base_url,
         ollama_url=settings.ollama_url,
         use_llm=settings.use_llm,
         capability_sources=configured_registry.sources,
@@ -451,8 +448,8 @@ async def health() -> HealthResponse:
         agent_skill_count=len(agent_skill_registry),
         agent_skill_model_selection_enabled=(agent_skill_selection_service is not None),
         agent_skill_selection_model=(
-            settings.agent_skill_selection_model
-            if agent_skill_selection_service is not None
+            agent_skill_selection_client.model
+            if agent_skill_selection_client is not None
             else None
         ),
         agent_skill_selection_max_candidates=settings.agent_skill_selection_max_candidates,
@@ -482,19 +479,54 @@ async def health() -> HealthResponse:
         capability_catalog_version=capability_catalog.version,
         goal_association_enabled=goal_association_resolver is not None,
         goal_association_model=(
-            settings.goal_association_model if goal_association_resolver is not None else None
+            goal_association_client.model if goal_association_client is not None else None
         ),
         cognitive_activation_enabled=cognitive_activation_resolver is not None,
         cognitive_activation_model=(
-            settings.cognitive_activation_model if cognitive_activation_resolver is not None else None
+            cognitive_activation_client.model if cognitive_activation_client is not None else None
         ),
         planner_enabled=planner_resolver is not None,
-        planner_model=(settings.planner_model if planner_resolver is not None else None),
+        planner_model=(planner_client.model if planner_client is not None else None),
     )
+
+
+async def cancel_disconnected_inference(request: Request):
+    """Propagate a Host HTTP disconnect to the in-flight, non-streaming role task.
+
+    FastAPI has consumed the JSON body before resolving this dependency. The
+    streaming response owns its own disconnect listener once the handler returns.
+    """
+    owner = asyncio.current_task()
+    if owner is None:
+        raise RuntimeError("Missing inference request task")
+    disconnected = False
+
+    async def watch() -> None:
+        nonlocal disconnected
+        while True:
+            if (await request.receive())["type"] == "http.disconnect":
+                disconnected = True
+                owner.cancel()
+                return
+
+    watcher = asyncio.create_task(watch())
+    try:
+        yield
+    except asyncio.CancelledError:
+        if disconnected:
+            raise HTTPException(status_code=499, detail="Inference client disconnected") from None
+        raise
+    finally:
+        watcher.cancel()
+        await asyncio.gather(watcher, return_exceptions=True)
+
+
+_inference_dependencies = [Depends(cancel_disconnected_inference, scope="function")]
 
 
 @app.post(
     "/cognitive-gateway/attention-review",
+    dependencies=_inference_dependencies,
     response_model=AttentionReviewResult,
 )
 async def review_cognitive_gateway_attention(
@@ -506,6 +538,7 @@ async def review_cognitive_gateway_attention(
 
 @app.post(
     "/cognitive-core/interpret",
+    dependencies=_inference_dependencies,
     response_model=CoreInterpretationResult,
     responses={503: {"model": CoreInterpretationUnavailable}},
 )
@@ -561,6 +594,7 @@ async def interpret_cognitive_turn(
 
 @app.post(
     "/cognitive-activation",
+    dependencies=_inference_dependencies,
     response_model=CognitiveActivationDecision,
 )
 async def resolve_cognitive_activation(
@@ -570,13 +604,13 @@ async def resolve_cognitive_activation(
         raise HTTPException(status_code=503, detail="Cognitive Activation is unavailable")
     try:
         return await cognitive_activation_resolver.resolve(request)
-    except OllamaGenerationError as exc:
+    except InferenceError as exc:
         raise HTTPException(status_code=503, detail=llm_failure_metadata(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
-@app.post("/plan-advance")
+@app.post("/plan-advance", dependencies=_inference_dependencies)
 async def resolve_plan_advance(request: CognitiveWorkRequest):
     if planner_resolver is None:
         raise HTTPException(status_code=503, detail="Planner is disabled")
@@ -592,7 +626,7 @@ async def resolve_plan_advance(request: CognitiveWorkRequest):
     return StreamingResponse(frames(), media_type="application/x-ndjson")
 
 
-@app.post("/plan")
+@app.post("/plan", dependencies=_inference_dependencies)
 async def resolve_plan(request: CognitiveWorkRequest):
     if planner_resolver is None:
         raise HTTPException(status_code=503, detail="Planner is disabled")
@@ -604,38 +638,38 @@ async def resolve_plan(request: CognitiveWorkRequest):
     return attach_planner_disclosure_metadata_fail_closed(result, disclosure)
 
 
-@app.post("/social-cognition")
+@app.post("/social-cognition", dependencies=_inference_dependencies)
 async def resolve_social_cognition(request: SocialCognitionRequest):
     if social_cognition_resolver is None:
         raise HTTPException(status_code=503, detail="Social Cognition is unavailable")
     try:
         return await social_cognition_resolver.resolve(_disclosed(request, "social_cognition"))
-    except OllamaGenerationError as exc:
+    except InferenceError as exc:
         raise HTTPException(status_code=503, detail=llm_failure_metadata(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
-@app.post("/social-cognition/startup-greeting")
+@app.post("/social-cognition/startup-greeting", dependencies=_inference_dependencies)
 async def resolve_social_startup_greeting(request: SocialStartupGreetingRequest):
     if social_cognition_resolver is None:
         raise HTTPException(status_code=503, detail="Social Cognition is unavailable")
     try:
         return await social_cognition_resolver.resolve_startup_greeting(_disclosed(request, "social_cognition"))
-    except OllamaGenerationError as exc:
+    except InferenceError as exc:
         raise HTTPException(status_code=503, detail=llm_failure_metadata(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
-@app.post("/value-judgment", response_model=ValueJudgmentResult)
+@app.post("/value-judgment", dependencies=_inference_dependencies, response_model=ValueJudgmentResult)
 async def resolve_value_judgment(request: CognitiveWorkRequest):
     if value_judgment_resolver is None:
         raise HTTPException(status_code=503, detail="Value Judgment is disabled")
     return await value_judgment_resolver.resolve(_disclosed(request, "value_judgment"))
 
 
-@app.post("/reflection")
+@app.post("/reflection", dependencies=_inference_dependencies)
 async def resolve_reflection(request: ReflectionRequest):
     if reflection_resolver is None:
         raise HTTPException(status_code=503, detail="Reflection is disabled")
@@ -648,7 +682,7 @@ async def execute_local_tool(request: ToolExecutionRequest) -> ToolExecutionResp
     return await local_tool_executor.execute(request)
 
 
-@app.post("/goal-association")
+@app.post("/goal-association", dependencies=_inference_dependencies)
 async def resolve_goal_association(request: CognitiveWorkRequest):
     if goal_association_resolver is None:
         raise HTTPException(status_code=503, detail="Goal association resolver is disabled")

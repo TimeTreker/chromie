@@ -7,6 +7,18 @@ History belongs in Git and [CHANGELOG](CHANGELOG.md).
 The current focus remains Goal-driven single-authority architecture.
 
 
+## Independent branch — pluggable inference runtime
+
+The owner selected Basalt 0.7.1 with the original Gemma 4 12B FP8 primary interpretation prompt on the RTX 5090. The frozen semantic and citation adjudication passed 23/23 in each of two rounds at 2.638 s and 2.639 s median, with 9/16 context controls passed. The explicit outcome Qwen candidate passed 21/23 and 12/16 respectively. Preserve the role prompt and retain the original packets and receipts. The operational profile for all cognitive roles and physical voice evidence remain open. The [five runtime issues](ROADMAP.md#pluggable-inference-runtime) remain independent of the everyday delivery line.
+The owner's five-layer diagram is embedded in the [Charter](docs/PROJECT_CHARTER.md#pluggable-inference-runtime).
+The runtime resolves the logical model and its declared execution capabilities before dispatch. It owns request admission, the lifecycle and receipts. Each role still owns the
+meaning of its output. Keep model, inputs, role budgets and adjudication fixed
+when qualifying a backend. The retained 23-case before/after runtime migration comparison on SGLang with Gemma had zero newly failing cases and 12 shared semantic failures. The change adds one deployment key
+(`AGENT_INFERENCE_CONFIG`, inventory 395 to 396), one request-runtime
+architecture term, one supplied SVG and no new Markdown document. One binding map covers the
+candidate engines in place of separate per-engine role variables. See [Handoff](HANDOFF.md#current-snapshot) for
+observed identities and verification commands.
+
 ## Active Issue — everyday live-cohort root-cause repairs
 
 The evaluated feature worktree was based on `83970ef7b`. Preserve WHAT-only UMI,

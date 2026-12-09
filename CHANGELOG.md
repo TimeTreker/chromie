@@ -5,6 +5,15 @@ remains available in Git history.
 
 ## Unreleased
 
+### Pluggable Inference Runtime
+
+- Select Gemma 4 12B on Basalt with its original primary interpretation prompt. The RTX 5090 frozen comparison and citation review are recorded in [accelerator evidence](docs/ACCELERATOR_LATENCY_EVIDENCE.md#gemma-4-12b-on-basalt-for-primary-interpretation).
+
+- Route cognitive model requests through one execution contract with explicit
+  capabilities, deadlines, admission and correlated terminal receipts.
+- Bind local model deployments by role and compare actual frozen cognitive
+  requests using the existing workflow replay runner.
+
 ### Reduce routine social deliberation and repeated replies
 
 - Let SC acknowledge a received request directly and ground result updates in

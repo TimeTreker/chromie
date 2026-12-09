@@ -97,6 +97,19 @@ Across all lines: `use less to solve more`; fix the earliest wrong boundary; do
 not add a `SpeechManager`, Response Composer, recovery brain, compatibility
 semantic path, or a second WorkDAG semantic owner.
 
+## Pluggable Inference Runtime
+
+The owner authorized the inference runtime independently of the everyday delivery line and selected Basalt with Gemma 4 12B for primary interpretation.
+Basalt has live RTX 5090 evidence for text and native structured generation. SGLang has live concurrency evidence. Strata has live CUDA evidence for its post-validated chat API and a repeated Qwen3.6 frozen workload. Basalt, Strata and SGLang each completed two runs of the same 23 frozen Qwen requests. All six runs passed every Schema and Host check. Their semantic scores and measured deployment latencies are recorded in the [handoff](HANDOFF.md#current-snapshot). The existing RTX profiles already run SGLang.
+
+| Issue | Exit evidence |
+| --- | --- |
+| `inference-runtime-contract` | Ordered output and one correlated receipt, including interrupted, truncated and rejected requests. |
+| `decouple-cognitive-inference` | Admitted UMI and other role requests reach the selected execution boundary with their original cognitive contracts. |
+| `inference-backend-adapters` | Real Ollama control, real Basalt structured generation, concurrent SGLang requests and a version-bound Strata capability check. |
+| `inference-resource-management` | Deadlines cover queueing and execution, waiting priorities hold, and cancellation releases only the admitted request's slot. |
+| `inference-runtime-benchmark` | Compare the same model artifact and frozen cognitive workload, with execution time and role acceptance scored separately. |
+
 ## Completed foundations
 
 Completed foundations are represented by capabilities and evidence, not by

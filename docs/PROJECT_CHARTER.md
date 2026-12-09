@@ -1002,6 +1002,23 @@ A successful Chromie release lets an operator:
 
 ## System boundaries
 
+### Pluggable Inference Runtime
+
+![Owner-provided inference architecture showing the cognitive runtime, execution contract, request runtime, adapters and hardware](pluggable-inference-runtime.svg)
+
+The model registry resolves a logical role to a model and deployment. The
+capability registry reports the execution guarantees declared for that deployment.
+Both lookups work before model loading. The runtime selects one adapter, applies
+admission and priority, owns lifecycle and cancellation, and emits telemetry
+and a correlated receipt. Each adapter addresses its deployed engine. Operators
+select the hardware environment when deploying that engine.
+Cognitive roles author meaning, prompts, schemas and semantic acceptance. The
+Inference Runtime binds a logical role to one model and backend, admits a request,
+applies its deadline and reports its terminal outcome. An engine owns token
+scheduling, KV cache and continuous batching. A backend adapter translates one
+execution contract and carries no authority to change a cognitive decision or
+switch engines after output. The everyday delivery line retains its own gates.
+
 ### Chromie owns
 
 - microphone capture, VAD, ASR coordination, playback, and barge-in;

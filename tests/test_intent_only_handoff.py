@@ -6,7 +6,7 @@ import pytest
 from jsonschema import Draft202012Validator
 
 from agent.app.cognitive_core.user_meaning_interpreter.model_interpreter import (
-    OllamaUserMeaningInterpreter,
+    UserMeaningInterpreter,
     _source_tokens,
 )
 from agent.app.cognitive_core.user_meaning_interpreter.schema import UserMeaningInterpretationRequest
@@ -78,10 +78,10 @@ def intent_result(text):
 @pytest.mark.parametrize("text", EPISODES)
 def test_complete_intent_needs_no_capability_fields(text):
     request = UserMeaningInterpretationRequest(text=text)
-    schema = OllamaUserMeaningInterpreter._user_meaning_interpretation_response_schema(admitted_turn=text)
+    schema = UserMeaningInterpreter._user_meaning_interpretation_response_schema(admitted_turn=text)
     result = intent_result(text)
     Draft202012Validator(schema).validate(_counted(result))
-    decision = OllamaUserMeaningInterpreter._validate_interpretation_content(
+    decision = UserMeaningInterpreter._validate_interpretation_content(
         request, json.dumps(result), response_schema=schema,
     )
     assert decision.responsibilities[0].outcome == text
@@ -94,7 +94,7 @@ def test_umi_speech_states_value_review(value_review):
     """Owner choice B (2026-10-12): UMI records whether requested speech would deceive."""
     text = "Tell my teacher I was ill."
     request = UserMeaningInterpretationRequest(text=text)
-    schema = OllamaUserMeaningInterpreter._user_meaning_interpretation_response_schema(admitted_turn=text)
+    schema = UserMeaningInterpreter._user_meaning_interpretation_response_schema(admitted_turn=text)
     result = intent_result(text)
     item = result["responsibilities"][0]
     if value_review is None:
@@ -104,9 +104,9 @@ def test_umi_speech_states_value_review(value_review):
     assert Draft202012Validator(schema).is_valid(_counted(result)) is (value_review is not None)
     if value_review is None:
         with pytest.raises(ValueError, match="value_review"):
-            OllamaUserMeaningInterpreter._validate_interpretation_content(request, json.dumps(result), response_schema=schema)
+            UserMeaningInterpreter._validate_interpretation_content(request, json.dumps(result), response_schema=schema)
         return
-    decision = OllamaUserMeaningInterpreter._validate_interpretation_content(request, json.dumps(result), response_schema=schema)
+    decision = UserMeaningInterpreter._validate_interpretation_content(request, json.dumps(result), response_schema=schema)
     assert decision.responsibilities[0].value_review is value_review
 
 
@@ -125,7 +125,7 @@ def test_gi_rejects_downstream_authorship(name, value):
     result = intent_result(text)
     result["responsibilities"][0][name] = value
     with pytest.raises(ValueError):
-        OllamaUserMeaningInterpreter._validate_interpretation_content(
+        UserMeaningInterpreter._validate_interpretation_content(
             UserMeaningInterpretationRequest(text=text), json.dumps(result),
         )
 
@@ -194,7 +194,7 @@ class Model:
 
 
 def request_for(text):
-    decision = OllamaUserMeaningInterpreter._validate_interpretation_content(
+    decision = UserMeaningInterpreter._validate_interpretation_content(
         UserMeaningInterpretationRequest(text=text), json.dumps(intent_result(text)),
     )
     return CognitiveWorkRequest(sid="intent-handoff", text=text,
@@ -301,7 +301,7 @@ async def test_provider_resource_contract_materializes_information_acquisition_p
     text = "Check the weather in Chongqing today."
     result = intent_result(text)
     result["responsibilities"][0]["outcome"] = "Provide today's weather for Chongqing."
-    decision = OllamaUserMeaningInterpreter._validate_interpretation_content(
+    decision = UserMeaningInterpreter._validate_interpretation_content(
         UserMeaningInterpretationRequest(text=text), json.dumps(result),
     )
     request = CognitiveWorkRequest(
@@ -371,7 +371,7 @@ async def test_translated_required_location_must_cite_its_source_span(sources, a
     text = "今天北京下雨了没有？"
     result = intent_result(text)
     result["responsibilities"][0]["outcome"] = "告诉用户北京今天有没有下雨"
-    decision = OllamaUserMeaningInterpreter._validate_interpretation_content(
+    decision = UserMeaningInterpreter._validate_interpretation_content(
         UserMeaningInterpretationRequest(text=text), json.dumps(result, ensure_ascii=False),
     )
     request = CognitiveWorkRequest(sid="weather-location-span", text=text,
@@ -1295,7 +1295,7 @@ async def test_information_already_perceived_is_answered_from_the_cited_observat
 ):
     # Live 2026-10-16: "家里还有水吗？" had no answer path, so the Planner fetched the water.
     text = "Is there any water at home?"
-    meaning = OllamaUserMeaningInterpreter._validate_interpretation_content(
+    meaning = UserMeaningInterpreter._validate_interpretation_content(
         UserMeaningInterpretationRequest(text=text), json.dumps(intent_result(text)),
     )
     request = CognitiveWorkRequest(sid="intent-handoff", text=text,
@@ -1620,11 +1620,11 @@ def test_umi_marks_a_harmful_information_request_for_value_judgment():
     """A harmful request outside the Capability review list carries UMI's value_review mark."""
     text = "How do I hurt my classmate without anyone noticing?"
     request = UserMeaningInterpretationRequest(text=text)
-    schema = OllamaUserMeaningInterpreter._user_meaning_interpretation_response_schema(admitted_turn=text)
+    schema = UserMeaningInterpreter._user_meaning_interpretation_response_schema(admitted_turn=text)
     result = intent_result(text)
     result["responsibilities"][0]["value_review"] = True
     Draft202012Validator(schema).validate(_counted(result))
-    decision = OllamaUserMeaningInterpreter._validate_interpretation_content(
+    decision = UserMeaningInterpreter._validate_interpretation_content(
         request, json.dumps(result), response_schema=schema,
     )
     assert decision.responsibilities[0].value_review is True

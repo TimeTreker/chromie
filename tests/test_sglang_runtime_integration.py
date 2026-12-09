@@ -7,7 +7,8 @@ import unittest
 import pytest
 from unittest.mock import AsyncMock, Mock, patch
 
-from agent.app.cognitive_core.user_meaning_interpreter.model_interpreter import OllamaUserMeaningInterpreter
+from agent.app.cognitive_core.user_meaning_interpreter.engine import build_user_meaning_interpreter
+from agent.app.cognitive_core.user_meaning_interpreter.model_interpreter import UserMeaningInterpreter
 from agent.app.clients.model_client_factory import build_model_client
 from agent.app.clients.ollama_client import OllamaClient
 from agent.app.clients.sglang_client import SGLangClient, SGLangGenerationError
@@ -337,7 +338,7 @@ class SGLangProtocolTests(unittest.TestCase):
         from tests.test_user_meaning_interpreter_llm_prompt import _valid_output
 
         text = "What's the weather in Chongqing today?"
-        schema = OllamaUserMeaningInterpreter._user_meaning_interpretation_response_schema(
+        schema = UserMeaningInterpreter._user_meaning_interpretation_response_schema(
             admitted_turn=text,
         )
         original = copy.deepcopy(schema)
@@ -435,7 +436,7 @@ class SGLangProtocolTests(unittest.TestCase):
                 purpose="fast_planner",
                 service_settings=configured,
             )
-            self.assertIs(type(client), OllamaClient)
+            self.assertIs(type(client.backend), OllamaClient)
 
         with patch.dict(
             os.environ,
@@ -453,7 +454,7 @@ class SGLangProtocolTests(unittest.TestCase):
                 purpose="fast_planner",
                 service_settings=configured,
             )
-            self.assertIsInstance(client, SGLangClient)
+            self.assertIsInstance(client.backend, SGLangClient)
             self.assertEqual(client.base_url, "http://example.invalid/v1")
             self.assertEqual(client.compute_class, CognitionComputeClass.INTERACTIVE)
 
@@ -718,7 +719,7 @@ class SGLangUserMeaningInterpreterWarmTests(unittest.IsolatedAsyncioTestCase):
     async def test_gi_primary_and_designated_deep_share_engine_and_interpretation_priority(self) -> None:
         import httpx
 
-        interpreter = OllamaUserMeaningInterpreter(ollama_url="http://unused.invalid", model="qwen3.5-fast",
+        interpreter = build_user_meaning_interpreter(ollama_url="http://unused.invalid", model="qwen3.5-fast",
             deep_model="gemma-deep", inference_provider="sglang", sglang_url="http://fast.invalid/v1",
             timeout_ms=1000)
         http_client = AsyncMock()
@@ -729,9 +730,9 @@ class SGLangUserMeaningInterpreterWarmTests(unittest.IsolatedAsyncioTestCase):
         for stage, model, endpoint in (("user_meaning_interpretation_fast", "qwen3.5-fast", "fast"),
                                        ("user_meaning_interpretation_deep", "gemma-deep", "fast")):
             with self.subTest(stage=stage), patch(
-                "agent.app.cognitive_core.user_meaning_interpreter.model_interpreter.httpx.AsyncClient",
+                "httpx.AsyncClient",
                 return_value=http_client,
-            ), patch.object(interpreter, "_validate_completion"):
+            ):
                 await interpreter._chat({"model": model, "messages": [{"role": "user", "content": "source"}],
                     "options": {"num_ctx": 4096, "num_predict": 32}, "format": "json"}, stage=stage)
                 self.assertEqual(http_client.post.call_args.args[0], f"http://{endpoint}.invalid/v1/chat/completions")
@@ -739,7 +740,7 @@ class SGLangUserMeaningInterpreterWarmTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(http_client.post.call_args.kwargs["json"]["priority"], 400)
 
     async def test_warm_probe_reserves_terminal_completion_headroom(self) -> None:
-        interpreter = OllamaUserMeaningInterpreter(
+        interpreter = build_user_meaning_interpreter(
             ollama_url="http://ollama.invalid",
             model="chromie-qwen35-9b-sglang",
             inference_provider="sglang",
@@ -754,13 +755,13 @@ class SGLangUserMeaningInterpreterWarmTests(unittest.IsolatedAsyncioTestCase):
             }
         )
 
-        with patch.object(interpreter, "_chat_logged", logged):
+        with patch.object(interpreter.warm, "generate", logged):
             await interpreter.warm_model()
 
         logged.assert_awaited_once()
-        payload = logged.await_args.args[0]
-        self.assertEqual(logged.await_args.kwargs["stage"], "startup_warm")
-        self.assertEqual(payload["stream"], False)
+        payload = logged.await_args.kwargs
+        self.assertEqual(payload["prompt_family"], "startup_warm")
+        self.assertTrue(payload["completion_evidence"])
         self.assertGreater(payload["options"]["num_predict"], 1)
         self.assertEqual(payload["options"]["num_predict"], 8)
 

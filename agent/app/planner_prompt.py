@@ -5,7 +5,7 @@ import json
 from typing import Any
 
 from .agent_skills import agent_skill_prompt_section
-from .clients.ollama_client import LayeredPrompt
+from .clients.inference_contract import LayeredPrompt
 from .cognitive_identity import (
     IDENTITY_SEMANTIC_CONTRACT,
     PERSONALITY_SEMANTIC_CONTRACT,

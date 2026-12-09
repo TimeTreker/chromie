@@ -20,9 +20,7 @@ from agent.app.clients.anthropic_protocol import (
 )
 from agent.app.clients.model_client_factory import build_model_client
 from agent.app.clients.ollama_client import OllamaClient
-from agent.app.cognitive_core.user_meaning_interpreter.model_interpreter import (
-    OllamaUserMeaningInterpreter,
-)
+from agent.app.cognitive_core.user_meaning_interpreter.engine import build_user_meaning_interpreter
 from agent.app.settings import AgentServiceSettings, AnthropicProviderSettings
 from benchmarks.integration.model_replay import ModelReplay, load_case
 from tests.anthropic_replay_support import RecordedAnthropicServer
@@ -132,8 +130,8 @@ def test_factory_keeps_local_default_and_swaps_by_configuration_only() -> None:
     pinned = build_model_client(model="claude-sonnet-5-5", timeout_ms=5400, purpose="reflection",
                                 service_settings=_service_settings("http://127.0.0.1:9"))
 
-    assert type(local) is OllamaClient and local.model == "gemma4:12b"
-    assert isinstance(claude, ClaudeClient) and claude.model == "claude-opus-5-5"
+    assert type(local.backend) is OllamaClient and local.model == "gemma4:12b"
+    assert isinstance(claude.backend, ClaudeClient) and claude.model == "claude-opus-5-5"
     assert claude.timeout_ms == 120000  # local GPU budgets get a remote floor
     assert pinned.model == "claude-sonnet-5-5"
 
@@ -228,7 +226,7 @@ def test_rejected_native_grammar_is_restated_in_the_prompt(monkeypatch: pytest.M
 def test_user_meaning_interpreter_uses_the_same_provider_contract() -> None:
     reply = json.dumps({"kind": "speak", "text": "hello"})
     with RecordedAnthropicServer(_answers((reply, "end_turn"))) as server:
-        interpreter = OllamaUserMeaningInterpreter(
+        interpreter = build_user_meaning_interpreter(
             ollama_url="http://127.0.0.1:9", model="qwen3.5:4b", inference_provider="anthropic",
             anthropic_settings=_settings(base_url=server.url), timeout_ms=5400,
         )

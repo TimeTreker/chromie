@@ -10,6 +10,7 @@ import copy
 import hashlib
 import json
 import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -54,12 +55,12 @@ class ModelReplay:
         self.candidate = copy.deepcopy(candidate)
         if candidate:
             provider = candidate.get('provider', 'ollama')
-            if provider not in {'ollama', 'anthropic'}:
-                raise ValueError('candidate provider must be ollama or anthropic')
+            if provider not in {'ollama', 'anthropic', 'sglang', 'basalt', 'strata'}:
+                raise ValueError(f'unsupported candidate provider: {provider}')
             if candidate['role'] not in {'umi', 'ga', 'fast'} or not candidate['model']:
                 raise ValueError('select one supported candidate role and model')
             parsed = urllib.parse.urlsplit(candidate.get('url') or '')
-            if provider == 'ollama' and (parsed.scheme not in {'http', 'https'} or not parsed.netloc):
+            if provider != 'anthropic' and (parsed.scheme not in {'http', 'https'} or not parsed.netloc):
                 raise ValueError('candidate URL must be an explicit HTTP(S) model service')
             if not 0 < candidate.get('timeout', 60) <= 600:
                 raise ValueError('candidate timeout must be within (0, 600] seconds')
@@ -83,6 +84,8 @@ class ModelReplay:
         self.candidate_calls += 1
         if self.candidate.get('provider', 'ollama') == 'anthropic':
             return self.anthropic_candidate_reply(payload)
+        if self.candidate.get('provider') in {'sglang', 'basalt', 'strata'}:
+            return self.local_candidate_reply(payload)
         submission = urllib.request.Request(
             self.candidate['url'].rstrip('/') + '/api/chat', data=encoded(payload),
             headers={'Content-Type': 'application/json'}, method='POST',
@@ -104,6 +107,45 @@ class ModelReplay:
         if not isinstance(envelope, dict):
             raise ReplayMismatch('candidate response envelope must be an object')
         return envelope
+
+    def local_candidate_reply(self, payload: dict[str, Any]) -> dict[str, Any]:
+        """Use the selected production adapter on the frozen, target-blind role packet."""
+        import asyncio
+
+        from agent.app.clients.inference_contract import InferenceRequest
+        from agent.app.clients.model_client_factory import build_model_client
+        from agent.app.settings import InferenceDeployment, Settings
+
+        candidate = self.candidate
+        provider = candidate['provider']
+        purpose = {'fast': 'fast_planner', 'umi': 'user_meaning_interpreter', 'ga': 'goal_association'}[candidate['role']]
+        deployment = InferenceDeployment.model_validate({
+            'backends': {'candidate': {'type': provider, 'endpoint': candidate['url']}},
+            'models': {purpose: {'backend': 'candidate', 'model': candidate['model']}},
+        })
+        client = build_model_client(model=candidate['model'], timeout_ms=int(candidate.get('timeout', 60) * 1000),
+                                    purpose=purpose, service_settings=Settings(inference=deployment))
+        messages = payload['messages']
+        if [m['role'] for m in messages] not in (['user'], ['system', 'user']):
+            raise ReplayMismatch('unsupported candidate message sequence')
+        packet = InferenceRequest(prompt=messages[-1]['content'], system=messages[0]['content'] if len(messages) == 2 else None,
+                                  response_format=payload.get('format', 'text'), options=payload.get('options', {}),
+                                  completion_evidence=True)
+
+        async def complete():
+            return [event async for event in client.execute(packet)]
+
+        events = asyncio.run(complete())
+        final = events[-1]
+        evidence = events[0].value if events[0].kind == 'result' else None
+        record = {'source': 'candidate', 'provider': provider, 'submitted_request': self.normalize(payload),
+                  'request_id': final.request_id, 'terminal_state': final.receipt.state,
+                  'raw_transport_response': json.dumps(evidence, ensure_ascii=False)}
+        self.records.append(record)
+        if final.error or not isinstance(evidence, dict):
+            record['transport_error'] = str(final.error or 'missing completion envelope')
+            raise ReplayMismatch(f'candidate transport failed: {final.receipt.state}') from final.error
+        return evidence
 
     def anthropic_candidate_reply(self, payload: dict[str, Any]) -> dict[str, Any]:
         """Answer the same role packet with Claude, returned in the Ollama chat envelope."""
@@ -193,7 +235,14 @@ class ModelReplay:
                         raise ReplayMismatch(f'authoritative input missing at {step["name"]}: {required}')
                 use_candidate = self.candidate and self.candidate['role'] == step.get('role', step['name'].split('-')[0])
                 if use_candidate:
-                    envelope = self.candidate_reply(request)
+                    started = time.perf_counter()
+                    first_record = len(self.records)
+                    try:
+                        envelope = self.candidate_reply(request)
+                    finally:
+                        if len(self.records) > first_record and self.records[-1].get('source') == 'candidate':
+                            self.records[-1]['elapsed_ms'] = (time.perf_counter() - started) * 1000
+                            self.records[-1]['workload_sha256'] = hashlib.sha256(encoded(normalized)).hexdigest()
                     try:
                         raw = json.loads(envelope.get('message', {}).get('content', ''))
                     except (ValueError, TypeError, AttributeError):

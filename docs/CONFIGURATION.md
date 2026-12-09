@@ -107,6 +107,7 @@ All risky or incomplete execution paths are default-off.
 | `ORCH_ADDRESSEDNESS_GATE_ENABLED` | `1` | Supply bounded host engagement evidence to Cognitive Gateway. High-confidence unaddressed ambient speech may be suppressed by Gateway Attention Review; stop/cancel and unusable audio remain deterministic. |
 | `ORCH_ADDRESSEDNESS_ENGAGEMENT_TIMEOUT_SEC` | `45` | Keep natural follow-ups addressed after the last accepted exchange. Active tasks also keep engagement open; Gateway-suppressed ambient turns do not refresh the exchange window. |
 | `AGENT_LLM_PROVIDER` | `ollama` | Model transport selected at Agent composition: `ollama` or `sglang` for the local engine the hardware profile declares (RTX 5090 selects `sglang`), `anthropic` for Claude, `openai` for any other remote OpenAI-compatible service. Local stays the default; a remote provider is an explicit per-deployment choice. This does not change UMI/Planner semantic authority or establish behavior qualification. |
+| `AGENT_INFERENCE_CONFIG` | Empty | Optional Agent-owned JSON deployment bindings. See [Inference bindings](#inference-bindings). |
 | `AGENT_SGLANG_URL` | `http://chromie-llm:30000/v1` (the profile-selected SGLang `chromie-llm` service) | OpenAI-compatible SGLang base URL used only when `AGENT_LLM_PROVIDER=sglang`. |
 | `AGENT_SGLANG_PRIORITY_STEP` | `100` | Operational translation step from provider-neutral compute ranks to SGLang request priority. |
 | `ANTHROPIC_API_KEY` | unset | Credential read by the Anthropic SDK when `AGENT_LLM_PROVIDER=anthropic`. Export it in the deploying shell or put it in the git-ignored `.env.local`; Compose passes it to `chromie-agent`. Never put it in `env/profiles/*.env`, `env/modes/*.env` or any other committed file. The Agent never stores or logs it: settings keep no key field, LLM call evidence records request bodies only, `capture_runtime_identity.py` exports an allowlist of keys, and `collect_debug_bundle.sh` redacts `*API_KEY*` values. |
@@ -1241,3 +1242,48 @@ Non-stream SGLang requests are likewise retained on timeout, cancellation, trunc
 HTTP failure and parse failure. Available provider bodies are retained even when they
 are not JSON objects; missing responses are not fabricated. A successfully completed
 call does not inherit an unrelated exception already handled by its caller.
+
+## Inference bindings
+
+The Agent reads `AGENT_INFERENCE_CONFIG` once at startup. Its JSON object has
+`backends` and `models` dictionaries. A model key is the role purpose used at
+composition, such as `fast_planner`, `user_meaning_interpreter` or
+`user_meaning_interpreter_deep`. An exact binding precedes an optional `*`
+binding. An unbound role uses the existing deployment profile. Removing the
+variable restores that profile. For the selected primary interpretation deployment, the following binding assumes
+the Agent and a grammar-enabled Basalt server share a network and the server
+publishes the Gemma FP8 pack under its measured alias. Use the server's actual
+service address. Set the role's context and output settings to 8192 and 512
+when using the measured profile. See the [RTX 5090 comparison](ACCELERATOR_LATENCY_EVIDENCE.md#gemma-4-12b-on-basalt-for-primary-interpretation).
+
+```json
+{
+  "backends": {
+    "basalt": {"type": "basalt", "endpoint": "http://basalt:8080/v1", "native_schema": true, "max_in_flight": 1, "max_waiting": 4}
+  },
+  "models": {
+    "user_meaning_interpreter": {"backend": "basalt", "model": "chromie-gemma4-12b", "context_window": 8192, "max_output_tokens": 512}
+  }
+}
+```
+
+The operator supplies the deployed model name and reachable endpoint. Ollama
+takes its native root. Basalt, SGLang and Strata take their versioned chat root.
+Each model binding can declare a positive `context_window` and
+`max_output_tokens`. The runtime forwards an omitted budget from the binding
+and rejects an explicit over-budget request before admission. The engine
+enforces actual tokenized context capacity. Unknown engines, fields, references
+and invalid capacities fail at startup.
+A positive `max_in_flight` enables a shared per-endpoint Agent request limit.
+`max_waiting` defaults to zero and a full queue rejects the request. Omitting
+the limit delegates queueing to the engine. These limits apply per Agent
+process. Nonlocal routes require the existing remote disclosure policy at
+startup. Basalt and Strata bindings are opt-in. The native-schema requirement
+distinguishes constrained generation from Strata's buffered post-validation.
+Basalt defaults to host-validated structured output. Set the optional backend
+field `native_schema` to true only for a pinned Basalt deployment with grammar
+enabled. Strata rejects this setting. Setting it to false disables the native
+guarantee for any deployment. The runtime validates the returned object and
+refuses requests for exact native enforcement when the adapter translates
+the schema. A caller requiring incremental structured
+streaming is rejected on Strata.

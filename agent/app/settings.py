@@ -3,10 +3,14 @@ from __future__ import annotations
 import os
 from collections.abc import Mapping
 from typing import Literal
+from urllib.parse import urlsplit
+import json
 
 from pydantic import BaseModel, Field, model_validator
 
 from shared.chromie_runtime.env_values import parse_bool
+
+from .clients.inference_contract import BackendCapabilities, BackendSpec, ModelSpec
 
 # The one code default for AGENT_USER_MEANING_INTERPRETER_MODEL. It matches
 # .env.common and the default hardware profile; deployed profiles set the key.
@@ -111,7 +115,74 @@ class OpenAICompatibleProviderSettings(BaseModel):
         return os.getenv(self.api_key_env, "").strip()
 
 
+class InferenceEndpoint(BaseModel, extra="forbid"):
+    type: Literal["ollama", "sglang", "basalt", "strata"]
+    endpoint: str
+    native_schema: bool | None = None
+    max_in_flight: int | None = Field(default=None, gt=0)
+    max_waiting: int = Field(default=0, ge=0)
+
+    @model_validator(mode="after")
+    def validate_endpoint(self) -> "InferenceEndpoint":
+        url = urlsplit(self.endpoint)
+        if (url.scheme not in {"http", "https"} or not url.hostname or url.username
+                or url.password or url.fragment or url.query):
+            raise ValueError("Inference endpoint must be an HTTP(S) base URL without credentials or query")
+        if self.native_schema and self.type == "strata":
+            raise ValueError("Strata validates structured output after decoding")
+        if self.max_waiting and self.max_in_flight is None:
+            raise ValueError("max_waiting requires max_in_flight")
+        return self
+
+
+class InferenceModelBinding(BaseModel, extra="forbid"):
+    backend: str = Field(min_length=1)
+    model: str = Field(min_length=1)
+    context_window: int | None = Field(default=None, gt=0)
+    max_output_tokens: int | None = Field(default=None, gt=0)
+
+    @model_validator(mode="after")
+    def validate_limits(self) -> "InferenceModelBinding":
+        if self.context_window and self.max_output_tokens and self.max_output_tokens > self.context_window:
+            raise ValueError("max_output_tokens cannot exceed context_window")
+        return self
+
+
+class InferenceDeployment(BaseModel, extra="forbid"):
+    backends: dict[str, InferenceEndpoint] = Field(default_factory=dict)
+    models: dict[str, InferenceModelBinding] = Field(default_factory=dict)
+
+    def backend_spec(self, name: str) -> BackendSpec:
+        """Look up one deployment's declared execution capabilities without dispatch."""
+        entry = self.backends[name]
+        native = entry.native_schema if entry.native_schema is not None else entry.type in {"ollama", "sglang"}
+        return BackendSpec(entry.type, entry.endpoint.rstrip("/"), BackendCapabilities(
+            streaming=True, native_schema=native, incremental_schema=entry.type != "strata",
+            request_priority=entry.type == "sglang",
+        ), deployment=name)
+
+    def resolve_model(self, role: str) -> ModelSpec | None:
+        binding = self.models.get(role) or self.models.get("*")
+        if binding is None:
+            return None
+        return ModelSpec(role, binding.model, self.backend_spec(binding.backend),
+                         binding.context_window, binding.max_output_tokens)
+
+    @model_validator(mode="after")
+    def validate_bindings(self) -> "InferenceDeployment":
+        for role, binding in self.models.items():
+            if not role.strip() or binding.backend not in self.backends:
+                raise ValueError(f"Invalid inference binding for {role!r}")
+        endpoints = [spec.endpoint.rstrip("/") for spec in self.backends.values()]
+        if len(endpoints) != len(set(endpoints)):
+            raise ValueError("Each inference endpoint must have one admission configuration")
+        return self
+
+
 class Settings(BaseModel):
+    inference: InferenceDeployment = Field(default_factory=lambda: InferenceDeployment.model_validate(
+        json.loads(os.getenv("AGENT_INFERENCE_CONFIG") or "{}")
+    ))
     cognitive_budget_profile: str = Field(
         default_factory=lambda: os.getenv(
             "CHROMIE_COGNITIVE_BUDGET_PROFILE", "interactive"
@@ -504,7 +575,11 @@ class Settings(BaseModel):
 
     @property
     def remote_inference(self) -> bool:
-        return self.llm_provider in REMOTE_LLM_PROVIDERS
+        local_hosts = {"localhost", "127.0.0.1", "::1", "chromie-llm", "host.docker.internal"}
+        return self.llm_provider in REMOTE_LLM_PROVIDERS or any(
+            urlsplit(self.inference.backends[binding.backend].endpoint).hostname not in local_hosts
+            for binding in self.inference.models.values()
+        )
 
     @model_validator(mode="after")
     def require_remote_disclosure_policy(self) -> "Settings":

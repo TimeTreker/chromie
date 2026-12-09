@@ -10,8 +10,9 @@ from jsonschema import Draft202012Validator
 from agent.app.clients.ollama_client import OllamaGenerationError
 from agent.app.cognitive_core.user_meaning_interpreter.engine import interpret_user_meaning
 from agent.app.cognitive_core.user_meaning_interpreter.errors import InterpretationUnavailableError
+from agent.app.cognitive_core.user_meaning_interpreter.engine import build_user_meaning_interpreter
 from agent.app.cognitive_core.user_meaning_interpreter.model_interpreter import (
-    OllamaUserMeaningInterpreter,
+    UserMeaningInterpreter,
     _UserMeaningInterpretationSemanticStructureViolation,
     _extract_json_object,
     _payload_message_texts,
@@ -113,7 +114,7 @@ class UserMeaningInterpreterContractTests(unittest.TestCase):
         parsed = _valid_output()
         del parsed["responsibilities"][0]["source_evidence"]  # type: ignore[index]
         with self.assertRaisesRegex(ValueError, "lacks source_evidence"):
-            OllamaUserMeaningInterpreter._validate_interpretation_content(
+            UserMeaningInterpreter._validate_interpretation_content(
                 UserMeaningInterpretationRequest(
                     text="What's the weather in Chongqing today?"
                 ),
@@ -121,7 +122,7 @@ class UserMeaningInterpreterContractTests(unittest.TestCase):
             )
 
     def test_primary_source_evidence_accepts_known_ordered_refs(self) -> None:
-        decision = OllamaUserMeaningInterpreter._validate_interpretation_content(
+        decision = UserMeaningInterpreter._validate_interpretation_content(
             UserMeaningInterpretationRequest(text="What's the weather in Chongqing today?"),
             json.dumps(_valid_output()),
         )
@@ -136,7 +137,7 @@ class UserMeaningInterpreterContractTests(unittest.TestCase):
                 },
         ]
 
-        decision = OllamaUserMeaningInterpreter._validate_interpretation_content(
+        decision = UserMeaningInterpreter._validate_interpretation_content(
             UserMeaningInterpretationRequest(
                 text="What's the weather in Chongqing today?"
             ),
@@ -155,7 +156,7 @@ class UserMeaningInterpreterContractTests(unittest.TestCase):
         parsed = _valid_output()
         parsed["cognitive_requests"] = []
 
-        decision = OllamaUserMeaningInterpreter._validate_interpretation_content(
+        decision = UserMeaningInterpreter._validate_interpretation_content(
             request, json.dumps(parsed),
         )
 
@@ -167,7 +168,7 @@ class UserMeaningInterpreterContractTests(unittest.TestCase):
             "source_end_token_ref"
         ] = "t999"
         with self.assertRaisesRegex(ValueError, "unknown authoritative"):
-            OllamaUserMeaningInterpreter._validate_interpretation_content(
+            UserMeaningInterpreter._validate_interpretation_content(
                 UserMeaningInterpretationRequest(text="What's the weather in Chongqing today?"),
                 json.dumps(parsed),
             )
@@ -188,11 +189,11 @@ class UserMeaningInterpreterContractTests(unittest.TestCase):
             with self.subTest(ga_refs=omitted_scope):
                 parsed["cognitive_requests"][0]["responsibility_refs"] = omitted_scope
                 with self.assertRaisesRegex(ValueError, "turn-wide"):
-                    OllamaUserMeaningInterpreter._validate_interpretation_content(
+                    UserMeaningInterpreter._validate_interpretation_content(
                         request, json.dumps(parsed),
                     )
         parsed["cognitive_requests"][0]["responsibility_refs"] = ["r1", "r2"]
-        decision = OllamaUserMeaningInterpreter._validate_interpretation_content(
+        decision = UserMeaningInterpreter._validate_interpretation_content(
             request, json.dumps(parsed),
         )
         self.assertEqual(
@@ -207,14 +208,14 @@ class UserMeaningInterpreterContractTests(unittest.TestCase):
         parsed = _compound_output()
         parsed["responsibilities"][0]["source_evidence"] = {"source_end_token_ref": "t0"}  # type: ignore[index]
         parsed["responsibilities"][1]["source_evidence"] = {"source_end_token_ref": "t2"}  # type: ignore[index]
-        decision = OllamaUserMeaningInterpreter._validate_interpretation_content(
+        decision = UserMeaningInterpreter._validate_interpretation_content(
             UserMeaningInterpretationRequest(text="nod and blink"), json.dumps(parsed)
         )
         spans = [(item.source_evidence.source_start_token_ref, item.source_evidence.source_end_token_ref)
                  for item in decision.responsibilities]
         self.assertEqual(spans, [("t0", "t0"), ("t1", "t2")])
         parsed["responsibilities"][1]["source_evidence"] = {"source_start_token_ref": "t0", "source_end_token_ref": "t2"}  # type: ignore[index]
-        decision = OllamaUserMeaningInterpreter._validate_interpretation_content(
+        decision = UserMeaningInterpreter._validate_interpretation_content(
             UserMeaningInterpretationRequest(text="nod and blink"), json.dumps(parsed)
         )
         self.assertEqual(decision.responsibilities[1].source_evidence.source_start_token_ref, "t0")
@@ -229,7 +230,7 @@ class UserMeaningInterpreterContractTests(unittest.TestCase):
         parsed["responsibilities"][0]["source_evidence"] = {"source_start_token_ref": "t0", "source_end_token_ref": "t6"}  # type: ignore[index]
         parsed["responsibilities"][1].update({"outcome": "share the happiness", "value_review": False})  # type: ignore[union-attr]
         parsed["responsibilities"][1]["source_evidence"] = {"source_start_token_ref": "t2", "source_end_token_ref": "t6"}  # type: ignore[index]
-        decision = OllamaUserMeaningInterpreter._validate_interpretation_content(
+        decision = UserMeaningInterpreter._validate_interpretation_content(
             UserMeaningInterpretationRequest(text=text), json.dumps(parsed)
         )
         spans = [(item.source_evidence.source_start_token_ref, item.source_evidence.source_end_token_ref)
@@ -237,7 +238,7 @@ class UserMeaningInterpreterContractTests(unittest.TestCase):
         self.assertEqual(spans, [("t0", "t6"), ("t2", "t6")])
         # An end already cited, with no start of its own, nests on the earlier span.
         parsed["responsibilities"][1]["source_evidence"] = {"source_end_token_ref": "t6"}  # type: ignore[index]
-        decision = OllamaUserMeaningInterpreter._validate_interpretation_content(
+        decision = UserMeaningInterpreter._validate_interpretation_content(
             UserMeaningInterpretationRequest(text=text), json.dumps(parsed)
         )
         self.assertEqual(decision.responsibilities[1].source_evidence.source_start_token_ref, "t0")
@@ -249,17 +250,17 @@ class UserMeaningInterpreterContractTests(unittest.TestCase):
         with self.assertRaisesRegex(
             _UserMeaningInterpretationSemanticStructureViolation, "repeats one Responsibility"
         ):
-            OllamaUserMeaningInterpreter._validate_interpretation_content(
+            UserMeaningInterpreter._validate_interpretation_content(
                 UserMeaningInterpretationRequest(text="nod and blink"), json.dumps(parsed)
             )
         parsed["responsibilities"][1]["source_evidence"] = {"source_start_token_ref": "t2", "source_end_token_ref": "t0"}  # type: ignore[index]
         with self.assertRaisesRegex(ValueError, "reversed"):
-            OllamaUserMeaningInterpreter._validate_interpretation_content(
+            UserMeaningInterpreter._validate_interpretation_content(
                 UserMeaningInterpretationRequest(text="nod and blink"), json.dumps(parsed)
             )
 
     def test_primary_source_evidence_allows_disjoint_atomic_siblings(self) -> None:
-        decision = OllamaUserMeaningInterpreter._validate_interpretation_content(
+        decision = UserMeaningInterpreter._validate_interpretation_content(
             UserMeaningInterpretationRequest(text="nod and blink"),
             json.dumps(_compound_output()),
         )
@@ -330,8 +331,8 @@ def test_umi_system_prompt_carries_contextual_resource_facts_in_complete_outcome
 
 
 class UserMeaningInterpreterPromptTests(unittest.TestCase):
-    def _interpreter(self) -> OllamaUserMeaningInterpreter:
-        return OllamaUserMeaningInterpreter(
+    def _interpreter(self) -> UserMeaningInterpreter:
+        return build_user_meaning_interpreter(
             ollama_url="http://example.invalid",
             model="test-model",
             deep_model="deep-test-model",
@@ -346,7 +347,7 @@ class UserMeaningInterpreterPromptTests(unittest.TestCase):
             parsed = _valid_output(text)
             parsed["responsibilities"][0]["source_evidence"] = {"source_end_token_ref": f"t{end}"}
             try:
-                OllamaUserMeaningInterpreter._validate_interpretation_content(request, json.dumps(parsed))
+                UserMeaningInterpreter._validate_interpretation_content(request, json.dumps(parsed))
                 expected = True
             except ValueError:
                 expected = False
@@ -379,7 +380,7 @@ class UserMeaningInterpreterPromptTests(unittest.TestCase):
         interpreter.num_ctx = 16384
         request = UserMeaningInterpretationRequest(text="word " * 2000 + "bring it to Dad, not me.")
         payload = interpreter.build_interpretation_payload(request)
-        with mock.patch("agent.app.cognitive_core.user_meaning_interpreter.model_interpreter.httpx.AsyncClient") as transport:
+        with mock.patch("httpx.AsyncClient") as transport:
             with self.assertRaises(OllamaGenerationError) as caught:
                 asyncio.run(interpreter._chat(payload, stage="user_meaning_interpretation"))
         self.assertEqual(caught.exception.failure_class, "prompt_budget_exceeded")
@@ -760,7 +761,7 @@ class UserMeaningInterpreterPromptTests(unittest.TestCase):
 
 
     def test_output_budget_is_not_silently_capped(self) -> None:
-        interpreter = OllamaUserMeaningInterpreter(
+        interpreter = build_user_meaning_interpreter(
             ollama_url="http://example.invalid", model="test-model", timeout_ms=800, num_predict=1400
         )
         payload = interpreter.build_interpretation_payload(UserMeaningInterpretationRequest(text="hello"))
@@ -816,8 +817,8 @@ class UserMeaningInterpreterExecutionTests(unittest.IsolatedAsyncioTestCase):
             with self.subTest(raw=raw), self.assertRaises(ValueError):
                 _extract_json_object(raw)
 
-    def _interpreter(self) -> OllamaUserMeaningInterpreter:
-        return OllamaUserMeaningInterpreter(
+    def _interpreter(self) -> UserMeaningInterpreter:
+        return build_user_meaning_interpreter(
             ollama_url="http://example.invalid", model="test-model", deep_model="deep-test-model", timeout_ms=800
         )
 
@@ -977,13 +978,13 @@ def test_umi_cannot_author_presentation_execution_or_lifetime_categories():
     from pydantic import ValidationError
     text = "给我讲个故事"
     request = UserMeaningInterpretationRequest(text=text)
-    schema = OllamaUserMeaningInterpreter._user_meaning_interpretation_response_schema(admitted_turn=text)
+    schema = UserMeaningInterpreter._user_meaning_interpretation_response_schema(admitted_turn=text)
     for field, value in (("output_mode", "speech"), ("body_effect_family", "social_expression"),
                          ("continuity_scope", "turn")):
         raw = _valid_output(text)
         raw["responsibilities"][0][field] = value
         assert not Draft202012Validator(schema).is_valid(raw)
         with unittest.TestCase().assertRaises(ValueError):
-            OllamaUserMeaningInterpreter._validate_interpretation_content(request, json.dumps(raw))
+            UserMeaningInterpreter._validate_interpretation_content(request, json.dumps(raw))
         with unittest.TestCase().assertRaises(ValidationError):
             CognitiveResponsibilityProposal.model_validate(raw["responsibilities"][0])

@@ -7,9 +7,9 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from .clients.ollama_client import (
-    OllamaClient,
-    OllamaGenerationError,
+from .clients.inference_runtime import InferenceRuntime
+from .clients.inference_contract import (
+    InferenceError,
     llm_failure_metadata,
 )
 from .prompt_projection import bounded_json
@@ -90,14 +90,14 @@ class GoalAssociationResolver:
 
     def __init__(
         self,
-        ollama: OllamaClient,
+        inference: InferenceRuntime,
         *,
         min_confidence: float = 0.65,
         max_active_goals: int = 8,
         num_ctx: int = 4096,
         num_predict: int = 512,
     ) -> None:
-        self.ollama = ollama
+        self.inference = inference
         self.min_confidence = max(0.0, min(1.0, float(min_confidence)))
         self.max_active_goals = max(1, min(32, int(max_active_goals)))
         self.num_ctx = max(2048, int(num_ctx))
@@ -193,7 +193,7 @@ class GoalAssociationResolver:
                 )
             logical_invocations += 1
             invocation_families.append(prompt_family)
-            return await self.ollama.generate(
+            return await self.inference.generate(
                 prompt,
                 system=system,
                 options=generation_options,
@@ -205,7 +205,7 @@ class GoalAssociationResolver:
 
         def normalize_raw(value: Any, *, stage: str) -> dict[str, Any]:
             if not isinstance(value, dict):
-                raise OllamaGenerationError(
+                raise InferenceError(
                     f"goal-association {stage} response is not a JSON object",
                     failure_class="structured_output_invalid",
                     failure_domain="model_contract",

@@ -988,10 +988,10 @@ def _load_user_meaning_interpreter_manifest(path: Path) -> dict[str, Any]:
         )
     if version == 2:
         from jsonschema import Draft202012Validator
-        from agent.app.cognitive_core.user_meaning_interpreter.model_interpreter import OllamaUserMeaningInterpreter
+        from agent.app.cognitive_core.user_meaning_interpreter.engine import build_user_meaning_interpreter
         from agent.app.cognitive_core.user_meaning_interpreter.schema import UserMeaningInterpretationRequest
 
-        interpreter = OllamaUserMeaningInterpreter(
+        interpreter = build_user_meaning_interpreter(
             ollama_url="http://reference-validation.invalid", model="reference", timeout_ms=60000
         )
         for case in cases:
@@ -1253,14 +1253,12 @@ async def _qualify_user_meaning_interpreter(
     priority: int | None = None,
     manifest_path: Path = DEFAULT_USER_MEANING_INTERPRETER_MANIFEST,
 ) -> dict[str, Any]:
-    from agent.app.cognitive_core.user_meaning_interpreter.model_interpreter import (
-        OllamaUserMeaningInterpreter,
-    )
+    from agent.app.cognitive_core.user_meaning_interpreter.engine import build_user_meaning_interpreter
     from agent.app.cognitive_core.user_meaning_interpreter.schema import (
         UserMeaningInterpretationRequest,
     )
 
-    interpreter = OllamaUserMeaningInterpreter(
+    interpreter = build_user_meaning_interpreter(
         ollama_url="http://provider-adapter-not-used.invalid",
         model=model,
         # This instance only builds and validates payloads; no Ollama request is
@@ -2471,7 +2469,7 @@ def _parser() -> argparse.ArgumentParser:
             "Required for the deployed Ollama baseline control."
         ),
     )
-    parser.add_argument("--goal-interpreter-probe", action="store_true")
+    parser.add_argument("--goal-interpreter-probe", dest="user_meaning_interpreter_probe", action="store_true")
     parser.add_argument(
         "--goal-interpreter-manifest",
         type=Path,
@@ -2497,7 +2495,91 @@ async def _run(args: argparse.Namespace, evidence: Evidence) -> int:
         _write_json(args.output, evidence.payload())
 
 
+async def _runtime_contract(args: argparse.Namespace, evidence: dict[str, Any]) -> None:
+    """Exercise the deployed backend through the same runtime used by cognitive roles."""
+    from agent.app.clients.inference_contract import InferenceRequest
+    from agent.app.clients.model_client_factory import build_model_client
+    from agent.app.settings import Settings
+
+    endpoint = args.base_url.rstrip("/")
+    binding = {"type": args.provider, "endpoint": endpoint}
+    if args.provider == "basalt" and args.native_schema:
+        binding["native_schema"] = True
+    settings = Settings(inference={
+        "backends": {"under_test": binding},
+        "models": {"agent_default": {"backend": "under_test", "model": args.model}},
+    })
+    runtime = build_model_client(model=args.model, timeout_ms=args.timeout_ms,
+                                 purpose="agent_default", service_settings=settings)
+    evidence["capabilities"] = asdict(runtime.spec.backend.capabilities)
+    async with httpx.AsyncClient(timeout=args.timeout_ms / 1000, trust_env=False) as http:
+        listed = await http.get(endpoint + "/models")
+        listed.raise_for_status()
+        served = [entry["id"] for entry in listed.json()["data"]]
+        evidence["served_models"] = served
+        if args.model not in served:
+            raise QualificationFailure("The requested model was absent from the deployment model list")
+
+    async def run(label: str, word: str, stream: bool) -> bool:
+        schema = {"type": "object", "properties": {"word": {"type": "string", "enum": [word]}},
+                  "required": ["word"], "additionalProperties": False}
+        request = InferenceRequest(
+            f'Return a JSON object with one field "word" containing "{word}".',
+            options={"temperature": 0, "num_predict": 120}, response_format=schema,
+            stream=stream, require_native_schema=args.native_schema, turn_id=label,
+        )
+        events = [event async for event in runtime.execute(request)]
+        terminal = events[-1]
+        result = None
+        if terminal.receipt.state == "completed":
+            result = (json.loads("".join(event.value for event in events if event.kind == "delta"))
+                      if stream else events[0].value)
+        passed = (terminal.receipt.state == "completed" and result == {"word": word}
+                  and [event.sequence for event in events] == list(range(1, len(events) + 1))
+                  and all(event.request_id == terminal.request_id for event in events))
+        evidence["calls"][label] = {
+            "passed": passed, "output": result, "receipt": asdict(terminal.receipt),
+            "error": str(terminal.error) if terminal.error else None,
+        }
+        return passed
+
+    # Both requests use the same deployed model and carry distinct expected outputs.
+    passed = await asyncio.gather(run("structured", "green", False), run("streamed", "blue", True))
+    if not all(passed):
+        raise QualificationFailure("One or more runtime requests failed, see individual receipts")
+
+
+def _runtime_contract_cli(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(description="Verify one deployed engine through Chromie's inference runtime")
+    parser.add_argument("--provider", choices=("basalt", "sglang", "strata"), required=True)
+    parser.add_argument("--base-url", required=True, help="Versioned chat API root")
+    parser.add_argument("--model", required=True)
+    parser.add_argument("--provider-version", required=True)
+    parser.add_argument("--model-revision", required=True)
+    parser.add_argument("--timeout-ms", type=int, default=60000)
+    parser.add_argument("--native-schema", action="store_true", help="Require decoder enforcement; Basalt must have grammar enabled")
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args(argv)
+    if args.timeout_ms <= 0:
+        parser.error("--timeout-ms must be positive")
+    if args.output.exists():
+        parser.error("use a fresh evidence path")
+    evidence = {"provider": args.provider, "provider_version": args.provider_version, "model": args.model,
+                "model_revision": args.model_revision, "endpoint": args.base_url, "calls": {}, "passed": False}
+    try:
+        asyncio.run(_runtime_contract(args, evidence))
+        evidence["passed"] = True
+    except (httpx.HTTPError, QualificationFailure, ValueError, KeyError, TypeError) as exc:
+        evidence["error"] = {"type": type(exc).__name__, "message": str(exc)}
+    _write_json(args.output, evidence)
+    print(f"{args.provider} runtime contract passed={evidence['passed']} evidence={args.output}")
+    return 0 if evidence["passed"] else 1
+
+
 def main(argv: list[str] | None = None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["runtime-contract"]:
+        return _runtime_contract_cli(argv[1:])
     args = _parser().parse_args(argv)
     if args.priority_step <= 0:
         raise SystemExit("--priority-step must be positive")

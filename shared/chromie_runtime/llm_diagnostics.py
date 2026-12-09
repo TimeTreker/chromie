@@ -501,6 +501,7 @@ class PrefixCacheTracker:
         trace_id: str | None = None,
         turn_id: str | None = None,
         attempt: int | None = None,
+        call_id: str | None = None,
     ) -> PrefixCacheProbe:
         proxy = _prefix_proxy(system, prompt)
         window_digests = _prefix_digests(proxy)
@@ -535,7 +536,7 @@ class PrefixCacheTracker:
         with self._lock:
             self._sequence += 1
             sequence = self._sequence
-            call_id = new_llm_call_id("agent")
+            call_id = call_id or new_llm_call_id("agent")
             previous_call = self._last_call
             previous_family = self._last_by_family.get(family_key)
             common_lower_bound = 0

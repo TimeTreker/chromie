@@ -8,7 +8,7 @@ from uuid import uuid4
 
 from pydantic import ValidationError
 
-from ..clients.ollama_client import llm_failure_metadata
+from ..clients.inference_contract import llm_failure_metadata
 from ..prompt_projection import bounded_json
 from .loader import AgentSkillRegistry
 

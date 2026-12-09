@@ -63,6 +63,8 @@ def check_canonical_schema(
 class OpenAICompatibleClient(SGLangClient):
     """Chromie model-client contract over any remote OpenAI-compatible chat service."""
 
+    engine = "openai"
+
     TRACE_MODULE = TraceModule(
         name="agent.openai",
         component_type="model_client",
@@ -152,3 +154,86 @@ class OpenAICompatibleClient(SGLangClient):
         if isinstance(schema, dict):
             check_canonical_schema(text, schema, purpose=self.purpose, model=self.model)
         return parsed
+
+
+class LocalChatClient(SGLangClient):
+    """Basalt and Strata share the local chat wire format and own their model execution."""
+
+    def __init__(self, engine: str, endpoint: str, model: str, **kwargs: Any) -> None:
+        self.engine = engine
+        self.TRACE_MODULE = TraceModule(name=f"agent.{engine}", component_type="model_client",
+                                        implementation=type(self).__name__, schema_version=1)
+        super().__init__(endpoint, model, **kwargs)
+
+    def _check_wire_error(self, status: int, body: str) -> None:
+        if self.engine == "strata":
+            try:
+                envelope = json.loads(body)
+            except json.JSONDecodeError:
+                envelope = None
+            error = envelope.get("error") if isinstance(envelope, dict) else None
+            if isinstance(error, dict):
+                self._check_strata_error(status, error)
+        super()._check_wire_error(status, body)
+
+    def _check_strata_error(self, status: int, error: dict[str, Any]) -> None:
+        # Strata returns the same structured error inside HTTP 502 and HTTP 200 SSE.
+        message = str(error.get("message", ""))
+        if error.get("code") == "structured_output_failed":
+            if message.startswith("structured output was incomplete (finish_reason=length)"):
+                kind, domain = "output_truncated", "llm_budget"
+            elif message.startswith("structured output was incomplete (finish_reason="):
+                kind, domain = "stream_transport_invalid", "provider_contract"
+            else:
+                kind, domain = "structured_output_validation", "model_contract"
+        elif status == 400 and error.get("type") == "invalid_request_error" and message.startswith((
+            "response_format schema must accept only JSON objects at its root",
+            "response_format supports only local schema references",
+        )):
+            kind, domain = "unsupported_capability", "inference_runtime"
+        else:
+            return
+        raise SGLangGenerationError(
+            f"Strata rejected structured generation ({kind})",
+            failure_class=kind, failure_domain=domain, architecture_attribution=self.engine,
+            retryable=False, details={"purpose": self.purpose, "model": self.model, "status_code": status},
+        )
+
+    def _payload(self, prompt: str, *, system: str | None, options: dict[str, Any] | None,
+                 response_format: ResponseFormat, stream: bool) -> dict[str, Any]:
+        args = dict(options or {})
+        args.pop("num_ctx", None)  # Host preflight bounds the request against the role budget.
+        max_tokens = args.pop("num_predict", None)
+        supported = {"temperature", "top_p", "top_k", "seed", "stop", "presence_penalty", "frequency_penalty"}
+        unknown = args.keys() - supported
+        if unknown:
+            raise SGLangGenerationError(f"Unsupported sampling options: {sorted(unknown)}",
+                                        failure_class="unsupported_capability", failure_domain="inference_runtime",
+                                        architecture_attribution=self.engine, retryable=False)
+        payload = {"model": self.model, "messages": self._chat_messages(prompt, system=system),
+                   "stream": stream, **args}
+        if max_tokens is not None:
+            payload["max_tokens"] = max_tokens
+        if isinstance(response_format, dict):
+            payload["response_format"] = {"type": "json_schema", "json_schema": {
+                "name": "chromie_response", "schema": response_format, "strict": True,
+            }}
+        elif response_format == "json":
+            payload["response_format"] = {"type": "json_object"}
+        elif response_format != "text":
+            raise ValueError("Unsupported local chat response format")
+        return payload
+
+    async def _preflight(self, *, prompt: str, system: str | None,
+                         options: dict[str, Any], payload: dict[str, Any]) -> None:
+        for diagnostic in ollama_prompt_preflight_diagnostics(
+            prompt_chars=len(prompt), system_chars=len(system or ""), options=options,
+            chars_per_token=self.prompt_chars_per_token_estimate,
+            safety_margin_tokens=self.context_safety_margin_tokens,
+        ):
+            self._log_budget_diagnostic(diagnostic.level, diagnostic.render())
+            if diagnostic.level >= logging.ERROR:
+                raise SGLangGenerationError("Inference request exceeds its declared context window",
+                                            failure_class="prompt_budget_exceeded", failure_domain="llm_budget",
+                                            architecture_attribution="not_evaluated", retryable=False,
+                                            details=dict(diagnostic.fields))

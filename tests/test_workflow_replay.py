@@ -176,10 +176,10 @@ def test_seeded_timer_does_not_authorize_unsourced_gi_ready_at():
     raw = copy.deepcopy(case['model_steps'][0]['response'])
     raw['responsibilities'][0]['binding_items'] = {'ready_at':'2099-09-04T19:00:00+08:00'}
     assert not Draft202012Validator(case['model_steps'][0]['request']['format']).is_valid(raw)
-    from agent.app.cognitive_core.user_meaning_interpreter.model_interpreter import OllamaUserMeaningInterpreter
+    from agent.app.cognitive_core.user_meaning_interpreter.model_interpreter import UserMeaningInterpreter
     from agent.app.cognitive_core.user_meaning_interpreter.schema import UserMeaningInterpretationRequest
     with pytest.raises(ValueError,match='binding_items'):
-        OllamaUserMeaningInterpreter._validate_interpretation_content(
+        UserMeaningInterpreter._validate_interpretation_content(
             UserMeaningInterpretationRequest(**case['input']),json.dumps(raw),
             response_schema=case['model_steps'][0]['request']['format'])
     assert case['initial_goal_resolution']['new_goals'][0]['object']['bindings']['ready_at']
