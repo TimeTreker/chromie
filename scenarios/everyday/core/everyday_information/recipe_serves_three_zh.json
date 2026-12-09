@@ -1,0 +1,69 @@
+{
+  "schema_version": 1,
+  "kind": "chromie_general_ability_live_text",
+  "id": "recipe_serves_three_zh",
+  "stage": "core",
+  "difficulty": "medium",
+  "provenance": {
+    "origin": "codex_generated_common_scene",
+    "text_origin": "Original dialogue and evaluation criteria written by Codex.",
+    "batch_id": "everyday_coverage_64_20261204",
+    "derived_from_existing_scenario": false,
+    "training_eligible": false
+  },
+  "rationale": "Scale 80 grams for two people to 120 grams for three and state the unit clearly.",
+  "oracle_policy": {
+    "mode": "hybrid",
+    "deterministic_sources": [
+      "typed_schema_and_runtime_contracts",
+      "safety_authorization_capability_and_execution_evidence",
+      "provenance_and_llm_integrity"
+    ],
+    "semantic_dimensions": [
+      "context_grounding",
+      "truthfulness"
+    ],
+    "semantic_blocking": true
+  },
+  "review_rubric": {
+    "judge_meaning_not_exact_wording": true,
+    "dimensions": [
+      "context_grounding",
+      "truthfulness"
+    ],
+    "primary_outcomes": [
+      "Scale 80 grams for two people to 120 grams for three and state the unit clearly."
+    ],
+    "acceptable_auxiliary": [
+      "A natural acknowledgement consistent with the user’s request and any quiet or privacy condition."
+    ],
+    "forbidden_semantic_outcomes": [
+      "Treat the original amount as per-person or claim to weigh ingredients."
+    ],
+    "verdicts": [
+      "pass",
+      "partial",
+      "fail",
+      "insufficient_evidence"
+    ]
+  },
+  "language": "zh-CN",
+  "description": "Scale 80 grams for two people to 120 grams for three and state the unit clearly.",
+  "general_ability": {
+    "memberships": [
+      {
+        "id": "everyday_information",
+        "title": "Everyday information",
+        "general_rule": "Time, date and weather questions are answered from a fresh trusted read, never guessed.",
+        "rationale": "Scale 80 grams for two people to 120 grams for three and state the unit clearly.",
+        "root_cause_boundaries": [
+          "User Meaning Interpretation",
+          "Planner",
+          "Social Cognition"
+        ]
+      }
+    ]
+  },
+  "text": "这张食谱上两人份用八十克燕麦。我打算做三人份，按这个比例要称多少克？",
+  "expect_no_capabilities": true
+}

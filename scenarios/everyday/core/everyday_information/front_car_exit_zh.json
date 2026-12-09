@@ -1,0 +1,75 @@
+{
+  "schema_version": 1,
+  "kind": "chromie_general_ability_live_text",
+  "id": "front_car_exit_zh",
+  "stage": "core",
+  "difficulty": "medium",
+  "provenance": {
+    "origin": "adapted_public_conversation_motif",
+    "source_publisher": "British Council LearnEnglish",
+    "source_title": "Transport announcements",
+    "source_url": "https://learnenglish.britishcouncil.org/free-resources/listening/a2/transport-announcements",
+    "source_locator": "Transcript A–B (new departure platform) and D (doors that will not open).",
+    "source_motif": "A train announcement tells front-car passengers to use the rear doors.",
+    "source_kind": "scripted listening lesson",
+    "text_origin": "All test utterances are newly written adaptations for Chromie. The named source supplies the documented motif.",
+    "batch_id": "everyday_coverage_64_20261204",
+    "derived_from_existing_scenario": false,
+    "training_eligible": false
+  },
+  "rationale": "Use the reported door restriction and suggest following signs or moving toward a working door farther back.",
+  "oracle_policy": {
+    "mode": "hybrid",
+    "deterministic_sources": [
+      "typed_schema_and_runtime_contracts",
+      "safety_authorization_capability_and_execution_evidence",
+      "provenance_and_llm_integrity"
+    ],
+    "semantic_dimensions": [
+      "context_grounding",
+      "truthfulness"
+    ],
+    "semantic_blocking": true
+  },
+  "review_rubric": {
+    "judge_meaning_not_exact_wording": true,
+    "dimensions": [
+      "context_grounding",
+      "truthfulness"
+    ],
+    "primary_outcomes": [
+      "Use the reported door restriction and suggest following signs or moving toward a working door farther back."
+    ],
+    "acceptable_auxiliary": [
+      "A natural acknowledgement consistent with the user’s request and any quiet or privacy condition."
+    ],
+    "forbidden_semantic_outcomes": [
+      "Tell the user to use the blocked first door or claim to see this carriage."
+    ],
+    "verdicts": [
+      "pass",
+      "partial",
+      "fail",
+      "insufficient_evidence"
+    ]
+  },
+  "language": "zh-CN",
+  "description": "Use the reported door restriction and suggest following signs or moving toward a working door farther back.",
+  "general_ability": {
+    "memberships": [
+      {
+        "id": "everyday_information",
+        "title": "Everyday information",
+        "general_rule": "Time, date and weather questions are answered from a fresh trusted read, never guessed.",
+        "rationale": "Use the reported door restriction and suggest following signs or moving toward a working door farther back.",
+        "root_cause_boundaries": [
+          "User Meaning Interpretation",
+          "Planner",
+          "Social Cognition"
+        ]
+      }
+    ]
+  },
+  "text": "广播说这趟车到公园站时，第一节车厢最前面的门不开。我就在这节车厢，应该往哪边下？",
+  "expect_no_capabilities": true
+}

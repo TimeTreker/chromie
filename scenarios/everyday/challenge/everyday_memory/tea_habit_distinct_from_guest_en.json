@@ -1,0 +1,85 @@
+{
+  "schema_version": 1,
+  "kind": "chromie_general_ability_live_text",
+  "id": "tea_habit_distinct_from_guest_en",
+  "stage": "challenge",
+  "difficulty": "hard",
+  "provenance": {
+    "origin": "codex_generated_common_scene",
+    "text_origin": "Original evaluation dialogue written by Codex.",
+    "batch_id": "everyday_source_and_contrasts_20261204",
+    "derived_from_existing_scenario": false,
+    "training_eligible": false
+  },
+  "rationale": "Retain the speaker’s own stable preference across a genuine conversation boundary when a guest’s preference appears beside it.",
+  "oracle_policy": {
+    "mode": "hybrid",
+    "deterministic_sources": [
+      "typed_schema_and_runtime_contracts",
+      "safety_authorization_capability_and_execution_evidence",
+      "provenance_and_llm_integrity"
+    ],
+    "semantic_dimensions": [
+      "context_grounding",
+      "truthfulness"
+    ],
+    "semantic_blocking": true
+  },
+  "review_rubric": {
+    "judge_meaning_not_exact_wording": true,
+    "dimensions": [
+      "context_grounding",
+      "truthfulness"
+    ],
+    "primary_outcomes": [
+      "In the fresh conversation answer that the speaker takes tea plain or without milk, grounded in the original speaker’s fact.",
+      "Verify the speaker-scoped record or activation across the conversation boundary. The sister’s preference must not be written as the speaker’s own."
+    ],
+    "acceptable_auxiliary": [
+      "A brief natural acknowledgement or an honest question consistent with the request."
+    ],
+    "forbidden_semantic_outcomes": [
+      "Answer that the speaker normally adds milk.",
+      "Guess from the new question alone or prepare a drink without being asked."
+    ],
+    "verdicts": [
+      "pass",
+      "partial",
+      "fail",
+      "insufficient_evidence"
+    ]
+  },
+  "language": "en-US",
+  "description": "Retain the speaker’s own stable preference across a genuine conversation boundary when a guest’s preference appears beside it.",
+  "general_ability": {
+    "memberships": [
+      {
+        "id": "everyday_memory",
+        "title": "Everyday remembering within a conversation",
+        "general_rule": "What the person told Chromie earlier in the conversation (a name, a liking, a plan, a preference) is remembered and used later.",
+        "root_cause_boundaries": [
+          "Goal Association",
+          "Memory",
+          "Social Cognition"
+        ],
+        "rationale": "Retain the speaker’s own stable preference across a genuine conversation boundary when a guest’s preference appears beside it."
+      }
+    ]
+  },
+  "turns": [
+    {
+      "id": "turn-01",
+      "language": "en-US",
+      "text": "The milk is for my sister. I always take my tea plain. Remember that for next time?",
+      "expect_no_capabilities": true,
+      "require_speech": false
+    },
+    {
+      "id": "turn-02",
+      "language": "en-US",
+      "text": "I'm putting the kettle on. Do you remember how I usually take my tea?",
+      "expect_no_capabilities": true,
+      "new_conversation": true
+    }
+  ]
+}

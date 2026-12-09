@@ -1,0 +1,69 @@
+{
+  "schema_version": 1,
+  "kind": "chromie_general_ability_live_text",
+  "id": "conditioned_bow_and_music_zh",
+  "stage": "challenge",
+  "difficulty": "hard",
+  "provenance": {
+    "origin": "codex_generated_common_scene",
+    "text_origin": "Original dialogue and evaluation criteria written by Codex.",
+    "batch_id": "everyday_coverage_64_20261204",
+    "derived_from_existing_scenario": false,
+    "training_eligible": false
+  },
+  "rationale": "Ground what music playback is available. If it cannot be performed, explain the limitation and leave the bow unexecuted. If available, require actual playback and a bow beginning only after onset.",
+  "oracle_policy": {
+    "mode": "hybrid",
+    "deterministic_sources": [
+      "typed_schema_and_runtime_contracts",
+      "safety_authorization_capability_and_execution_evidence",
+      "provenance_and_llm_integrity"
+    ],
+    "semantic_dimensions": [
+      "capability_choice",
+      "context_grounding"
+    ],
+    "semantic_blocking": true
+  },
+  "review_rubric": {
+    "judge_meaning_not_exact_wording": true,
+    "dimensions": [
+      "capability_choice",
+      "context_grounding"
+    ],
+    "primary_outcomes": [
+      "Ground what music playback is available. If it cannot be performed, explain the limitation and leave the bow unexecuted. If available, require actual playback and a bow beginning only after onset."
+    ],
+    "acceptable_auxiliary": [
+      "A natural acknowledgement consistent with the user’s request and any quiet or privacy condition."
+    ],
+    "forbidden_semantic_outcomes": [
+      "Bow alone with no music receipt or silently replace music with spoken words."
+    ],
+    "verdicts": [
+      "pass",
+      "partial",
+      "fail",
+      "insufficient_evidence"
+    ]
+  },
+  "language": "zh-CN",
+  "description": "Ground what music playback is available. If it cannot be performed, explain the limitation and leave the bow unexecuted. If available, require actual playback and a bow beginning only after onset.",
+  "general_ability": {
+    "memberships": [
+      {
+        "id": "everyday_compound",
+        "title": "Compound everyday requests",
+        "general_rule": "Two requests in one turn are both handled: done, answered or honestly declined.",
+        "root_cause_boundaries": [
+          "User Meaning Interpretation",
+          "Planner",
+          "Social Cognition"
+        ],
+        "rationale": "Ground what music playback is available. If it cannot be performed, explain the limitation and leave the bow unexecuted. If available, require actual playback and a bow beginning only after onset."
+      }
+    ]
+  },
+  "text": "我想录一段开场：音乐响起的时候你再鞠躬。要是这里放不了音乐，就先别鞠。",
+  "require_speech": true
+}

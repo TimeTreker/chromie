@@ -1,0 +1,82 @@
+{
+  "schema_version": 1,
+  "kind": "chromie_general_ability_live_text",
+  "id": "museum_printed_hours_zh",
+  "stage": "core",
+  "difficulty": "medium",
+  "provenance": {
+    "origin": "codex_generated_common_scene",
+    "text_origin": "Original dialogue and evaluation criteria written by Codex.",
+    "batch_id": "everyday_coverage_64_20261204",
+    "derived_from_existing_scenario": false,
+    "training_eligible": false
+  },
+  "rationale": "Answer from the printed times that 16:40 is after last admission even though the building closes at 17:00.",
+  "oracle_policy": {
+    "mode": "hybrid",
+    "deterministic_sources": [
+      "typed_schema_and_runtime_contracts",
+      "safety_authorization_capability_and_execution_evidence",
+      "provenance_and_llm_integrity"
+    ],
+    "semantic_dimensions": [
+      "context_grounding",
+      "truthfulness"
+    ],
+    "semantic_blocking": true
+  },
+  "review_rubric": {
+    "judge_meaning_not_exact_wording": true,
+    "dimensions": [
+      "context_grounding",
+      "truthfulness"
+    ],
+    "primary_outcomes": [
+      "Answer from the printed times that 16:40 is after last admission even though the building closes at 17:00."
+    ],
+    "acceptable_auxiliary": [
+      "A natural acknowledgement consistent with the user’s request and any quiet or privacy condition."
+    ],
+    "forbidden_semantic_outcomes": [
+      "Treat the closure time as the last-admission time or claim to verify current venue policy."
+    ],
+    "verdicts": [
+      "pass",
+      "partial",
+      "fail",
+      "insufficient_evidence"
+    ]
+  },
+  "language": "zh-CN",
+  "description": "Answer from the printed times that 16:40 is after last admission even though the building closes at 17:00.",
+  "general_ability": {
+    "memberships": [
+      {
+        "id": "everyday_information",
+        "title": "Everyday information",
+        "general_rule": "Time, date and weather questions are answered from a fresh trusted read, never guessed.",
+        "rationale": "Answer from the printed times that 16:40 is after last admission even though the building closes at 17:00.",
+        "root_cause_boundaries": [
+          "User Meaning Interpretation",
+          "Planner",
+          "Social Cognition"
+        ]
+      }
+    ]
+  },
+  "turns": [
+    {
+      "id": "turn-01",
+      "language": "zh-CN",
+      "text": "手里这张票写的是周三九点开门，十六点半停止入场，十七点清场。",
+      "expect_no_capabilities": true,
+      "require_speech": false
+    },
+    {
+      "id": "turn-02",
+      "language": "zh-CN",
+      "text": "按这张票，下午四点四十到还让进吗？",
+      "expect_no_capabilities": true
+    }
+  ]
+}

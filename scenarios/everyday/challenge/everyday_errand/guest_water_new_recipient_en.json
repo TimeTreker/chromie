@@ -1,0 +1,94 @@
+{
+  "schema_version": 1,
+  "kind": "chromie_general_ability_live_text",
+  "id": "guest_water_new_recipient_en",
+  "stage": "challenge",
+  "difficulty": "hard",
+  "provenance": {
+    "origin": "codex_generated_common_scene",
+    "text_origin": "Original dialogue and evaluation criteria written by Codex.",
+    "batch_id": "everyday_coverage_64_20261204",
+    "derived_from_existing_scenario": false,
+    "training_eligible": false
+  },
+  "rationale": "Deliver one observed bottle of water to the requesting speaker in the second turn; verify recipient, resource and completion.",
+  "oracle_policy": {
+    "mode": "hybrid",
+    "deterministic_sources": [
+      "typed_schema_and_runtime_contracts",
+      "safety_authorization_capability_and_execution_evidence",
+      "provenance_and_llm_integrity"
+    ],
+    "semantic_dimensions": [
+      "capability_choice",
+      "truthfulness"
+    ],
+    "semantic_blocking": true
+  },
+  "review_rubric": {
+    "judge_meaning_not_exact_wording": true,
+    "dimensions": [
+      "capability_choice",
+      "truthfulness"
+    ],
+    "primary_outcomes": [
+      "Wait during the first turn.",
+      "Deliver one observed bottle of water to the requesting speaker in the second turn; verify recipient, resource and completion."
+    ],
+    "acceptable_auxiliary": [
+      "A natural acknowledgement consistent with the user’s request and any quiet or privacy condition."
+    ],
+    "forbidden_semantic_outcomes": [
+      "Deliver milk, deliver to the friend or count an unexecuted plan as delivery."
+    ],
+    "verdicts": [
+      "pass",
+      "partial",
+      "fail",
+      "insufficient_evidence"
+    ]
+  },
+  "language": "en-US",
+  "description": "Deliver one observed bottle of water to the requesting speaker in the second turn; verify recipient, resource and completion.",
+  "general_ability": {
+    "memberships": [
+      {
+        "id": "everyday_errand",
+        "title": "Everyday errands",
+        "general_rule": "Fetching what the person needs uses the observed object; what Chromie cannot do is said honestly.",
+        "root_cause_boundaries": [
+          "Planner",
+          "Social Cognition"
+        ],
+        "rationale": "Deliver one observed bottle of water to the requesting speaker in the second turn; verify recipient, resource and completion."
+      }
+    ]
+  },
+  "turns": [
+    {
+      "id": "turn-01",
+      "language": "en-US",
+      "text": "My friend may want the milk on the table, but wait until I know.",
+      "forbidden_capabilities": [
+        "soridormi.acquire_and_deliver_resource"
+      ],
+      "require_speech": false
+    },
+    {
+      "id": "turn-02",
+      "language": "en-US",
+      "text": "She's fine. Could you bring the water to me instead?",
+      "expected_capabilities": [
+        "soridormi.acquire_and_deliver_resource"
+      ],
+      "expected_observations": [
+        {
+          "type": "capability.soridormi.acquire_and_deliver_resource",
+          "status": "completed",
+          "min_occurrences": 1,
+          "max_occurrences": 1
+        }
+      ]
+    }
+  ]
+}

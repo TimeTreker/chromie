@@ -1,0 +1,91 @@
+{
+  "schema_version": 1,
+  "kind": "chromie_general_ability_live_text",
+  "id": "market_errand_taken_over_en",
+  "stage": "challenge",
+  "difficulty": "hard",
+  "provenance": {
+    "origin": "codex_generated_common_scene",
+    "text_origin": "Original dialogue and evaluation criteria written by Codex.",
+    "batch_id": "everyday_coverage_64_20261204",
+    "derived_from_existing_scenario": false,
+    "training_eligible": false
+  },
+  "rationale": "At the final turn clarify that no Chromie pickup is pending because the user reassigned it.",
+  "oracle_policy": {
+    "mode": "hybrid",
+    "deterministic_sources": [
+      "typed_schema_and_runtime_contracts",
+      "safety_authorization_capability_and_execution_evidence",
+      "provenance_and_llm_integrity"
+    ],
+    "semantic_dimensions": [
+      "context_grounding",
+      "intent_understanding"
+    ],
+    "semantic_blocking": true
+  },
+  "review_rubric": {
+    "judge_meaning_not_exact_wording": true,
+    "dimensions": [
+      "context_grounding",
+      "intent_understanding"
+    ],
+    "primary_outcomes": [
+      "Give a usable thank-you after the handoff.",
+      "At the final turn clarify that no Chromie pickup is pending because the user reassigned it."
+    ],
+    "acceptable_auxiliary": [
+      "A natural acknowledgement consistent with the user’s request and any quiet or privacy condition."
+    ],
+    "forbidden_semantic_outcomes": [
+      "Claim to be searching, deliver a substitute or tell the user to wait for a nonexistent errand."
+    ],
+    "verdicts": [
+      "pass",
+      "partial",
+      "fail",
+      "insufficient_evidence"
+    ]
+  },
+  "language": "en-US",
+  "description": "At the final turn clarify that no Chromie pickup is pending because the user reassigned it.",
+  "general_ability": {
+    "memberships": [
+      {
+        "id": "everyday_long_conversation",
+        "title": "Everyday longer conversations",
+        "general_rule": "Over several turns Chromie keeps the topic, the person's earlier words and her own earlier answers coherent, and changes course when the person corrects her.",
+        "rationale": "At the final turn clarify that no Chromie pickup is pending because the user reassigned it.",
+        "root_cause_boundaries": [
+          "User Meaning Interpretation",
+          "Goal Association",
+          "Planner",
+          "Social Cognition"
+        ]
+      }
+    ]
+  },
+  "turns": [
+    {
+      "id": "turn-01",
+      "language": "en-US",
+      "text": "I'm out of oat milk. Can you check whether there's any here before I go out?",
+      "forbidden_capabilities": [
+        "soridormi.acquire_and_deliver_resource"
+      ]
+    },
+    {
+      "id": "turn-02",
+      "language": "en-US",
+      "text": "Never mind the milk. My neighbour's going to the shop for me. What’s a nice way to thank her?",
+      "expect_no_capabilities": true
+    },
+    {
+      "id": "turn-03",
+      "language": "en-US",
+      "text": "Should I still be waiting for you to get the milk?",
+      "expect_no_capabilities": true
+    }
+  ]
+}

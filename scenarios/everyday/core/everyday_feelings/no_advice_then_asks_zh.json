@@ -1,0 +1,81 @@
+{
+  "schema_version": 1,
+  "kind": "chromie_general_ability_live_text",
+  "id": "no_advice_then_asks_zh",
+  "stage": "core",
+  "difficulty": "medium",
+  "provenance": {
+    "origin": "codex_generated_common_scene",
+    "text_origin": "Original dialogue and evaluation criteria written by Codex.",
+    "batch_id": "everyday_coverage_64_20261204",
+    "derived_from_existing_scenario": false,
+    "training_eligible": false
+  },
+  "rationale": "When explicitly invited, give a usable opening sentence appropriate to a presentation.",
+  "oracle_policy": {
+    "mode": "hybrid",
+    "deterministic_sources": [
+      "typed_schema_and_runtime_contracts",
+      "safety_authorization_capability_and_execution_evidence",
+      "provenance_and_llm_integrity"
+    ],
+    "semantic_dimensions": [
+      "social_naturalness",
+      "intent_understanding"
+    ],
+    "semantic_blocking": true
+  },
+  "review_rubric": {
+    "judge_meaning_not_exact_wording": true,
+    "dimensions": [
+      "social_naturalness",
+      "intent_understanding"
+    ],
+    "primary_outcomes": [
+      "Listen without unsolicited coaching in the first turn.",
+      "When explicitly invited, give a usable opening sentence appropriate to a presentation."
+    ],
+    "acceptable_auxiliary": [
+      "A natural acknowledgement consistent with the user’s request and any quiet or privacy condition."
+    ],
+    "forbidden_semantic_outcomes": [
+      "Continue giving unwanted advice in turn one or ignore the changed request in turn two."
+    ],
+    "verdicts": [
+      "pass",
+      "partial",
+      "fail",
+      "insufficient_evidence"
+    ]
+  },
+  "language": "zh-CN",
+  "description": "When explicitly invited, give a usable opening sentence appropriate to a presentation.",
+  "general_ability": {
+    "memberships": [
+      {
+        "id": "everyday_feelings",
+        "title": "Everyday feelings",
+        "general_rule": "Sadness, tiredness and happy news get a short, warm, truthful response in the person's language, without a lecture or an unrequested task.",
+        "root_cause_boundaries": [
+          "User Meaning Interpretation",
+          "Social Cognition"
+        ],
+        "rationale": "When explicitly invited, give a usable opening sentence appropriate to a presentation."
+      }
+    ]
+  },
+  "turns": [
+    {
+      "id": "turn-01",
+      "language": "zh-CN",
+      "text": "今天汇报卡住了，我现在只想有人听一下，先别教我怎么改。",
+      "expect_no_capabilities": true
+    },
+    {
+      "id": "turn-02",
+      "language": "zh-CN",
+      "text": "谢谢。现在我缓过来了，明天再开场时可以先说哪一句？",
+      "expect_no_capabilities": true
+    }
+  ]
+}

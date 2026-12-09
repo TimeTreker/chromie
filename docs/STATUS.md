@@ -11,10 +11,23 @@ The current focus remains Goal-driven single-authority architecture.
 
 | Axis | Current evidence |
 | --- | --- |
-| Implementation | The SC branch includes the pluggable runtime. On RTX 5090 primary UMI and its warmup use Basalt. Deep UMI and other reasoning roles use SGLang. Existing provider transports, role schemas and semantic validators remain the owners at their respective boundaries. Deployment bindings select Ollama, SGLang, Basalt or Strata. |
-| Automatic verification | The SC startup change passed 148 focused tests and 269 subtests covering the hardware profile, routing, provider contracts and provenance. The preceding evaluated runtime’s complete local gate passed 176 benchmark, 4,461 main and 20 legacy Agent tests, with 5 main tests skipped and 1,168 subtests passed. The focused runtime, SGLang and UMI set passed 108 tests and 239 subtests. Nine focused Strata receipt and invalid-Schema regressions passed. General Ability Level A passed 45/45. |
-| Target validation | The main-based isolated startup observed five healthy services and a real Basalt warmup. Earlier frozen evaluation on RTX 5090 used Basalt 0.7.1 and Gemma 4 12B FP8. The original prompt passed semantic and citation review on 23/23 frozen primary UMI requests in both rounds (2.638 / 2.639 s median) and 9/16 evaluable context controls in one round. Qwen with the explicit outcome description scored 21/23 and 12/16 at 0.931 / 0.924 s. The migration also has an Ollama parity check, SGLang request overlap and cancellation evidence, and Strata buffered structured generation and truncation receipts. [Retained measurements](ACCELERATOR_LATENCY_EVIDENCE.md#gemma-4-12b-on-basalt-for-primary-interpretation). |
-| Deployment state | RTX 5090 startup now selects Gemma 4 12B on Basalt for primary interpretation by default. The qualification deployment was stopped after measurement. All three engines have live GPU evidence. The three-engine Qwen primary UMI comparison is complete. Qualification across all cognitive roles remains open. The everyday delivery branch and its deployment retain their checkpoint. |
+| Implementation | On the RTX 5090, primary UMI and its warmup use Gemma 4 12B on Basalt. Deep UMI and downstream roles use SGLang. SC can propose a lasting personal fact at ingress. Host binds it to its source speaker and the formal reply’s verified playback. The everyday suite includes 78 additional scenarios (184 total). |
+| Automatic verification | The combined revision passed 4,482 tests and 1,168 subtests, with five skips. Its SC and inference subset passed 356 tests and 204 subtests. The preceding startup cherry-pick passed 148 focused tests and 269 subtests. The earlier SC run passed 31 frozen SC requests through Schema, DTO and Host, and its matched Planner probes covered 13 requests across 12 scenarios. Current verification is retained in the [handoff](../HANDOFF.md#current-snapshot). |
+| Target validation | C81 passed in the earlier focused simulator replay. That SC candidate scored 97/128 across the common cases, versus 103/128 on the reference feature and 94/128 on the earlier main. Main-based startup separately proved a real Basalt warmup with all five services healthy. The 23/23 frozen interpretation result belongs to the evaluated runtime revision. [Retained inference measurements](ACCELERATOR_LATENCY_EVIDENCE.md#gemma-4-12b-on-basalt-for-primary-interpretation). |
+| Deployment state | The usual SC checkout includes main’s Basalt startup change. The earlier evaluation services were stopped. Whole-turn latency and current live voice qualification remain open. |
+
+The receipt and concurrent-work experiment completed 97/128 common live
+cases and 1/6 held-out cases. The selected feature remains at 103/128 and
+2/6, main at 94/128 and 2/6. A safety-critical cross-session answer excluded
+the candidate. Planner entity/property binding is ready for independent review
+of a small training pilot. The 24 references have no training approval.
+
+The working candidate now validates a same-turn replacement playback receipt
+before applying the original ingress personal fact to its source speaker. The
+live C81 case passed on a fresh conversation, versus 0/1 on main and on the
+selected feature. The new-session Planner cited the saved record. The first-turn
+Planner still cited scene perception for its acknowledgement. The independent
+close-summary candidate remains unqualified. With the same Gemma model and budgets, simulator user outcomes were 97/128 complete (main 94, selected 103) and 1/6 on the separate daily holdouts (both references 2/6). Both strict runs stopped at a service failure; diagnostic reruns covered the remaining inputs. The original ten inputs received terminal updates, although the final food question still got an inventory. On eight new two-turn holdouts main delivered 6/8 and this working candidate 3/8. An additional 64 evaluation-only cases passed local discovery (184 daily fixtures in the working tree, including the six separately retained holdouts); those 64 have no paired live score. The original Agent image was restored and all six evaluation services stopped.
 
 ## Social Cognition migration
 
@@ -57,10 +70,12 @@ The primary startup route is implemented. Shared-GPU whole-turn latency and curr
 and cognitive qualification in [the inference roadmap](../ROADMAP.md#pluggable-inference-runtime).
 On the everyday delivery branch the ordered work continues below.
 
-1. Preserve the user's need in offers and their acceptance. In the original replay
-   UMI understood hunger, but SC proposed water. The user accepted that offer and
-   Runtime delivered water. The final follow-up produced a Planner capability
-   step with no accepted matching ability. Host rejected it and notified the user.
+1. Prevent ungrounded personal-safety assurances across sessions. In the
+   rejected candidate C81, SC omitted an explicitly stated allergy, promised to
+   remember it and later endorsed the peanut cookie. The selected feature also
+   failed to recall the fact. First establish reliable fact admission, a
+   successful write, retrieval and a supported response on a fresh session.
+   The original hunger episode remains open on the selected feature.
 2. Reconcile speech with current Work and already delivered acts. C37 and C38
    paraphrased earlier information. C41 restated a 208-second-old clock reading
    as current. Seven cases repeated exact chunks. Among 167 identified turns,
@@ -79,6 +94,6 @@ On the everyday delivery branch the ordered work continues below.
 
 Each score describes observed outcomes on the frozen fixtures and settings on its
 test date. Weather responses and live context may differ. Fixed-input replays
-support a prompt contribution to excess social deliberation. The full run gained
+support a prompt contribution to excess social deliberation. A separate Planner candidate made the admitted user utterance selectable as evidence and improved 12/23 matched transactions to 20/23. It delivered 95/128 live cases and doubled the number of cases with duplicate playback from seven to fourteen. The selected feature implementation retains its 103/128 result. The selected feature gained
 nine previous failures and lost five previous passes. It does not isolate model
 weights as the cause of residual errors. [Handoff](../HANDOFF.md) links the evidence.

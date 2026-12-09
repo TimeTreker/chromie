@@ -18,7 +18,9 @@ from .cognitive_identity import (
     bounded_personality_json,
     bounded_stable_mind_json,
 )
-from .planner_context import auxiliary_social_capability_payloads, auxiliary_social_prompt_context
+from .planner_context import (
+    auxiliary_social_capability_payloads, auxiliary_social_prompt_context, recent_dialogue_prompt_projection,
+)
 from .prompt_projection import required_json
 
 from shared.chromie_contracts.plan import FastProgressKind, validate_communicative_activity_identity
@@ -863,10 +865,24 @@ def social_cognition_response_schema(
                 variant = copy.deepcopy(branch)
                 properties = variant["properties"]
                 properties["function"] = {"type": "string", "const": "ask"}
-                source_refs = copy.deepcopy(properties["source_responsibility_refs"])
-                source_refs["minItems"] = 1
-                source_refs["items"] = {"type": "string", "enum": uncertain_refs}
-                properties["source_responsibility_refs"] = source_refs
+                scopes = [uncertain_refs]
+                uncertain_scope, direct_scope = set(uncertain_refs), set(direct_speech_refs)
+                if uncertain_scope & direct_scope:
+                    # oneOf must match once when the same question is authorized
+                    # both ways. All cited refs must still belong to one scope.
+                    direct.remove("ask")
+                    if uncertain_scope <= direct_scope:
+                        scopes = [direct_speech_refs]
+                    elif not direct_scope <= uncertain_scope:
+                        scopes.append(direct_speech_refs)
+                ref_arrays = [
+                    {**properties["source_responsibility_refs"], "minItems": 1,
+                     "items": {"type": "string", "enum": refs}}
+                    for refs in scopes
+                ]
+                properties["source_responsibility_refs"] = (
+                    ref_arrays[0] if len(ref_arrays) == 1 else {"anyOf": ref_arrays}
+                )
                 continuity_branches.append(variant)
             if acknowledgement:
                 if not task_refs or "pre_evidence" in stage_values:
@@ -1593,7 +1609,13 @@ def _social_memory_guard(request: SocialCognitionRequest) -> str:
 
     if request.trigger != "interpretation" or not request.responsibilities:
         return ""
-    return ("\npersonal_fact is stated true only when the person's words in this turn tell a lasting fact about "
+    return ("\nDecide personal_fact from the speaker's assertion, independently of whether to acknowledge it. "
+            "A request to remember can itself assert a lasting circumstance about this speaker. "
+            "Preserve a directly stated enduring attribute, relationship, preference or constraint with its "
+            "original subject and scope. Questions, other people's assertions, hypotheticals and short-lived "
+            "plans alone establish no lasting fact about the speaker. A stated fact is a proposal; promising "
+            "storage is not evidence that storage succeeded.\n"
+            "personal_fact is stated true only when the person's words in this turn tell a lasting fact about "
             "their life, such as where they live or work: key names it (workplace, home_city), text states it "
             "about them in one short sentence.\n")
 
@@ -1674,6 +1696,31 @@ def _local_instants(value: Any) -> Any:
     return value
 
 
+def _cited_user_statements(request: SocialCognitionRequest) -> dict[str, str]:
+    """Resolve admitted prior user turns named by Planner's answer needs, once per source ID."""
+    selected: set[str] = set()
+    for need in request.communication_needs:
+        citations = need.facts.get("context_source_ids")
+        if need.owner == "planner" and need.kind == "answer" and isinstance(citations, dict):
+            for ref in need.source_responsibility_refs:
+                ids = citations.get(ref)
+                if isinstance(ids, list):
+                    selected.update(sid for sid in ids if isinstance(sid, str) and sid)
+    history = request.context.get("history")
+    if not selected or not isinstance(history, list):
+        return {}
+    conversation = request.context.get("conversation_id")
+    by_id: dict[str, set[str]] = {}
+    for row in recent_dialogue_prompt_projection([item for item in history[-6:] if isinstance(item, dict)]):
+        sid = row.get("sid")
+        if row["role"] != "user" or not isinstance(sid, str) or sid not in selected or sid == request.source_turn.get("turn_id"):
+            continue
+        if conversation and row.get("conversation_id") and row["conversation_id"] != conversation:
+            continue
+        by_id.setdefault(sid, set()).add(row["text"])
+    return {sid: next(iter(texts)) for sid, texts in by_id.items() if len(texts) == 1}
+
+
 def social_cognition_prompt(
     request: SocialCognitionRequest, candidates: list[dict[str, Any]], *, num_ctx: int,
 ) -> str:
@@ -1718,6 +1765,9 @@ def social_cognition_prompt(
         "request": payload,
         "social_expression": auxiliary_social_prompt_context(request.context, candidates),
     }))
+    cited_statements = _cited_user_statements(request)
+    if cited_statements:
+        packet["cited_user_statements"] = cited_statements
     opportunity = _local_instants(opportunity)
     return (
         STABLE_MIND_SEMANTIC_CONTRACT

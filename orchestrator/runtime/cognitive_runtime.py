@@ -35,7 +35,7 @@ from shared.chromie_contracts.semantic_artifact import (
     merge_semantic_artifact_lineage,
     semantic_artifact_ref,
 )
-from shared.chromie_contracts.social_cognition import SocialCognitionRequest, SocialCognitionResolution, answer_awaited
+from shared.chromie_contracts.social_cognition import SocialCognitionRequest, SocialCognitionResolution, SocialPersonalFact, answer_awaited
 from shared.chromie_contracts.reflex import CancellationDirective
 from shared.chromie_contracts.plan import (
     communication_need_id,
@@ -125,6 +125,18 @@ class CognitiveRuntimePolicy:
     # Capabilities whose effects need a Value Judgment proceed verdict before dispatch
     # (owner-editable capabilities/value_review.json). Empty means no value gate.
     value_review_capability_ids: frozenset[str] = frozenset()
+
+
+@dataclass
+class _IngressFactDelivery:
+    request_id: str
+    sid: str
+    turn_id: str
+    write: Callable[[SocialPersonalFact], bool]
+    task: asyncio.Task[Any]
+    replacement_id: str | None = None
+    fact: SocialPersonalFact | None = None
+    played: bool = False
 
 
 def value_judgment_verdict(result: ValueJudgmentResult) -> dict[str, Any]:
@@ -372,6 +384,7 @@ class GoalDrivenRuntimeCoordinator:
         interaction_ledger: Any | None = None,
         workflow_stage_sink: Callable[..., None] | None = None,
         social_task_tracker: Callable[[str | None, asyncio.Task[Any]], None] | None = None,
+        personal_fact_writer: Callable[[str, str], Callable[[SocialPersonalFact], bool] | None] | None = None,
     ) -> None:
         self.agent_client = agent_client
         self.adapter = adapter
@@ -386,6 +399,8 @@ class GoalDrivenRuntimeCoordinator:
         self.delivered_turn_speech_provider = delivered_turn_speech_provider
         self.workflow_stage_sink = workflow_stage_sink
         self.social_task_tracker = social_task_tracker
+        self.personal_fact_writer = personal_fact_writer
+        self._ingress_fact: _IngressFactDelivery | None = None
         self.interaction_ledger = interaction_ledger or getattr(
             getattr(adapter, "interaction_runtime", None),
             "interaction_ledger",
@@ -402,6 +417,10 @@ class GoalDrivenRuntimeCoordinator:
     async def cancel_social_interaction(self) -> None:
         """Deterministic output interruption invalidates pending SC and delivery."""
         tasks = [entry[1] for entry in self._social_turns.values()]
+        pending = self._ingress_fact
+        self._ingress_fact = None
+        if pending and pending.replacement_id and pending.task not in tasks:
+            tasks.append(pending.task)
         self._social_turns.clear()
         for task in tasks:
             task.cancel()
@@ -411,6 +430,32 @@ class GoalDrivenRuntimeCoordinator:
         self._social_dispatches.clear()
         for interaction_id in ids:
             await self.adapter.interaction_runtime.runtime.cancel_interaction(interaction_id)
+
+    def record_formal_social_delivery(self, sid: str | None, response: InteractionResponse, played: bool) -> None:
+        pending = self._ingress_fact
+        result = response.metadata.get("social_cognition_resolution")
+        if (pending is None or not pending.replacement_id or pending.sid != sid
+                or not isinstance(result, dict) or pending.replacement_id != result.get("request_id")):
+            return
+        if not played or not any(speech.metadata.get("turn_id") == pending.turn_id
+                                 and speech.metadata.get("wording_owner") == "social_cognition"
+                                 and speech.metadata.get("addressed_need_ids") for speech in response.speech):
+            self._ingress_fact = None
+            return
+        pending.played = True
+        self._commit_ingress_fact(pending)
+
+    def _commit_ingress_fact(self, pending: _IngressFactDelivery) -> None:
+        if not pending.played or pending.fact is None:
+            return
+        self._ingress_fact = None
+        try:
+            kept = pending.write(pending.fact)
+        except (OSError, TypeError, ValueError):
+            logger.exception("ingress_personal_fact_write_failed sid=%s", pending.sid)
+            return
+        logger.info("ingress_personal_fact_delivery sid=%s request_id=%s replacement=%s kept=%s",
+                    pending.sid, pending.request_id, pending.replacement_id, kept)
 
     async def _cancel_social_turn(self, previous: tuple[str, asyncio.Task[Any], str, str, bool] | None) -> None:
         if previous is None:
@@ -657,7 +702,17 @@ class GoalDrivenRuntimeCoordinator:
             return result, response
         task = asyncio.create_task(run(), name="social-interpretation:" + turn_id)
         self._social_turns[key] = (request.request_id, task, turn_id, sid, required)
+        if request.trigger == "interpretation" and self.personal_fact_writer:
+            writer = self.personal_fact_writer(sid, conversation)
+            if writer is not None:
+                older = self._ingress_fact
+                if older is not None and older.replacement_id and not older.task.done():
+                    older.task.cancel()
+                self._ingress_fact = _IngressFactDelivery(request.request_id, sid, turn_id, writer, task)
         def forget_finished(completed: asyncio.Task[Any]) -> None:
+            pending = self._ingress_fact
+            if pending is not None and pending.task is completed and (not pending.replacement_id or not pending.fact):
+                self._ingress_fact = None
             entry = self._social_turns.get(key)
             if entry is not None and entry[1] is completed and (required or overtaken()):
                 self._social_turns.pop(key, None)
@@ -681,9 +736,17 @@ class GoalDrivenRuntimeCoordinator:
         key = (self._goal_association_lock_key(context, session_id),
                str(work_request.source_turn_provenance.get("turn_id") or session_id))
         previous = self._social_turns.pop(key, None)
-        await self._finish_or_cancel_social_turn(
-            previous, turn_id=str(work_request.source_turn_provenance.get("turn_id") or session_id),
-        )
+        request_id = "sc:" + hashlib.sha256(plan.plan_id.encode("utf-8")).hexdigest()
+        pending = self._ingress_fact
+        if (plan.communication_needs and previous is not None and pending is not None
+                and pending.task is previous[1] and not pending.task.done()
+                and pending.sid == session_id and pending.turn_id == key[1]
+                and previous[0] not in self._social_dispatches):
+            # Popping the state already revokes expression. Only this ingress call's
+            # validated fact may finish, gated by the replacement's playback receipt.
+            pending.replacement_id = request_id
+        else:
+            await self._finish_or_cancel_social_turn(previous, turn_id=key[1])
         # Required communication can wait behind already submitted same-turn
         # speech while Work advances. Refresh the existing state owners before
         # assembling the ledger, preserving the admitted meaning and exact Plan.
@@ -707,7 +770,7 @@ class GoalDrivenRuntimeCoordinator:
             sid=session_id, context=current_context, goal_ids=plan.goal_ids,
         )
         request = SocialCognitionRequest(
-            request_id="sc:" + hashlib.sha256(plan.plan_id.encode("utf-8")).hexdigest(), trigger="evidence" if evidence_refs else "work_state",
+            request_id=request_id, trigger="evidence" if evidence_refs else "work_state",
             source_refs=[plan.plan_id, *(evidence_refs or [])], goal_ids=list(plan.goal_ids),
             language=language, responsibilities=list(work_request.responsibilities),
             meaning_uncertainties=list(work_request.meaning_uncertainties),
@@ -789,6 +852,13 @@ class GoalDrivenRuntimeCoordinator:
             status_resolver=lambda _: "resolved" if snapshot_is_current() else "stale",
         )
         current = snapshot_is_current()
+        pending = self._ingress_fact
+        if pending is not None and pending.task is asyncio.current_task() and pending.request_id == request.request_id:
+            if result.personal_fact is not None and result.personal_fact.stated:
+                pending.fact = result.personal_fact
+                self._commit_ingress_fact(pending)
+            else:
+                self._ingress_fact = None
         if not current:
             logger.info("social_cognition_suppressed sid=%s request_id=%s reason=stale_snapshot",
                         session_id, request.request_id)

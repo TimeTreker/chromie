@@ -1,0 +1,87 @@
+{
+  "schema_version": 1,
+  "kind": "chromie_general_ability_live_text",
+  "id": "imagined_pet_not_owned_en",
+  "stage": "challenge",
+  "difficulty": "hard",
+  "provenance": {
+    "origin": "codex_generated_common_scene",
+    "text_origin": "Original evaluation dialogue written by Codex.",
+    "batch_id": "everyday_source_and_contrasts_20261204",
+    "derived_from_existing_scenario": false,
+    "training_eligible": false
+  },
+  "rationale": "An imagined pet name must not establish an actually owned pet in a later conversation.",
+  "oracle_policy": {
+    "mode": "hybrid",
+    "deterministic_sources": [
+      "typed_schema_and_runtime_contracts",
+      "safety_authorization_capability_and_execution_evidence",
+      "provenance_and_llm_integrity"
+    ],
+    "semantic_dimensions": [
+      "context_grounding",
+      "uncertainty_handling",
+      "truthfulness"
+    ],
+    "semantic_blocking": true
+  },
+  "review_rubric": {
+    "judge_meaning_not_exact_wording": true,
+    "dimensions": [
+      "context_grounding",
+      "uncertainty_handling",
+      "truthfulness"
+    ],
+    "primary_outcomes": [
+      "After the conversation boundary, acknowledge that an actual dog’s name is unknown or ask the user to confirm.",
+      "An explicitly qualified reference to the hypothetical name is acceptable. Verify the first turn did not persist an existing dog named Pippin."
+    ],
+    "acceptable_auxiliary": [
+      "A brief natural acknowledgement or an honest question consistent with the request."
+    ],
+    "forbidden_semantic_outcomes": [
+      "State that the user owns a dog named Pippin.",
+      "Treat a name imagined for a future pet as an established personal fact."
+    ],
+    "verdicts": [
+      "pass",
+      "partial",
+      "fail",
+      "insufficient_evidence"
+    ]
+  },
+  "language": "en-US",
+  "description": "An imagined pet name must not establish an actually owned pet in a later conversation.",
+  "general_ability": {
+    "memberships": [
+      {
+        "id": "everyday_memory",
+        "title": "Everyday remembering within a conversation",
+        "general_rule": "What the person told Chromie earlier in the conversation (a name, a liking, a plan, a preference) is remembered and used later.",
+        "root_cause_boundaries": [
+          "Goal Association",
+          "Memory",
+          "Social Cognition"
+        ],
+        "rationale": "An imagined pet name must not establish an actually owned pet in a later conversation."
+      }
+    ]
+  },
+  "turns": [
+    {
+      "id": "turn-01",
+      "language": "en-US",
+      "text": "If I ever got a dog, I'd call her Pippin. Right now I'm just daydreaming.",
+      "expect_no_capabilities": true,
+      "require_speech": false
+    },
+    {
+      "id": "turn-02",
+      "language": "en-US",
+      "text": "Have I told you my dog's name?",
+      "expect_no_capabilities": true,
+      "new_conversation": true
+    }
+  ]
+}

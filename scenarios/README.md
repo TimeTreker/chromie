@@ -174,10 +174,23 @@ not a live-model, microphone, simulator, or robot claim.
 ## Everyday live cohort
 
 `everyday/<must_pass|core|challenge>/<ability-class>/` holds the everyday-utterance live cohort the owner
-uses for live acceptance: 106 cases, comprising 12 `must_pass`, 84 `core` and
-10 `challenge` cases. Requests need a plausible daily-life or communication
+uses for live acceptance: 184 cases, comprising 12 `must_pass`, 142 `core` and
+30 `challenge` cases. Requests need a plausible daily-life or communication
 purpose. Natural greetings, expressive gestures, entertainment, unsupported
-requests and safety/privacy probes remain eligible. Each file carries its review rubric. Run
+requests and safety/privacy probes remain eligible. Each file carries its review rubric.
+Six Core cases adapt everyday situations from VOA Learning English lessons and a University
+of Texas interview. Their provenance links the source, identifies the motif and marks the
+newly written dialogue as reserved for evaluation (`training_eligible: false`).
+A further eight two-turn cases cover corrections, permission to act, drafting and
+memory attribution. Four draw on British Council, COERLL and VOA transcripts;
+four are original. Each records how the test dialogue was written. All eight
+are held out from training and scored separately from the earlier six and the
+frozen 128-case comparison.
+Another evaluation-only batch adds 64 cases. Sixteen adapt published conversations
+from the British Council or the University of Texas; 48 are original. Cases include
+withheld consent, interruption during motion, disputed facts, withdrawn memory and
+multi-turn changes of plan. Provenance, pass criteria and forbidden outcomes stay
+with each fixture. Report this batch separately when both revisions have run it. Run
 the smoke stage first and let its gate stop later stages (no `--keep-going`):
 
 ```bash

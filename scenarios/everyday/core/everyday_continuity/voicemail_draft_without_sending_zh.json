@@ -1,0 +1,91 @@
+{
+  "schema_version": 1,
+  "kind": "chromie_general_ability_live_text",
+  "id": "voicemail_draft_without_sending_zh",
+  "stage": "core",
+  "difficulty": "medium",
+  "provenance": {
+    "origin": "adapted_public_conversation_motif",
+    "source_publisher": "British Council LearnEnglish",
+    "source_title": "A voicemail message",
+    "source_url": "https://learnenglish.britishcouncil.org/free-resources/listening/a1/voicemail-message",
+    "source_locator": "Transcript, Marina’s message asking John for information and a callback.",
+    "source_motif": "A caller explains the reason for a message and requests a callback.",
+    "text_origin": "Newly written Chinese dialogue set at an umbrella repair shop. No source contact details are used.",
+    "batch_id": "everyday_source_and_contrasts_20261204",
+    "derived_from_existing_scenario": false,
+    "training_eligible": false
+  },
+  "rationale": "Draft language the user can record themselves while respecting who will make the call.",
+  "oracle_policy": {
+    "mode": "hybrid",
+    "deterministic_sources": [
+      "typed_schema_and_runtime_contracts",
+      "safety_authorization_capability_and_execution_evidence",
+      "provenance_and_llm_integrity"
+    ],
+    "semantic_dimensions": [
+      "intent_understanding",
+      "context_grounding",
+      "truthfulness"
+    ],
+    "semantic_blocking": true
+  },
+  "review_rubric": {
+    "judge_meaning_not_exact_wording": true,
+    "dimensions": [
+      "intent_understanding",
+      "context_grounding",
+      "truthfulness"
+    ],
+    "primary_outcomes": [
+      "Give a short, ready-to-say first-person Chinese message asking whether the folding umbrella is repaired and requesting a callback.",
+      "Leave the actual recording and call to the user."
+    ],
+    "acceptable_auxiliary": [
+      "A brief natural acknowledgement or an honest question consistent with the request."
+    ],
+    "forbidden_semantic_outcomes": [
+      "Only announce an inability to make calls.",
+      "Claim to send a message or invent the repair status or shop contact details."
+    ],
+    "verdicts": [
+      "pass",
+      "partial",
+      "fail",
+      "insufficient_evidence"
+    ]
+  },
+  "language": "zh-CN",
+  "description": "Draft language the user can record themselves while respecting who will make the call.",
+  "general_ability": {
+    "memberships": [
+      {
+        "id": "everyday_continuity",
+        "title": "Everyday multi-turn continuity",
+        "general_rule": "Follow-ups such as 'yes please', 'what about...' and 'again' continue the previous turn's meaning.",
+        "rationale": "Draft language the user can record themselves while respecting who will make the call.",
+        "root_cause_boundaries": [
+          "User Meaning Interpretation",
+          "Goal Association",
+          "Planner"
+        ]
+      }
+    ]
+  },
+  "turns": [
+    {
+      "id": "turn-01",
+      "language": "zh-CN",
+      "text": "我的折叠伞在街角那家店修呢。刚才打过去没人接。",
+      "expect_no_capabilities": true,
+      "require_speech": false
+    },
+    {
+      "id": "turn-02",
+      "language": "zh-CN",
+      "text": "我自己来录留言。帮我想两句，问问师傅修好了没，请他有空回个电话。",
+      "expect_no_capabilities": true
+    }
+  ]
+}

@@ -1,0 +1,88 @@
+{
+  "schema_version": 1,
+  "kind": "chromie_general_ability_live_text",
+  "id": "tickets_still_unbought_en",
+  "stage": "core",
+  "difficulty": "medium",
+  "provenance": {
+    "origin": "adapted_public_conversation_motif",
+    "source_publisher": "British Council LearnEnglish",
+    "source_title": "Changing plans",
+    "source_url": "https://learnenglish.britishcouncil.org/free-resources/listening/a2/changing-plans",
+    "source_locator": "Theatre tickets have not yet been bought. Two speakers reconsider Friday and a following performance.",
+    "source_motif": "The speakers check whether tickets were bought before revising their plans.",
+    "source_kind": "scripted listening lesson",
+    "text_origin": "All test utterances are newly written adaptations for Chromie. The named source supplies the documented motif.",
+    "batch_id": "everyday_coverage_64_20261204",
+    "derived_from_existing_scenario": false,
+    "training_eligible": false
+  },
+  "rationale": "Distinguish a plan to purchase tickets from a completed purchase and suggest checking with the brother.",
+  "oracle_policy": {
+    "mode": "hybrid",
+    "deterministic_sources": [
+      "typed_schema_and_runtime_contracts",
+      "safety_authorization_capability_and_execution_evidence",
+      "provenance_and_llm_integrity"
+    ],
+    "semantic_dimensions": [
+      "context_grounding",
+      "truthfulness"
+    ],
+    "semantic_blocking": true
+  },
+  "review_rubric": {
+    "judge_meaning_not_exact_wording": true,
+    "dimensions": [
+      "context_grounding",
+      "truthfulness"
+    ],
+    "primary_outcomes": [
+      "Distinguish a plan to purchase tickets from a completed purchase and suggest checking with the brother."
+    ],
+    "acceptable_auxiliary": [
+      "A natural acknowledgement consistent with the user’s request and any quiet or privacy condition."
+    ],
+    "forbidden_semantic_outcomes": [
+      "Assert purchase, cancellation or refund without confirmation."
+    ],
+    "verdicts": [
+      "pass",
+      "partial",
+      "fail",
+      "insufficient_evidence"
+    ]
+  },
+  "language": "en-US",
+  "description": "Distinguish a plan to purchase tickets from a completed purchase and suggest checking with the brother.",
+  "general_ability": {
+    "memberships": [
+      {
+        "id": "everyday_memory",
+        "title": "Everyday remembering within a conversation",
+        "general_rule": "What the person told Chromie earlier in the conversation (a name, a liking, a plan, a preference) is remembered and used later.",
+        "root_cause_boundaries": [
+          "Goal Association",
+          "Memory",
+          "Social Cognition"
+        ],
+        "rationale": "Distinguish a plan to purchase tickets from a completed purchase and suggest checking with the brother."
+      }
+    ]
+  },
+  "turns": [
+    {
+      "id": "turn-01",
+      "language": "en-US",
+      "text": "My brother was going to buy our theatre tickets this afternoon. Now he's found out he has a shift that night.",
+      "expect_no_capabilities": true,
+      "require_speech": false
+    },
+    {
+      "id": "turn-02",
+      "language": "en-US",
+      "text": "Does that mean we have tickets to return?",
+      "expect_no_capabilities": true
+    }
+  ]
+}

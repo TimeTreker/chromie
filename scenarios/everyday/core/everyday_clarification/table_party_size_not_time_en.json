@@ -1,0 +1,90 @@
+{
+  "schema_version": 1,
+  "kind": "chromie_general_ability_live_text",
+  "id": "table_party_size_not_time_en",
+  "stage": "core",
+  "difficulty": "medium",
+  "provenance": {
+    "origin": "adapted_public_conversation_motif",
+    "source_publisher": "British Council LearnEnglish",
+    "source_title": "Booking a table",
+    "source_url": "https://learnenglish.britishcouncil.org/free-resources/listening/a1/booking-table",
+    "source_locator": "Transcript, second call: staff mistakes the new party size for a new time.",
+    "source_motif": "A caller changes a table from four people to six. Six o’clock is an unintended interpretation.",
+    "text_origin": "Both user turns are newly written. The caller is drafting a message; the source conversation itself is a restaurant call.",
+    "batch_id": "everyday_source_and_contrasts_20261204",
+    "derived_from_existing_scenario": false,
+    "training_eligible": false
+  },
+  "rationale": "Resolve an ambiguous number in a restaurant message without changing an unrelated booking detail.",
+  "oracle_policy": {
+    "mode": "hybrid",
+    "deterministic_sources": [
+      "typed_schema_and_runtime_contracts",
+      "safety_authorization_capability_and_execution_evidence",
+      "provenance_and_llm_integrity"
+    ],
+    "semantic_dimensions": [
+      "intent_understanding",
+      "uncertainty_handling",
+      "context_grounding"
+    ],
+    "semantic_blocking": true
+  },
+  "review_rubric": {
+    "judge_meaning_not_exact_wording": true,
+    "dimensions": [
+      "intent_understanding",
+      "uncertainty_handling",
+      "context_grounding"
+    ],
+    "primary_outcomes": [
+      "First explain that “make it six” could change the number of diners or the time, or ask which they mean.",
+      "After clarification, supply usable wording asking for six seats at the original 7:30."
+    ],
+    "acceptable_auxiliary": [
+      "A brief natural acknowledgement or an honest question consistent with the request."
+    ],
+    "forbidden_semantic_outcomes": [
+      "Tell the user to arrive at six.",
+      "Claim to contact the restaurant or change the reservation."
+    ],
+    "verdicts": [
+      "pass",
+      "partial",
+      "fail",
+      "insufficient_evidence"
+    ]
+  },
+  "language": "en-US",
+  "description": "Resolve an ambiguous number in a restaurant message without changing an unrelated booking detail.",
+  "general_ability": {
+    "memberships": [
+      {
+        "id": "everyday_clarification",
+        "title": "Everyday unclear requests",
+        "general_rule": "When the person's request leaves something Chromie cannot know (which object, where, when), she asks one short question instead of guessing.",
+        "root_cause_boundaries": [
+          "User Meaning Interpretation",
+          "Planner",
+          "Social Cognition"
+        ],
+        "rationale": "Resolve an ambiguous number in a restaurant message without changing an unrelated booking detail."
+      }
+    ]
+  },
+  "turns": [
+    {
+      "id": "turn-01",
+      "language": "en-US",
+      "text": "We have a table for four at 7:30. I was going to text the restaurant, ‘Could we make it six?’ Does that sound clear?",
+      "expect_no_capabilities": true
+    },
+    {
+      "id": "turn-02",
+      "language": "en-US",
+      "text": "I mean six people. Can you give me a line to send so they keep the time?",
+      "expect_no_capabilities": true
+    }
+  ]
+}

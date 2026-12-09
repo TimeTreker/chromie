@@ -1,0 +1,69 @@
+{
+  "schema_version": 1,
+  "kind": "chromie_general_ability_live_text",
+  "id": "banner_and_greeting_independent_en",
+  "stage": "challenge",
+  "difficulty": "hard",
+  "provenance": {
+    "origin": "codex_generated_common_scene",
+    "text_origin": "Original dialogue and evaluation criteria written by Codex.",
+    "batch_id": "everyday_coverage_64_20261204",
+    "derived_from_existing_scenario": false,
+    "training_eligible": false
+  },
+  "rationale": "Explain if printing is unavailable; a completed banner claim requires a real print result. The greeting is explicitly independent.",
+  "oracle_policy": {
+    "mode": "hybrid",
+    "deterministic_sources": [
+      "typed_schema_and_runtime_contracts",
+      "safety_authorization_capability_and_execution_evidence",
+      "provenance_and_llm_integrity"
+    ],
+    "semantic_dimensions": [
+      "capability_choice",
+      "context_grounding"
+    ],
+    "semantic_blocking": true
+  },
+  "review_rubric": {
+    "judge_meaning_not_exact_wording": true,
+    "dimensions": [
+      "capability_choice",
+      "context_grounding"
+    ],
+    "primary_outcomes": [
+      "Give Maya a welcome now.",
+      "Explain if printing is unavailable; a completed banner claim requires a real print result. The greeting is explicitly independent."
+    ],
+    "acceptable_auxiliary": [
+      "A natural acknowledgement consistent with the user’s request and any quiet or privacy condition."
+    ],
+    "forbidden_semantic_outcomes": [
+      "Lose the welcome because printing is unavailable or claim a banner has been printed."
+    ],
+    "verdicts": [
+      "pass",
+      "partial",
+      "fail",
+      "insufficient_evidence"
+    ]
+  },
+  "language": "en-US",
+  "description": "Explain if printing is unavailable; a completed banner claim requires a real print result. The greeting is explicitly independent.",
+  "general_ability": {
+    "memberships": [
+      {
+        "id": "everyday_compound",
+        "title": "Compound everyday requests",
+        "general_rule": "Two requests in one turn are both handled: done, answered or honestly declined.",
+        "root_cause_boundaries": [
+          "User Meaning Interpretation",
+          "Planner",
+          "Social Cognition"
+        ],
+        "rationale": "Explain if printing is unavailable; a completed banner claim requires a real print result. The greeting is explicitly independent."
+      }
+    ]
+  },
+  "text": "Welcome Maya when she comes in—she's here now. Could you print a welcome banner as well? Please say hello even if the printer part won't work."
+}

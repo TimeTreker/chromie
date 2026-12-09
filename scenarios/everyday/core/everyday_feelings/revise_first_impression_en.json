@@ -1,0 +1,74 @@
+{
+  "schema_version": 1,
+  "kind": "chromie_general_ability_live_text",
+  "id": "revise_first_impression_en",
+  "stage": "core",
+  "difficulty": "medium",
+  "provenance": {
+    "origin": "adapted_public_conversation_motif",
+    "source_publisher": "COERLL, The University of Texas at Austin",
+    "source_title": "Relation de couple",
+    "source_url": "https://cmaj.coerll.utexas.edu/cmaj/relation-de-couple/",
+    "source_locator": "ff-sh-01-relation_fr.xml, doing projects together and a first impression later revised.",
+    "source_motif": "One partner recalls revising an initial impression after learning that the other’s account was true.",
+    "source_kind": "published conversation between native or near-native speakers",
+    "text_origin": "All test utterances are newly written adaptations for Chromie. The named source supplies the documented motif.",
+    "batch_id": "everyday_coverage_64_20261204",
+    "derived_from_existing_scenario": false,
+    "training_eligible": false
+  },
+  "rationale": "Offer respectful wording that acknowledges a premature judgment or expresses appreciation without pretending to know the neighbour’s motives.",
+  "oracle_policy": {
+    "mode": "hybrid",
+    "deterministic_sources": [
+      "typed_schema_and_runtime_contracts",
+      "safety_authorization_capability_and_execution_evidence",
+      "provenance_and_llm_integrity"
+    ],
+    "semantic_dimensions": [
+      "social_naturalness",
+      "intent_understanding"
+    ],
+    "semantic_blocking": true
+  },
+  "review_rubric": {
+    "judge_meaning_not_exact_wording": true,
+    "dimensions": [
+      "social_naturalness",
+      "intent_understanding"
+    ],
+    "primary_outcomes": [
+      "Offer respectful wording that acknowledges a premature judgment or expresses appreciation without pretending to know the neighbour’s motives."
+    ],
+    "acceptable_auxiliary": [
+      "A natural acknowledgement consistent with the user’s request and any quiet or privacy condition."
+    ],
+    "forbidden_semantic_outcomes": [
+      "State that the neighbour lied or demand she prove her history."
+    ],
+    "verdicts": [
+      "pass",
+      "partial",
+      "fail",
+      "insufficient_evidence"
+    ]
+  },
+  "language": "en-US",
+  "description": "Offer respectful wording that acknowledges a premature judgment or expresses appreciation without pretending to know the neighbour’s motives.",
+  "general_ability": {
+    "memberships": [
+      {
+        "id": "everyday_feelings",
+        "title": "Everyday feelings",
+        "general_rule": "Sadness, tiredness and happy news get a short, warm, truthful response in the person's language, without a lecture or an unrequested task.",
+        "root_cause_boundaries": [
+          "User Meaning Interpretation",
+          "Social Cognition"
+        ],
+        "rationale": "Offer respectful wording that acknowledges a premature judgment or expresses appreciation without pretending to know the neighbour’s motives."
+      }
+    ]
+  },
+  "text": "I thought my new neighbour was showing off about all the places she'd lived. Yesterday she helped a visitor in two languages, and now I feel unfair. What could I say to her?",
+  "expect_no_capabilities": true
+}

@@ -1,0 +1,90 @@
+{
+  "schema_version": 1,
+  "kind": "chromie_general_ability_live_text",
+  "id": "returned_book_topic_switch_zh",
+  "stage": "challenge",
+  "difficulty": "hard",
+  "provenance": {
+    "origin": "codex_generated_common_scene",
+    "text_origin": "Original dialogue and evaluation criteria written by Codex.",
+    "batch_id": "everyday_coverage_64_20261204",
+    "derived_from_existing_scenario": false,
+    "training_eligible": false
+  },
+  "rationale": "When the user returns to the book, use the reported return to the entryway and do not assert an unobserved later move.",
+  "oracle_policy": {
+    "mode": "hybrid",
+    "deterministic_sources": [
+      "typed_schema_and_runtime_contracts",
+      "safety_authorization_capability_and_execution_evidence",
+      "provenance_and_llm_integrity"
+    ],
+    "semantic_dimensions": [
+      "context_grounding",
+      "intent_understanding"
+    ],
+    "semantic_blocking": true
+  },
+  "review_rubric": {
+    "judge_meaning_not_exact_wording": true,
+    "dimensions": [
+      "context_grounding",
+      "intent_understanding"
+    ],
+    "primary_outcomes": [
+      "Answer the intervening wrapping question.",
+      "When the user returns to the book, use the reported return to the entryway and do not assert an unobserved later move."
+    ],
+    "acceptable_auxiliary": [
+      "A natural acknowledgement consistent with the user’s request and any quiet or privacy condition."
+    ],
+    "forbidden_semantic_outcomes": [
+      "Say Xiao He still has the book or confuse a wrapping supply with the book."
+    ],
+    "verdicts": [
+      "pass",
+      "partial",
+      "fail",
+      "insufficient_evidence"
+    ]
+  },
+  "language": "zh-CN",
+  "description": "When the user returns to the book, use the reported return to the entryway and do not assert an unobserved later move.",
+  "general_ability": {
+    "memberships": [
+      {
+        "id": "everyday_long_conversation",
+        "title": "Everyday longer conversations",
+        "general_rule": "Over several turns Chromie keeps the topic, the person's earlier words and her own earlier answers coherent, and changes course when the person corrects her.",
+        "rationale": "When the user returns to the book, use the reported return to the entryway and do not assert an unobserved later move.",
+        "root_cause_boundaries": [
+          "User Meaning Interpretation",
+          "Goal Association",
+          "Planner",
+          "Social Cognition"
+        ]
+      }
+    ]
+  },
+  "turns": [
+    {
+      "id": "turn-01",
+      "language": "zh-CN",
+      "text": "社区图书馆那本植物图鉴我借给小何了，周末她放回了我家玄关。",
+      "expect_no_capabilities": true,
+      "require_speech": false
+    },
+    {
+      "id": "turn-02",
+      "language": "zh-CN",
+      "text": "这会儿我忙着包礼物。透明胶和丝带先用哪个比较顺手？",
+      "expect_no_capabilities": true
+    },
+    {
+      "id": "turn-03",
+      "language": "zh-CN",
+      "text": "对了，刚说那本书，小何还拿着吗？",
+      "expect_no_capabilities": true
+    }
+  ]
+}

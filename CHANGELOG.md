@@ -5,6 +5,23 @@ remains available in Git history.
 
 ## Unreleased
 
+### Retain an ingress personal fact after same-turn formal playback
+
+- Join the originating fact proposal to the verified replacement reply for the same
+  speaker and turn. In the focused live replay, a new conversation used the allergy
+  record to explain why the person should avoid the cookie.
+
+### Qualify Planner evidence binding for a narrow LoRA pilot
+
+- Retain the 103/128 feature. The receipt and concurrent-work experiment scored 97/128 versus 94/128 on main and 1/6 on the separate holdout. It delivered water once but gave unsafe advice after a missed allergy memory.
+- Target only entity/property evidence binding for independent annotation. No training or model change was performed.
+
+### Extend everyday conversation coverage
+
+- Add six held-out Core scenarios adapted from public lessons and an interview. Cover
+  silence and reopening, keeping in touch, evidence-based time, revised arrangements,
+  recalled directions and lost-property advice.
+
 ### Pluggable Inference Runtime
 
 - Start Gemma 4 12B on Basalt for primary interpretation and its warmup on RTX 5090. Deep interpretation and other roles continue to use SGLang.
@@ -24,6 +41,12 @@ remains available in Git history.
 - The common simulator cohort scored 103/128 versus 99 on the previous feature
   and 94 on main. Deep SC calls fell from 86 to zero and exact duplicate cases
   from 18 to seven. Routine waiting phrases increased and five prior passes regressed.
+
+### Evaluate Planner citations of the current utterance
+
+- Retain the 103/128 feature implementation after the citation candidate
+  delivered 95/128 on the same cases. The candidate improved 12/23 to 20/23
+  on frozen Planner requests and scored 2/6 on the separate everyday holdout.
 
 ### Preserve Planner work decisions, evidence and archive identity
 

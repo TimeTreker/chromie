@@ -651,6 +651,16 @@ class ProtectedDurableMemoryStore:
         with self._locked_profile():
             return self._add_locked(entries)
 
+    def revision(self) -> tuple[int, int, int] | None:
+        """Capture the atomic profile version before an asynchronous proposal."""
+        return self._stamp() if self.enabled else None
+
+    def add_if_current(self, entry: MemoryEntry, revision: tuple[int, int, int] | None) -> bool:
+        if not self.enabled:
+            return False
+        with self._locked_profile():
+            return self._disk_stamp == revision and bool(self._add_locked([entry]))
+
     def _add_locked(self, entries: list[MemoryEntry]) -> int:
         accepted = 0
         before = copy.deepcopy(self.store.entries())
@@ -699,8 +709,7 @@ class ProtectedDurableMemoryStore:
                 matches = clear or (normalized_key and row.key == normalized_key) or (entry_id and row.id == entry_id)
                 if not (own_entry and matches):
                     retained.append(row)
-            if len(before) == len(retained):
-                return 0
+            # Even forgetting an as-yet unwritten fact invalidates outstanding proposals.
             self.store.replace(retained)
             try:
                 self.persist()

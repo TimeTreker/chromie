@@ -687,7 +687,13 @@ The owner also authorized one Memory summary at a true conversation boundary and
 recovery of missed lasting facts from the speaker's original statements. This target requires
 scoped provenance, corrections, deletion and zero profile writes for pure small talk.
 The independent candidate remains unqualified. The current runtime admits volunteered
-self-facts at the original turn.
+self-facts at the original turn. When a required formal reply supersedes unsubmitted ingress
+speech, the Host may retain the original ingress fact once the same person's same-turn
+formal reply has played. Its exact playback receipt and the validated ingress proposal
+can arrive in either order. Cancellation, withdrawal or loss of the original source
+invalidates the handoff. Formal Social Cognition has no additional Memory authorship.
+At conversation close, the authorized summary target independently judges whether an
+episode merits retention and which individual facts merit profile storage. Both may be empty.
 
 Storage lifetime and activation do not create semantic authority: a long-term item is not more
 true merely because it is durable, an active item is not necessarily current physical fact, and

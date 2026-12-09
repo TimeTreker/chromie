@@ -2465,6 +2465,56 @@ def test_social_model_context_does_not_reinterpret_generic_dialogue_history() ->
     assert projected["other_evidence"] == {"status": "retain"}
 
 
+def test_formal_answer_resolves_only_its_planner_cited_user_turns():
+    from agent.app.social_cognition import social_cognition_prompt
+    from shared.chromie_contracts.plan import SocialCommunicationNeed
+
+    def need(name, ref, citations):
+        return SocialCommunicationNeed(need_id=name, owner="planner", kind="answer", reference_id="plan",
+                                       source_responsibility_refs=[ref], facts={"context_source_ids": citations})
+
+    first = need("instrument", "r1", {"r1": ["turn-1", "absent", "current"], "r2": ["other"]})
+    second = need("venue", "r2", {"r2": ["turn-2"]})
+    history = [
+        {"sid": "turn-1", "role": "user", "text": "I play the cello."},
+        {"sid": "turn-1", "role": "assistant", "text": "I imagine it is a violin."},
+        {"sid": "turn-2", "role": "user", "text": "We practise at the town hall."},
+        {"sid": "other", "role": "user", "text": "An unrelated private conversation."},
+        {"sid": "current", "role": "user", "text": "An echo of this turn."},
+    ]
+    current = request(communication_needs=[first, second], context={"history": history}, source_turn={"turn_id": "current"})
+    packet = social_cognition_prompt(current, [], num_ctx=32768)
+    snapshot = json.loads(packet.split("Trusted interaction snapshot:\n", 1)[1])
+    assert snapshot["cited_user_statements"] == {
+        "turn-1": "I play the cello.", "turn-2": "We practise at the town hall.",
+    }
+    assert "I imagine" not in packet and "unrelated private" not in packet
+    assert "history" not in snapshot["request"]["context"]
+    assert all("cited_user_statements" not in n.facts for n in current.communication_needs)
+
+
+@pytest.mark.parametrize(("changes", "rows", "expected"), [
+    ({}, [{"role": "user", "text": "original"}, {"role": "user", "text": "original"}], True),
+    ({}, [{"role": "user", "text": "original"}, {"role": "user", "text": "conflicting"}], False),
+    ({}, [{"role": "user", "text": "original", "metadata": {"cognitive_gateway_admission": "suppress"}}], False),
+    ({}, [{"role": "user", "text": "original", "conversation_id": "old"}], False),
+    ({}, [{"role": "assistant", "text": "original"}], False),
+    ({"kind": "result", "owner": "runtime"}, [{"role": "user", "text": "original"}], False),
+])
+def test_cited_statement_requires_one_eligible_source(changes, rows, expected):
+    from agent.app.social_cognition import social_cognition_prompt
+    from shared.chromie_contracts.plan import SocialCommunicationNeed
+
+    n = SocialCommunicationNeed(need_id="answer", owner="planner", kind="answer", reference_id="plan",
+                                source_responsibility_refs=["r"], facts={"context_source_ids": {"r": ["old"]}})
+    current = request(communication_needs=[n.model_copy(update=changes)], context={
+        "history": [dict(sid="old", **row) for row in rows], "conversation_id": "now",
+    })
+    packet = social_cognition_prompt(current, [], num_ctx=32768)
+    snapshot = json.loads(packet.split("Trusted interaction snapshot:\n", 1)[1])
+    assert ("cited_user_statements" in snapshot) is expected
+
+
 def test_a_repeated_snapshot_subtree_points_to_its_first_copy():
     """Live 2026-10-24: one Goal list appeared three times and Evidence in four places in a
     165k-character SC prompt. Repeats are replaced by a pointer; nothing unique is removed."""
@@ -2781,6 +2831,40 @@ def test_ingress_may_ask_about_a_task_meaning_umi_left_uncertain():
     assert questions[0]["properties"]["truth_stage"] == {"const": "context_grounded", "type": "string"}
     assert questions[0]["properties"]["source_responsibility_refs"]["items"]["enum"] == ["r1"]
     assert questions[0]["properties"]["source_responsibility_refs"]["minItems"] == 1
+
+
+@pytest.mark.parametrize("deep", [False, True])
+def test_ingress_question_can_use_either_complete_source_scope(deep):
+    from agent.app.social_cognition import validate_social_cognition_output
+
+    current = _uncertain_fetch_request()
+    current = current.model_copy(update={
+        "responsibilities": [
+            current.responsibilities[0].model_copy(update={"local_ref": ref})
+            for ref in ("r1", "r2", "r3")
+        ],
+        "meaning_uncertainties": [current.meaning_uncertainties[0].model_copy(
+            update={"responsibility_refs": ["r1", "r2"]},
+        )],
+        "context": {**current.context, "pending_work_responsibility_refs": ["r2"]},
+    })
+    schema = social_cognition_response_schema(current, [], deep=deep)
+    validator = Draft202012Validator({
+        "$defs": schema["$defs"], "$ref": "#/$defs/SocialCommunicativeAct",
+    })
+    question = _ingress_question()
+    for refs, allowed in [
+        (["r1"], True), (["r1", "r2"], True), (["r1", "r3"], True),
+        (["r2", "r3"], False), (["outside"], False), ([], False),
+    ]:
+        act = question.activities[0].model_copy(update={"source_responsibility_refs": refs})
+        assert validator.is_valid(act.model_dump(mode="json", exclude_none=True)) == allowed, refs
+        result = question.model_copy(update={"activities": [act]})
+        if allowed:
+            validate_social_cognition_output(result, current, [])
+        else:
+            with pytest.raises(ValueError):
+                validate_social_cognition_output(result, current, [])
 
 
 @pytest.mark.parametrize("changes", [{"uncertain": False}, {"value_review": True}])
@@ -4147,3 +4231,118 @@ async def test_social_state_uses_admission_order_and_retains_required_independen
         assert set(cancelled) == {request.context["session_id"] for request in calls}
     finally:
         await coordinator.cancel_social_interaction()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("episode", [
+    "proposal_first", "playback_first", "interrupted", "wrong_receipt", "new_turn",
+    "different_person", "forget_elsewhere", "corrected_elsewhere", "new_conversation",
+    "unstated", "cancelled",
+])
+async def test_superseded_ingress_fact_needs_its_formal_playback_and_original_person(tmp_path, episode):
+    from orchestrator.runtime.canonical_plan_adapter import CanonicalPlanRuntimeAdapter
+    from orchestrator.runtime.cognitive_runtime import GoalDrivenRuntimeCoordinator, CognitiveRuntimePolicy
+    from orchestrator.runtime.conversation_state import ConversationStateManager
+    from orchestrator.runtime.goal_planning_state import record_memory_updates
+    from orchestrator.runtime.interaction_coordinator import InteractionRuntimeCoordinator
+    from shared.chromie_contracts.core_interpretation import CognitiveWorkRequest
+    from shared.chromie_contracts.plan import CanonicalPlan
+    from shared.chromie_contracts.social_cognition import SocialCognitionResolution
+    from tests.cognitive_work_test_support import mock_completed_speech_ledger
+
+    def manager():
+        return ConversationStateManager(durable_memory_enabled=True, durable_memory_path=tmp_path / "profile.json")
+
+    state = manager()
+    sid = "admitted-turn"
+    words = "My dog is named Olive."
+    state.record_user_turn(sid, words)
+    context = {"conversation_id": state.conversation_id, "source_turn_provenance": {"turn_id": sid, "original_text": words}}
+    work = CognitiveWorkRequest(sid=sid, text=words, context=context,
+        responsibilities=[{"local_ref": "r1", "outcome": "Remember my dog's name.", "confidence": 1}],
+        cognitive_requests=[{"authority": "planner", "responsibility_refs": ["r1"], "reason_summary": "Handle this request."}])
+    plan = CanonicalPlan(plan_id="formal-plan", planner_tier="fast", disposition="respond", coverage="complete",
+        goal_ids=["goal"], goal_outcomes=[{"goal_id": "goal", "disposition": "respond", "coverage": "complete"}],
+        communication_needs=[{"need_id": "answer", "owner": "planner", "kind": "answer", "reference_id": "formal-plan",
+                              "source_goal_ids": ["goal"], "source_responsibility_refs": ["r1"]}])
+    started, release = asyncio.Event(), asyncio.Event()
+    calls = []
+
+    class Agent:
+        async def resolve_social_cognition(self, _, *, request, **kwargs):
+            calls.append(request.trigger)
+            if request.trigger == "interpretation":
+                started.set()
+                await release.wait()
+                raw = response(text="I hear you.", function="acknowledge", truth_stage="pre_evidence",
+                               progress_kind="think", source_goal_ids=[], source_responsibility_refs=["r1"])
+                if episode != "unstated":
+                    raw["personal_fact"] = {"stated": True, "key": "dog_name", "text": "My dog is named Olive.",
+                                            "source_responsibility_refs": ["r1"]}
+            else:
+                raw = response(text="Olive is a lovely name.", function="respond", source_goal_ids=["goal"],
+                               source_responsibility_refs=["r1"], addressed_need_ids=["answer"])
+                raw["need_outcomes"] = {"answer": "covered"}
+            return SocialCognitionResolution(**raw, request_id=request.request_id,
+                                            snapshot_digest=request.snapshot_digest(), model_call_count=1)
+
+    async def playback_waiter(session_id, receipt):
+        return episode != "interrupted"
+
+    runtime = InteractionRuntimeCoordinator(lambda *args: pytest.fail("Obsolete speech was submitted"),
+                                            speech_delivery_waiter=playback_waiter)
+    coordinator = GoalDrivenRuntimeCoordinator(agent_client=Agent(), adapter=CanonicalPlanRuntimeAdapter(runtime),
+        policy=CognitiveRuntimePolicy(mode="apply"), personal_fact_writer=state.personal_fact_writer)
+    runtime.formal_social_delivery_recorder = coordinator.record_formal_social_delivery
+    ingress = coordinator.start_state_interaction(None, work_request=work, turn_id=sid)
+    try:
+        await asyncio.wait_for(started.wait(), 1)
+        formal = await coordinator.resolve_plan_interaction(None, plan=plan, work_request=work,
+                                                            session_id=sid, language="en", context=context)
+        assert not ingress.done()
+        assert [s.text for s in formal.speech] == ["Olive is a lovely name."]
+        assert not formal.metadata.get("memory_updates")
+        execution = SimpleNamespace(status="completed", results=[SimpleNamespace(
+            request_id=s.id, capability_id="chromie.speak", status="completed", output={}) for s in formal.speech])
+        runtime.interaction_ledger = mock_completed_speech_ledger(formal, execution, session_id=sid)
+        if episode == "wrong_receipt":
+            execution.results[0].output["speech_event_id"] = "another-act"
+        if episode == "proposal_first":
+            release.set()
+            assert await ingress is None
+        if episode == "different_person":
+            state.speaker_person_refs = ["person:other"]
+        if episode == "forget_elsewhere":
+            assert manager().forget_durable_memory(key="dog_name") == 0
+        if episode == "corrected_elsewhere":
+            record_memory_updates(manager(), "newer", [{"type": "personal_fact", "key": "dog_name",
+                                                         "text": "My dog is named Plum."}])
+        if episode == "new_turn":
+            state.record_user_turn("another-turn", "Hold on.")
+        if episode == "new_conversation":
+            state.start_new_conversation(reason="new session")
+        if episode == "cancelled":
+            await coordinator.cancel_social_interaction()
+            assert ingress.cancelled()
+        assert not any("Olive" in item["text"] for item in manager()._durable_memory.snapshot())
+        await runtime.record_social_delivery(formal, execution, session_id=sid)
+        release.set()
+        if not ingress.cancelled():
+            assert await ingress is None
+        await runtime.record_social_delivery(formal, execution, session_id=sid)
+        fresh = manager()
+        entries = fresh._durable_memory.snapshot()
+        if episode in ("proposal_first", "playback_first"):
+            assert [e["text"] for e in entries] == [words]
+            assert entries[0]["source_sids"] == [sid]
+            fresh.speaker_person_refs = ["person:other"]
+            assert not fresh.session_memory()["active_memory"]["entries"]
+        elif episode == "corrected_elsewhere":
+            assert [e["text"] for e in entries] == ["My dog is named Plum."]
+        else:
+            assert entries == []
+        assert calls == ["interpretation", "work_state"]
+    finally:
+        release.set()
+        await coordinator.cancel_social_interaction()
+        await asyncio.gather(ingress, return_exceptions=True)

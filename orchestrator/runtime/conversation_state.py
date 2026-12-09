@@ -18,11 +18,13 @@ from orchestrator.runtime.memory import (
     MemoryStore,
     PRIMARY_PERSON_REF,
     ProtectedDurableMemoryStore,
+    person_fact_entry,
     rank_memory_prompt_entries,
 )
 
 if TYPE_CHECKING:
     from orchestrator.runtime.host_settings import ConversationSettings
+    from shared.chromie_contracts.social_cognition import SocialPersonalFact
 
 from shared.chromie_contracts.discourse import (
     DiscourseReferent,
@@ -155,6 +157,7 @@ class ConversationStateManager:
             maxlen=self.max_discourse_focus
         )
         self._memory_store = MemoryStore(max_entries=self.max_memory_entries)
+        self._memory_forget_revision = 0
         self._durable_memory = ProtectedDurableMemoryStore(
             enabled=self.durable_memory_enabled,
             path=self.durable_memory_path,
@@ -306,14 +309,44 @@ class ConversationStateManager:
         self._memory_store.add_many(entries)
         return [entry.to_dict() for entry in entries]
 
+    def personal_fact_writer(self, sid: str, conversation_id: str) -> Callable[[SocialPersonalFact], bool] | None:
+        """Bind a delayed ingress write to the admitted user, turn and profile version."""
+        origin = self._latest_turn("user")
+        if (not self.enabled or not sid or origin is None or origin.get("sid") != sid
+                or self.conversation_id != conversation_id or len(self.speaker_person_refs) != 1):
+            return None
+        person = self.speaker_person_refs[0]
+        forget_revision = self._memory_forget_revision
+        profile = self._durable_memory
+        try:
+            revision = profile.revision()
+        except OSError:
+            logger.exception("personal_fact_profile_revision_unavailable sid=%s", sid)
+            return None
+
+        def write(fact: SocialPersonalFact) -> bool:
+            if (not fact.stated or not fact.key or not fact.text or self._latest_turn("user") is not origin
+                    or self.conversation_id != conversation_id or self.speaker_person_refs != [person]
+                    or self._memory_forget_revision != forget_revision):
+                return False
+            entry = person_fact_entry(person_ref=person, key=fact.key, text=fact.text, sid=sid, durable=profile.enabled)
+            if profile.enabled:
+                return profile.add_if_current(entry, revision)
+            self._memory_store.add(entry)
+            return True
+
+        return write
+
     def forget_durable_memory(self, *, key: str) -> int:
         if len(self.speaker_person_refs) != 1:
             return 0
+        self._memory_forget_revision += 1
         return self._durable_memory.remove(key=key, person=self.speaker_person_refs[0])
 
     def clear_durable_memory(self) -> int:
         if len(self.speaker_person_refs) != 1:
             return 0
+        self._memory_forget_revision += 1
         return self._durable_memory.clear(person=self.speaker_person_refs[0])
 
     @staticmethod

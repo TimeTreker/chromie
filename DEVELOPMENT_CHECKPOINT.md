@@ -21,10 +21,31 @@ observed identities and verification commands.
 
 ## Active Issue — everyday live-cohort root-cause repairs
 
-The evaluated feature worktree was based on `83970ef7b`. Preserve WHAT-only UMI,
+The working SC changes from reference `adf1c0a9d` now follow the Basalt startup cherry-pick `c97c68081`. Preserve WHAT-only UMI,
 Goal identity, Planner ownership of Work, SC wording and all 28 role budgets.
 
-## Resume point — social deliberation and repeated delivery
+Ingress SC can propose a lasting fact in its primary call. If a formal same-turn
+reply supersedes unheard ingress speech, Host can keep that proposal after verified
+playback for the original person. The C81 live replay persisted the allergy and
+retrieved its exact record in the next conversation. Both previous arms missed it.
+The close-summary experiment remains separate (16/19 profile decisions, zero
+usable summary bodies). With the same Gemma model and budgets, simulator user outcomes were 97/128 complete (main 94, selected 103) and 1/6 on the separate daily holdouts (both references 2/6). Both strict runs stopped at a service failure; diagnostic reruns covered the remaining inputs. The original ten inputs received terminal updates, although the final food question still got an inventory. On eight new two-turn holdouts main delivered 6/8 and this working candidate 3/8. An additional 64 evaluation-only cases passed local discovery (184 daily fixtures in the working tree, including the six separately retained holdouts); those 64 have no paired live score. The original Agent image was restored and all six evaluation services stopped.
+
+## Resume point — Planner grounding and cross-session safety
+
+Retain the 103/128 feature (main 94/128). The exact-record citation experiment
+scored 95/128. The later receipt and concurrent-work experiment scored
+97/128 and 1/6 on the separate holdout. The original replay delivered
+one water bottle and one milk bottle and answered the follow-up. It still
+gave two milk delivery notices. Neither candidate was selected.
+
+In C81, ingress SC received the original allergy statement and omitted the
+fact. Host superseded that ingress result. Formal SC promised to remember,
+then on a later session endorsed eating a peanut cookie without relevant
+evidence. Repair fact capture, persistence, retrieval and user-facing
+uncertainty separately. Keep current authority and budgets while this issue
+is open. Four object/property negative controls support independent review of
+24 synthetic Planner pilot references. No examples are approved for training.
 
 Across the 164 matched SC ingress requests, 79 that main answered directly
 triggered deeper social reasoning on the previous feature. Two changed in the
@@ -53,6 +74,12 @@ feature branch. Use its parent `83970ef7b` for the 99/128 comparison.
 The extra suite required a separate same-source run for 64 preflight-blocked
 cases after a long episode timed out. Use the receipts and known failures in
 [Handoff](HANDOFF.md) before spending another live run.
+
+Six additional everyday Core cases retain their public source, original evaluation dialogue and
+semantic criteria. Keep this holdout separate from training and the historical common 128.
+Its six-case diagnostic result is 2/6 on the feature and 2/6 on main. The cinema
+case stopped the feature's first aggregate during speech delivery. The remaining cases
+ran separately under the same model and budgets. See Handoff for per-case receipts.
 
 The protected store now preserves two people's records with the same attribute, rechecks the
 disk when managers share the file, respects the requester when forgetting, and rolls back

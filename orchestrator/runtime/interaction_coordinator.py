@@ -154,6 +154,7 @@ class InteractionRuntimeCoordinator:
             CommunicativeGoalCompletionRecorder | None
         ) = None,
         social_memory_recorder: Callable[[str | None, list[Any]], None] | None = None,
+        formal_social_delivery_recorder: Callable[[str | None, InteractionResponse, bool], None] | None = None,
         speech_timeout_ms: int | None = None,
         social_skill_idle_timeout_s: float = 180.0,
     ) -> None:
@@ -223,6 +224,7 @@ class InteractionRuntimeCoordinator:
             communicative_goal_completion_recorder
         )
         self.social_memory_recorder = social_memory_recorder
+        self.formal_social_delivery_recorder = formal_social_delivery_recorder
         self._preexecuted: dict[tuple[str, str], tuple[CapabilityResult, CapabilityTrace | None]] = {}
 
     async def ensure_capability_definitions(self, capability_ids: Iterable[str]) -> None:
@@ -335,6 +337,8 @@ class InteractionRuntimeCoordinator:
         memory_updates = response.metadata.get("memory_updates")
         if delivered and memory_updates and self.social_memory_recorder is not None:
             self.social_memory_recorder(session_id, list(memory_updates))
+        if self.formal_social_delivery_recorder is not None:
+            self.formal_social_delivery_recorder(session_id, response, delivered and execution.status == "completed")
         return delivered
 
     async def start_fast_planner_communicative_act(

@@ -588,10 +588,11 @@ tool/conversation lane discipline, deterministic safety controls, and evidence
 claim discipline, plus multi-goal daily-life planning. The runner writes evidence summaries under
 `.chromie/acceptance/general-ability/` unless `--no-write` is supplied.
 
-The everyday live cohort `scenarios/everyday` (owner, 2026-10-15) is the current target live acceptance set: 15
-`must_pass` smoke cases, 50 `core` and 5 `challenge` (70 total), every utterance an everyday
-sentence. Select it with `--scenario-root scenarios/everyday`; the script default remains
-`scenarios/general_ability`. Its smoke stage runs first; a hard smoke failure stops core and challenge (no `--keep-going`).
+The [everyday live cohort](../scenarios/README.md#everyday-live-cohort) is the owner's
+target for daily interaction. Directory discovery determines its current stage counts.
+Select it with `--scenario-root scenarios/everyday`. The script defaults to
+`scenarios/general_ability`. A hard failure in the initial smoke stage stops core
+and challenge when running without `--keep-going`.
 It is the owner's live behavior target and the active Issue's cohort. It is a different
 claim from current-revision qualification: the target-evidence closure interaction track
 runs the manifest-pinned `scenarios/general_ability` cases ([source-bound target-evidence closure](#source-bound-target-evidence-closure)) and never the

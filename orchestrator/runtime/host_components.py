@@ -179,6 +179,9 @@ def build_interaction_runtime(
         social_memory_recorder=(
             lambda sid, updates: record_memory_updates(assistant.conversation_state, sid, updates)
         ),
+        formal_social_delivery_recorder=lambda sid, response, played: (
+            assistant.cognitive_runtime.record_formal_social_delivery(sid, response, played)
+        ),
         # Runtime owns the outer request timeout. It must not preempt the
         # Host-owned playback-start barrier during a cold provider restart.
         speech_timeout_ms=max(

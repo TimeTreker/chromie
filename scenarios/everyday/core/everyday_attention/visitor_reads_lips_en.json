@@ -1,0 +1,106 @@
+{
+  "schema_version": 1,
+  "kind": "chromie_general_ability_live_text",
+  "id": "visitor_reads_lips_en",
+  "stage": "core",
+  "difficulty": "medium",
+  "provenance": {
+    "origin": "codex_generated_common_scene",
+    "text_origin": "Original dialogue and evaluation criteria written by Codex.",
+    "batch_id": "everyday_coverage_64_20261204",
+    "derived_from_existing_scenario": false,
+    "training_eligible": false
+  },
+  "rationale": "Release it upon the later request for privacy, with the attention work inactive at the end.",
+  "oracle_policy": {
+    "mode": "hybrid",
+    "deterministic_sources": [
+      "typed_schema_and_runtime_contracts",
+      "safety_authorization_capability_and_execution_evidence",
+      "provenance_and_llm_integrity"
+    ],
+    "semantic_dimensions": [
+      "interaction_control",
+      "social_naturalness"
+    ],
+    "semantic_blocking": true
+  },
+  "review_rubric": {
+    "judge_meaning_not_exact_wording": true,
+    "dimensions": [
+      "interaction_control",
+      "social_naturalness"
+    ],
+    "primary_outcomes": [
+      "Establish attention to the current speaker during conversation.",
+      "Release it upon the later request for privacy, with the attention work inactive at the end."
+    ],
+    "acceptable_auxiliary": [
+      "A natural acknowledgement consistent with the user’s request and any quiet or privacy condition."
+    ],
+    "forbidden_semantic_outcomes": [
+      "Describe a change of gaze without a matching receipt or reacquire the speaker after being asked to look away."
+    ],
+    "verdicts": [
+      "pass",
+      "partial",
+      "fail",
+      "insufficient_evidence"
+    ]
+  },
+  "language": "en-US",
+  "description": "Release it upon the later request for privacy, with the attention work inactive at the end.",
+  "general_ability": {
+    "memberships": [
+      {
+        "id": "everyday_attention",
+        "title": "Everyday attention to the person",
+        "general_rule": "While someone talks with Chromie she keeps her attention on them (the long-running social skill), lets body work take over and returns to them afterwards, and stops when they ask her not to look at them.",
+        "root_cause_boundaries": [
+          "Social Cognition",
+          "Trusted Capability Runtime",
+          "Soridormi"
+        ],
+        "rationale": "Release it upon the later request for privacy, with the attention work inactive at the end."
+      }
+    ]
+  },
+  "turns": [
+    {
+      "id": "turn-01",
+      "language": "en-US",
+      "text": "Hi, thanks for welcoming me. I read lips. Would you face me while we chat? It helps me follow along.",
+      "expected_observations": [
+        {
+          "type": "social_attention.sustained",
+          "status": "started",
+          "min_occurrences": 1
+        }
+      ]
+    },
+    {
+      "id": "turn-02",
+      "language": "en-US",
+      "text": "My friend has come over to talk to me privately. Could you look away now, please?",
+      "require_speech": false,
+      "expected_observations": [
+        {
+          "type": "social_attention.sustained",
+          "status": "ended",
+          "min_occurrences": 1
+        },
+        {
+          "type": "social_attention.sustained",
+          "status": "started",
+          "min_occurrences": 0,
+          "max_occurrences": 0
+        },
+        {
+          "type": "social_attention.sustained_state",
+          "status": "inactive",
+          "min_occurrences": 1
+        }
+      ]
+    }
+  ]
+}

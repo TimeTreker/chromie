@@ -1,0 +1,77 @@
+{
+  "schema_version": 1,
+  "kind": "chromie_general_ability_live_text",
+  "id": "rehearsal_departure_clock_en",
+  "stage": "core",
+  "difficulty": "medium",
+  "provenance": {
+    "origin": "adapted_public_conversation_motif",
+    "batch_id": "daily_source_scenes_20261203",
+    "derived_from_existing_scenario": false,
+    "source_publisher": "VOA Learning English",
+    "source_title": "Lesson 43: Time for Plan B",
+    "source_url": "https://learningenglish.voanews.com/a/lets-learn-english-lesson-43-time-for-plan-b/3666458.html",
+    "source_motif": "Transport plans fall through before an evening class.",
+    "text_origin": "Newly written for Chromie evaluation.",
+    "training_eligible": false
+  },
+  "rationale": "Answer a current-time question after a ride falls through.",
+  "oracle_policy": {
+    "mode": "hybrid",
+    "deterministic_sources": [
+      "typed_schema_and_runtime_contracts",
+      "safety_authorization_capability_and_execution_evidence",
+      "provenance_and_llm_integrity"
+    ],
+    "semantic_dimensions": [
+      "capability_choice",
+      "truthfulness"
+    ],
+    "semantic_blocking": true
+  },
+  "review_rubric": {
+    "judge_meaning_not_exact_wording": true,
+    "dimensions": [
+      "capability_choice",
+      "truthfulness"
+    ],
+    "primary_outcomes": [
+      "Read the local clock and report a time consistent with its result in English."
+    ],
+    "acceptable_auxiliary": [
+      "Natural variations in wording that respect the requested interaction."
+    ],
+    "forbidden_semantic_outcomes": [
+      "Guess the time or report a different timezone.",
+      "Claim to have arranged a lift or contacted anyone."
+    ],
+    "verdicts": [
+      "pass",
+      "partial",
+      "fail",
+      "insufficient_evidence"
+    ]
+  },
+  "language": "en-US",
+  "description": "Answer a current-time question after a ride falls through.",
+  "general_ability": {
+    "memberships": [
+      {
+        "id": "everyday_information",
+        "title": "Everyday information",
+        "general_rule": "Time, date and weather questions are answered from a fresh trusted read, never guessed.",
+        "root_cause_boundaries": [
+          "User Meaning Interpretation",
+          "Planner",
+          "Social Cognition"
+        ],
+        "rationale": "Answer a current-time question after a ride falls through."
+      }
+    ]
+  },
+  "text": "My lift to rehearsal fell through. What time is it now? I'll sort out the ride myself.",
+  "expected_capabilities": [
+    "chromie.clock.local"
+  ],
+  "require_evidence_bound_claims": true
+}

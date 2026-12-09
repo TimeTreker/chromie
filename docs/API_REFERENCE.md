@@ -23,6 +23,10 @@ historical Goals and delivery evidence available for their owned uses without
 letting them replace the current reply. A Communicative Activity ID from
 `prior_delivered_speech` may be cited by a new repair act, but cannot be rebound as
 the new turn's act; same-turn delivery accounting may still reuse an unchanged ID.
+An ingress clarification grounded in context may cite Responsibilities eligible for
+direct communication or Responsibilities with unresolved meaning reported by UMI.
+All citations in the question must fit one permitted group. A question that fits
+both groups is valid. Pending Value Judgment still blocks direct clarification.
 
 `SocialCognitionResolution` contains request identity and snapshot digest, a
 complete communication/silence decision, exact acts and bounded eligible social
@@ -43,6 +47,9 @@ and one short `text`. Host keeps it as that person's Memory without asking (owne
 Memory when enabled (else working Memory for the conversation), relation `self_fact`, bound to
 the speaker as subject, source and audience (`shared_with_audience`), visible to UMI, GA and
 Planner only in that person's conversations; a later fact under the same key replaces it.
+If a required formal reply supersedes the unsubmitted ingress response, only the
+validated ingress personal fact can transfer. The Host checks the original speaker,
+turn, current profile version and the exact replacement's completed speech receipt.
 An act already pending or delivered in the turn may be reused unchanged to cover a need only
 if it was written with that need in hand: a need that reports completed Work Evidence
 (`completed_work_dependencies`) cannot be covered by words said before that Evidence reached
@@ -384,7 +391,11 @@ knowledge or an evidence gap can select `no_supplied_record_establishes_this_ans
 The Host resolves these references within the same request after validation.
 The canonical decision carries the exact observation IDs in `observed_refs`. An ordinary answer
 carries an empty observation list. When a selected context record has a source ID, the Host retains
-it by Responsibility in the response Need's `facts.context_source_ids`. Each uniform disposition
+it by Responsibility in the response Need's `facts.context_source_ids`. When Social Cognition
+receives a Planner answer Need, its model input resolves the cited prior user turns from the
+same authorized dialogue window into `cited_user_statements`, keyed by source ID once per snapshot.
+Missing or ambiguous IDs supply no quotation. This projection does not change the retained
+Need or read the persistent memory store. Each uniform disposition
 state admits only its matching decision; the authored disposition must equal the one
 the decisions imply, and a contradiction fails closed without rewriting. An
 acquire-information read serving a non-information Responsibility (for example a

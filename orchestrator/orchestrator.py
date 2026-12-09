@@ -436,6 +436,7 @@ class VoiceAssistant:
             delivered_turn_speech_provider=self._delivered_turn_speech_events,
             workflow_stage_sink=host_support.sessions.record_cognitive_stage,
             social_task_tracker=host_support.sessions.track_social_task,
+            personal_fact_writer=self.conversation_state.personal_fact_writer,
         )
         logger.info(
             "Interaction runtime: endpoint=%s soridormi_skills=%s confirmation_ttl_s=%.1f",
