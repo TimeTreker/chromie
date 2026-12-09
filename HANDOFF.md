@@ -7,7 +7,24 @@ Replace current facts; history remains in Git and [CHANGELOG](CHANGELOG.md).
 
 ## Current snapshot
 
-The selected primary model is Gemma 4 12B on Basalt 0.7.1 with the original system prompt.
+The startup change for `codex/sc-context-budget-failure-notice` follows its runtime prerequisite
+`1d1788def` and retains the SC branch’s interpretation contract. Resume with the commit containing this
+snapshot, checkpoint and status. The clean SC checkout on the RTX 5090 is
+`/home/chromie/github/chromie/.chromie/worktrees/sc-basalt-primary-pick`.
+
+```bash
+./scripts/compose.sh build chromie-agent
+./scripts/start_chromie.sh
+```
+
+Primary interpretation and readiness warmup use Basalt 0.7.1 with Gemma 4 12B FP8. Other roles
+use SGLang. The main-based startup check, with the same deployment files, verified five healthy
+services and a completed Basalt warmup. Evidence is in
+`/home/chromie/github/chromie/.chromie/worktrees/rtx5090-basalt-primary/.chromie/acceptance/rtx5090-basalt-startup/`
+(`health.json`, `services.log`, `warm.log`, `gpu.csv`, `weights.sha256`). The SC checkout’s own
+mechanical checks are under `.chromie/acceptance/rtx5090-basalt-startup/`. Full-turn latency
+and a new benchmark on either startup revision were outside this check.
+
 The [comparison](docs/ACCELERATOR_LATENCY_EVIDENCE.md#gemma-4-12b-on-basalt-for-primary-interpretation)
 records the paired results and limits. The private evidence is retained on the evaluation host.
 Inspect the existing report and per-request ledger without starting an engine:

@@ -598,7 +598,8 @@
       "key": "AGENT_INFERENCE_CONFIG",
       "owners": [
         "agent/app/settings.py",
-        "docker-compose.yml"
+        "docker-compose.yml",
+        "env/profiles/rtx5090.env"
       ]
     },
     {
@@ -1374,6 +1375,14 @@
         "env/profiles/rtx4090.env",
         "env/profiles/rtx4090_laptop.env",
         "env/profiles/rtx5090.env"
+      ]
+    },
+    {
+      "boolean": false,
+      "category": "service_internal",
+      "key": "CHROMIE_BASALT_ASSET_ROOT",
+      "owners": [
+        "docker-compose.sglang.yml"
       ]
     },
     {
@@ -4109,10 +4118,10 @@
       "bounded_compatibility_alias": 0,
       "profile_constant": 104,
       "public_choice": 9,
-      "service_internal": 253
+      "service_internal": 254
     },
     "compatibility_aliases": 0,
     "public_boolean_choices": 1,
-    "total_keys": 396
+    "total_keys": 397
   }
 }

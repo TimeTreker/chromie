@@ -11,10 +11,10 @@ The current focus remains Goal-driven single-authority architecture.
 
 | Axis | Current evidence |
 | --- | --- |
-| Implementation | On the independent inference branch, cognitive role composition and UMI use the request runtime. Existing provider transports, role schemas and semantic validators remain the owners at their respective boundaries. Deployment bindings select Ollama, SGLang, Basalt or Strata. |
-| Automatic verification | The complete local gate passed 176 benchmark, 4,461 main and 20 legacy Agent tests, with 5 main tests skipped and 1,168 subtests passed. The focused runtime, SGLang and UMI set passed 108 tests and 239 subtests. Nine focused Strata receipt and invalid-Schema regressions passed. General Ability Level A passed 45/45. |
-| Target validation | RTX 5090, Basalt 0.7.1 and Gemma 4 12B FP8. The original prompt passed semantic and citation review on 23/23 frozen primary UMI requests in both rounds (2.638 / 2.639 s median) and 9/16 evaluable context controls in one round. Qwen with the explicit outcome description scored 21/23 and 12/16 at 0.931 / 0.924 s. The migration also has an Ollama parity check, SGLang request overlap and cancellation evidence, and Strata buffered structured generation and truncation receipts. [Retained measurements](ACCELERATOR_LATENCY_EVIDENCE.md#gemma-4-12b-on-basalt-for-primary-interpretation). |
-| Deployment state | The owner selected Gemma 4 12B on Basalt for primary interpretation. The qualification deployment was stopped after measurement. All three engines have live GPU evidence. The three-engine Qwen primary UMI comparison is complete. Qualification across all cognitive roles remains open. The everyday delivery branch and its deployment retain their checkpoint. |
+| Implementation | The SC branch includes the pluggable runtime. On RTX 5090 primary UMI and its warmup use Basalt. Deep UMI and other reasoning roles use SGLang. Existing provider transports, role schemas and semantic validators remain the owners at their respective boundaries. Deployment bindings select Ollama, SGLang, Basalt or Strata. |
+| Automatic verification | The SC startup change passed 148 focused tests and 269 subtests covering the hardware profile, routing, provider contracts and provenance. The preceding evaluated runtime’s complete local gate passed 176 benchmark, 4,461 main and 20 legacy Agent tests, with 5 main tests skipped and 1,168 subtests passed. The focused runtime, SGLang and UMI set passed 108 tests and 239 subtests. Nine focused Strata receipt and invalid-Schema regressions passed. General Ability Level A passed 45/45. |
+| Target validation | The main-based isolated startup observed five healthy services and a real Basalt warmup. Earlier frozen evaluation on RTX 5090 used Basalt 0.7.1 and Gemma 4 12B FP8. The original prompt passed semantic and citation review on 23/23 frozen primary UMI requests in both rounds (2.638 / 2.639 s median) and 9/16 evaluable context controls in one round. Qwen with the explicit outcome description scored 21/23 and 12/16 at 0.931 / 0.924 s. The migration also has an Ollama parity check, SGLang request overlap and cancellation evidence, and Strata buffered structured generation and truncation receipts. [Retained measurements](ACCELERATOR_LATENCY_EVIDENCE.md#gemma-4-12b-on-basalt-for-primary-interpretation). |
+| Deployment state | RTX 5090 startup now selects Gemma 4 12B on Basalt for primary interpretation by default. The qualification deployment was stopped after measurement. All three engines have live GPU evidence. The three-engine Qwen primary UMI comparison is complete. Qualification across all cognitive roles remains open. The everyday delivery branch and its deployment retain their checkpoint. |
 
 ## Social Cognition migration
 
@@ -53,7 +53,7 @@ This describes current intended ownership, not full conformance; see the open wo
 The [Roadmap](../ROADMAP.md#social-cognition-migration) owns delivery order.
 The [checkpoint](../DEVELOPMENT_CHECKPOINT.md) owns the active Issue and owner decisions.
 
-The primary model selection is recorded. Finish the remaining same-artifact provider
+The primary startup route is implemented. Shared-GPU whole-turn latency and current physical voice proof remain open. Finish the remaining same-artifact provider
 and cognitive qualification in [the inference roadmap](../ROADMAP.md#pluggable-inference-runtime).
 On the everyday delivery branch the ordered work continues below.
 

@@ -7,9 +7,9 @@ History belongs in Git and [CHANGELOG](CHANGELOG.md).
 The current focus remains Goal-driven single-authority architecture.
 
 
-## Independent branch — pluggable inference runtime
+## Pluggable inference runtime on the SC branch
 
-The owner selected Basalt 0.7.1 with the original Gemma 4 12B FP8 primary interpretation prompt on the RTX 5090. The frozen semantic and citation adjudication passed 23/23 in each of two rounds at 2.638 s and 2.639 s median, with 9/16 context controls passed. The explicit outcome Qwen candidate passed 21/23 and 12/16 respectively. Preserve the role prompt and retain the original packets and receipts. The operational profile for all cognitive roles and physical voice evidence remain open. The [five runtime issues](ROADMAP.md#pluggable-inference-runtime) remain independent of the everyday delivery line.
+This branch includes the evaluated runtime from `1d1788def`. The RTX 5090 startup profile routes primary interpretation and warmup to Basalt 0.7.1 with Gemma 4 12B FP8. Deep interpretation and the remaining roles use SGLang. The startup cherry-pick preserves this branch’s role prompt and response Schema. The frozen semantic and citation adjudication passed 23/23 in each of two rounds at 2.638 s and 2.639 s median, with 9/16 context controls passed. The explicit outcome Qwen candidate passed 21/23 and 12/16 respectively. Preserve the role prompt and retain the original packets and receipts. The main-based isolated startup completed a real Basalt warmup. Whole-turn latency on the shared RTX 5090, all-role qualification and physical voice evidence remain open. The [five runtime issues](ROADMAP.md#pluggable-inference-runtime) remain independent of the everyday delivery line.
 The owner's five-layer diagram is embedded in the [Charter](docs/PROJECT_CHARTER.md#pluggable-inference-runtime).
 The runtime resolves the logical model and its declared execution capabilities before dispatch. It owns request admission, the lifecycle and receipts. Each role still owns the
 meaning of its output. Keep model, inputs, role budgets and adjudication fixed

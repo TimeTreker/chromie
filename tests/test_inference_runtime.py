@@ -1,6 +1,7 @@
 import asyncio
 import json
 from contextlib import aclosing, asynccontextmanager
+from pathlib import Path
 
 import httpx
 import pytest
@@ -109,6 +110,30 @@ async def test_queue_orders_waiting_work_and_removes_cancelled_waiter():
     pool.release()
     await asyncio.gather(tasks[0], tasks[2])
     assert order == [4, 0] and pool.active == 0
+
+
+def test_rtx5090_routes_only_primary_interpretation_and_warmup_to_basalt(monkeypatch):
+    from agent.app.cognitive_core.user_meaning_interpreter import engine
+    from scripts.generate_runtime_env import parse_env_file
+
+    root = Path(__file__).resolve().parents[1]
+    for key, value in parse_env_file(root / "env/profiles/rtx5090.env").items():
+        monkeypatch.setenv(key, value)
+    monkeypatch.delenv("AGENT_REMOTE_INFERENCE_DISCLOSURE", raising=False)
+    settings = Settings()
+    monkeypatch.setattr(engine, "agent_service_settings", settings)
+    role = engine.build_user_meaning_interpreter(
+        ollama_url=settings.ollama_url, model=settings.model, timeout_ms=60000,
+        inference_provider=settings.llm_provider, sglang_url=settings.sglang_url,
+    )
+    assert not settings.remote_inference
+    for client in (role.primary, role.warm):
+        assert client.spec.backend.name == "basalt"
+        assert client.base_url == "http://chromie-basalt:8080/v1"
+        assert client.model == "chromie-gemma4-12b"
+        assert client.spec.backend.capabilities.native_schema
+    assert role.deeper.spec.backend.name == "sglang"
+    assert settings.inference.resolve_model("fast_planner") is None
 
 
 @pytest.mark.parametrize("engine", ["basalt", "strata"])
