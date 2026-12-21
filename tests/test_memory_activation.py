@@ -198,7 +198,7 @@ def test_build_context_uses_disclosure_safe_memory_projection_not_raw_snapshot()
     assistant.mind = SimpleNamespace(context=lambda: {})
     assistant._interaction_engagement_context = lambda *_args, **_kwargs: {}
     assistant.conversation_state = SimpleNamespace(
-        snapshot=lambda: {
+        snapshot=lambda *, current_text=None: {
             "conversation_id": "conversation-private",
             "session_memory": {
                 "memory_summary": "None",
@@ -413,3 +413,78 @@ def test_historical_object_location_reaches_planner_without_current_visibility()
     assert planner[0]["source_turn_ids"] == ["turn-yesterday"]
     assert planner[0]["source_ref_ids"] == ["execution-water-delivery"]
     assert "water_location" not in role_memory_context(context, role="umi")
+
+
+def test_exact_subject_outweighs_many_unrelated_word_matches():
+    store = MemoryStore()
+    terms = " ".join(f"sensor{index}" for index in range(24))
+    store.add(MemoryEntry(scope="session", kind="relationship", text="Known participant",
+                          disclosure_scope="public", subject_refs=["person:a"], key="person_a"))
+    store.add(MemoryEntry(scope="session", kind="note", text=terms, key="unrelated"))
+    [entry] = store.prompt_entries(limit=1, activation_texts=[terms], activation_subject_refs=["person:a"])
+    assert entry["key"] == "person_a"
+
+
+def test_excess_audience_must_not_silently_drop_the_uninvited_person():
+    from orchestrator.runtime.memory import rank_memory_prompt_entries
+
+    allowed = [f"account:{index}" for index in range(16)]
+    item = {"text": "restricted", "disclosure_scope": "shared_with_audience", "audience_refs": allowed}
+    assert rank_memory_prompt_entries([item], audience_refs=allowed) == [item]
+    for audience in ([*allowed, "visitor"], ["account:1", ""], {"account:1": True}, 1, "account:1"):
+        assert rank_memory_prompt_entries([item], audience_refs=audience) == []
+
+
+def test_activated_memory_reserves_relevant_meaning_amid_planner_noise():
+    from shared.chromie_contracts.memory import role_memory_entries
+
+    state = ConversationStateManager()
+    state._memory_store.add(MemoryEntry(
+        scope="session", kind="preference", key="seat", text="Keep the seat cool.",
+    ))
+    for i in range(16):
+        state._memory_store.add(MemoryEntry(
+            scope="session", kind="note", key=f"sample_{i}", text=f"seat cabin temperature reading {i}",
+        ))
+    state.record_user_turn("sid-1", "seat cabin temperature")
+    memory = state.session_memory()
+    assert len(memory["active_memory"]["entries"]) <= 12
+    context = {"session_memory": memory}
+    assert [e["key"] for e in role_memory_entries(context, role="umi")] == ["seat"]
+    assert role_memory_entries(context, role="planner")[0]["kind"] == "note"
+
+
+def test_same_key_for_two_people_keeps_independent_values_and_provenance():
+    store = MemoryStore()
+    for person, value in (("a", "old"), ("b", "second"), ("a", "first")):
+        store.add(MemoryEntry(scope="session", kind="preference", key="temperature",
+                              text=value, subject_refs=[person], audience_refs=[person],
+                              source_sids=[person], disclosure_scope="shared_with_audience"))
+    assert len({entry.id for entry in store.entries()}) == 2
+    for person, expected in (("a", "first"), ("b", "second")):
+        [selected] = store.prompt_entries(audience_refs=[person])
+        assert selected["text"] == expected
+        assert set(selected["source_sids"]) == {person}
+
+
+def test_no_personal_write_with_unknown_or_ambiguous_speaker(tmp_path):
+    for speakers in (["p:a", "p:b"], [], [""]):
+        state = ConversationStateManager(durable_memory_enabled=True, durable_memory_path=tmp_path / "profile.json")
+        state.speaker_person_refs = speakers
+        state.record_interaction_response("sid", {"metadata": {"memory_updates": [
+            {"type": "personal_fact", "key": "coffee", "text": "Prefers decaf."},
+        ]}})
+        assert state.snapshot()["durable_profile_memory"]["entries"] == []
+
+
+def test_memory_diagnostics_report_projection_pressure_without_fact_content(caplog):
+    import logging
+    from shared.chromie_contracts.memory import role_memory_entries
+
+    entries = [{"kind": "preference", "key": "private-key", "text": "private-text" * n}
+               for n in (400, 1)]
+    context = {"session_memory": {"active_memory": {"entries": entries}}}
+    with caplog.at_level(logging.DEBUG, logger="shared.chromie_contracts.memory"):
+        assert role_memory_entries(context, role="umi") == [entries[1]]
+    assert "role=umi active=2 eligible=2 selected=1 oversized=1" in caplog.text
+    assert "private-key" not in caplog.text and "private-text" not in caplog.text

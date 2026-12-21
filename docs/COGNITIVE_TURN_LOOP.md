@@ -148,7 +148,7 @@ The ordinary turn and Goal-free Situation paths share the SC transaction.
 | Host fan-out | Every admitted addressed turn starts SC; one UMI result starts the GA and Planner Work it requests, independently. | SC output cannot predict an unfinished Plan. |
 | Planner | One complete validated Work result, no early presentation. | No partial Work or raw token dispatch. |
 | Canonical Planner | Word-free Work and exact communication Needs. | SC joins against the immutable Plan and input snapshot. |
-| Goal-free Situation | Trusted revisions/opportunities enter the same SC authority. | Stale revisions fail before delivery or Memory application. |
+| Goal-free Situation | Activation and SC receive Memory projected for the observation’s own audience. The Host excludes inherited dialogue and task copies. | A superseding source revision stops pending activation before SC dispatch. Results are checked again before delivery or Memory application. |
 | Delivery | Ordered speech, cancellation and actual playback receipts. | Pending or started speech is not heard/completed history. |
 | Optional expression | SC proposals anchor to its exact communicative act. | Runtime validates exact catalog/target/resource authority; optional failure cannot block Work. |
 

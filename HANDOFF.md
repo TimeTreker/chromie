@@ -7,44 +7,72 @@ Replace current facts; history remains in Git and [CHANGELOG](CHANGELOG.md).
 
 ## Current snapshot
 
-The startup change for `codex/sc-context-budget-failure-notice` follows its runtime prerequisite
-`1d1788def` and retains the SC branch’s interpretation contract. Resume with the commit containing this
-snapshot, checkpoint and status. The launch checkout on the RTX 5090 is
-`/home/chromie/github/chromie`. This delivery combines the working SC fact and evidence changes
-with main’s startup cherry-pick `c97c68081`. The working changes add 78 everyday scenarios.
+Use `/home/chromie/.codex/worktrees/context-memory/chromie` on
+`chromie/context-memory`. The pre-delivery baseline is `43194eefd` from
+`origin/codex/sc-context-budget-failure-notice`. Until committed, resume from
+the local edits here. After delivery use the latest commit containing this
+handoff, the checkpoint and status together. The original checkout at
+`/home/chromie/github/chromie` had 142 modified or untracked paths when the
+branch was created. They are excluded from the feature diff.
 
-```bash
-./scripts/compose.sh build chromie-agent
-./scripts/start_chromie.sh
-```
+The owner authorized local development and tests only. No live model, vehicle,
+simulator, microphone, speaker or robot was used. The existing startup profile
+(Basalt primary UMI, SGLang downstream on RTX 5090) was left untouched. The
+new admission tests use synthetic clocks and sources. Agent doubles capture the
+serialized requests. No finding below measures what a deployed model said.
 
-Primary interpretation and readiness warmup use Basalt 0.7.1 with Gemma 4 12B FP8. Other roles
-use SGLang. The main-based startup check, with the same deployment files, verified five healthy
-services and a completed Basalt warmup. Evidence is in
-`/home/chromie/github/chromie/.chromie/worktrees/rtx5090-basalt-primary/.chromie/acceptance/rtx5090-basalt-startup/`
-(`health.json`, `services.log`, `warm.log`, `gpu.csv`, `weights.sha256`). The SC startup checks are in the original SC integration worktree
-`.chromie/worktrees/sc-basalt-primary-pick/.chromie/acceptance/rtx5090-basalt-startup/`.
-The combined revision’s local checks are under `.chromie/acceptance/sc-basalt-working-delivery-20261209/`.
-`focused.log` records the passing SC and inference checks (356 tests and 204 subtests, five skipped).
-`pytest.log` records 4,482 passing tests, 1,168 passing subtests and five skips. The delivery includes the 78 scenario files listed in
-`untracked.txt`; their SHA-256 values were checked against the saved working copies. Full-turn latency
-and a new benchmark on either startup revision were outside this check.
+Local evidence stays under `.chromie/acceptance/context-memory/` in this worktree.
 
-The [comparison](docs/ACCELERATOR_LATENCY_EVIDENCE.md#gemma-4-12b-on-basalt-for-primary-interpretation)
-records the paired results and limits. The private evidence is retained on the evaluation host.
-Inspect the existing report and per-request ledger without starting an engine:
+| Path | What it establishes |
+| --- | --- |
+| `reproduced.log` | Ten failures against the unchanged baseline with the new probes, 51 passes and seven passing subtests. |
+| `ledger-before.log` | Four additional audience variants reproduced prior speech replay after the first Memory repair. All four previously included the old wording or claims in both requests. |
+| `focused.log` | 516 tests and 70 subtests passed, five skipped, two FastAPI deprecation warnings. Includes the four ledger variants, stale activation, malformed readers, snapshot overflow, role budgets and profile controls. |
+| `overlay.log` | A temporary copy combining the source edits with the development checkout passed 563 tests and 99 subtests, with five skips and two warnings. The temporary conflict resolutions are outside the feature diff. |
+| `skips.log`, `xgrammar.log` | Host Python lacks XGrammar. All five skipped decoder tests passed separately with the cached `chromie-sglang` image `ab5368ff1306`, CPU only and offline. The image reported 61 unregistered asyncio marks during collection. All five selected tests are synchronous. |
+| `level-a-final/summary.json` | Level A passed 45/45. This is offline contract coverage. |
+| `harness_check.py`, `harness-4.json`, `harness-87.json`, `additional.log` | Both hash seeds yielded the same 96 cues and results. Checked all 4,096 pairs of allowed and current subsets of six people and 1,200 JSON budget comparisons. The documented example ran. Routed text read once and exposed the same sample to Runtime at 500 ms, omitting 501 ms and future samples. |
+| `local.log`, `local-initial.log` | An intermediate policy check rejected a broad exception. An earlier full run had two failing subtests. An availability test double rejected the optional `current_text` argument before checking dry-run behavior. Narrowed adapter error handling and updated that double without changing its assertions. |
+| `canonical.log`, `final.log`, `static-final.log` | The full local gate passed 176 benchmark tests, 4,498 main tests, 1,168 subtests and 20 legacy Agent tests. Five skipped in Host Python. FastAPI and aiohttp emitted three deprecation warnings. Policy, ownership, Ruff and mypy also passed after the last test-double update. |
 
-```bash
-cd /home/chromie/github/chromie/.chromie/worktrees/pluggable-inference-runtime
-report=.chromie/acceptance/native-engines/basalt-umi-audit-20261209-MhljVe/qwen-prompt-semantic-ujf5R5
-ls -l "$report/Qwen36-Basalt-prompt-review-20261209.html" "$report/Qwen36-Basalt-prompt-review-20261209.csv"
-sha256sum agent/app/cognitive_core/user_meaning_interpreter/prompts/user_meaning_interpreter_system.txt
-```
+### Reproduced workflows and repair boundaries
 
-The independent inference worktree starts at `adf1c0a9d` on
-`codex/pluggable-inference-runtime`. The everyday branch retains the separate
-operational snapshot below. Local inference evidence is under
-`.chromie/acceptance/pluggable-inference/` relative to this worktree.
+| Probe and handoff | Observed before repair | Required and verified locally |
+| --- | --- | --- |
+| Normalized input → Conversation State → admission snapshot → UMI | History correctly contained only “ambient music”. The Host activated from that history for a new “cabin” turn, so a music preference led UMI. | Host supplies pending words as a read-only cue. Cabin comes first. Attention sees prior history, then admission publishes “cabin” once. |
+| Trusted subjects and terms → Memory ranking → role projection | 24 term matches beat the exact subject's fixed bonus. In a separate probe 16 Planner notes crowded the relevant seat preference out of 12 slots. | Sort first by subject overlap. Reserve each represented role's best relevant match before filling the window. UMI receives the preference and Planner retains the leading note. |
+| Typed update → Host speaker binding → store → later read | The Host picked the first of two speakers. A separate same-key update replaced another person's value and joined their provenance. | Ambiguous writes produce zero records. The two subjects retain independent values and source IDs after one correction. |
+| Trusted event → Situation → audience filter | Missing audience inherited the previous listener. A separate 17-person input lost the last visitor during truncation. | Require the event's own complete audience. Empty and over-limit audiences unlock no restricted record. |
+| Observation → activation → SC request → Host validation | For absent, guest and mixed audiences the activation request excluded the owner's fact. SC inherited the nested session and included it. An owner-only control included it in both. | Rebuild both requests from one filtered selection. Only the owner-only control sees the fact. Recheck the source revision across asynchronous calls and before applying the result. |
+| Playback receipt → ledger → activation and SC | The ledger correctly retained prior words, but the Host sent unscoped words and claims with delivery state. | Send speech status, Activity IDs and Situation signatures only. Host still checks the full original ledger at delivery. |
+
+These failures occurred at Host capture, selection and request construction.
+The synthetic probes do not establish a model defect or a live safety fix.
+Protective controls, confirmation, Work authorization and role prompts are unchanged.
+[Integration limits and next checks](docs/STATUS.md#current-open-work) remain open.
+
+The trial merge required seven source conflict resolutions. For review, the
+local evidence directory holds the three tested files under `merge-review/`,
+with source hashes in `merge-manifest.json`. These are snapshots of a temporary
+integration. Compare the hashes before using them to review a later merge.
+
+| File | How the trial preserved both sides |
+| --- | --- |
+| `orchestrator/runtime/conversation_state.py` | Kept the versioned correction targets and filtered history. Required a unique speaker and used pending words only during activation. |
+| `orchestrator/runtime/memory.py` | Preserved the withdrawal check alongside disclosure-scoped replacement and ID validation. |
+| `shared/chromie_contracts/memory.py` | Added only authorized correction history to each entry before counting its full serialized length. |
+
+A dry three-way comparison also found overlapping edits in the changelog and
+three delivery documents. Reconcile their current facts at integration time.
+No combined branch has been qualified.
+
+## Retained evidence
+
+Earlier records below refer to the respective evaluation checkouts. The
+[primary inference comparison](docs/ACCELERATOR_LATENCY_EVIDENCE.md#gemma-4-12b-on-basalt-for-primary-interpretation)
+and `.chromie/acceptance/sc-basalt-working-delivery-20261209/` belong to earlier
+SC work. The following inference artifacts are relative to
+`/home/chromie/github/chromie/.chromie/worktrees/pluggable-inference-runtime/.chromie/acceptance/pluggable-inference/`.
 
 | Retained capture | Observed boundary |
 | --- | --- |
@@ -126,30 +154,6 @@ deployment's quantization, grammar handling and CPU/GPU placement.
 | Strata HTTP API | For the one-token request, buffered HTTP 502 and HTTP 200 SSE both carried `structured_output_failed` with `finish_reason=length`. A valid array-root Schema produced HTTP 400 with an explicit capability restriction. |
 | Chat adapter and receipt | The buffered truncation originally appeared as `http_error` and the stream as `failed`. The adapter now preserves `output_truncated` in both, and returns `unsupported_capability` for the array. Every probe emitted zero output events. No role consumed a partial result. See `strata-full-before.json` and `strata-full-after.json`. |
 
-Verify the independent worktree with:
-
-```bash
-python -m pytest -q tests/test_inference_runtime.py tests/test_ollama_client.py tests/test_sglang_runtime_integration.py tests/test_workflow_replay.py
-python scripts/check_repository_policies.py
-./scripts/run_tests.sh
-python scripts/check_docs.py
-```
-
-To repeat the retained primary UMI screen locally, start the chosen backend
-on loopback. Supply its actual engine id, versioned URL, served model and
-verified weight digest. Save a fresh result for each run. The scorer checks
-the ordered input hashes across runs before applying the reviewed oracle.
-
-```bash
-e=.chromie/acceptance/native-engines
-PYTHONPATH=. python "$e/cohort.py" "$ENGINE" "$API_ROOT" "$SERVED_MODEL" "$WEIGHT_SHA256" "$e/$RUN_ID.json"
-PYTHONPATH=. python "$e/adjudicate.py" "$e/$COMPARISON_ID.json" "$e/$CONTROL_ID.json" "$e/$RUN_ID.json"
-```
-
-Use the [frozen comparison instructions](docs/ACCELERATOR_LATENCY_EVIDENCE.md#frozen-cognitive-workload-comparison)
-for a strict same-artifact timing comparison. For different quantizations of a common base, retain the paired request hashes, individual artifacts and role scores as deployment evidence. Keep the
-original participant's state and the separate everyday delivery line intact.
-
 ### Earlier everyday evaluations
 
 The reference feature was `adf1c0a9d` on `codex/sc-context-budget-failure-notice`
@@ -157,8 +161,6 @@ in `/home/chromie/github/chromie`. The retained main comparison is `55f5587d4`.
 The latest rejected experiment used Gemma 4 12B revision
 `707f0a3b8a3c7ad586ed01e27eafbad8a27dd0f7` and all 28 original budgets.
 The original Agent image was restored and the six test services stopped.
-
-## Retained evidence
 
 Read `.chromie/acceptance/approved-fact-handoff-20261204/跨会话记忆.md`
 and `focused-workflow.json` for the two real C81 turns, and `before-same-input.json`
@@ -224,27 +226,52 @@ All 19 fixed requests have native model outputs. Seven came from the earlier ide
 source-classification run and twelve from its held-out cases. The final Host replay did
 not call the model. It excluded the withdrawn parrot name and protected other speakers.
 The profile oracle passed 16/19. No substantive summary survived its privacy signal.
-The current feature keeps the tested storage improvements and ordinary at-turn write path.
+That feature kept the tested storage improvements and ordinary at-turn write path.
 Its `branch-canonical.log` records 4,433 main tests, 1,046 subtests and 20 legacy checks.
 `concurrent-store.json` records 12 concurrent owner processes and six correctly scoped deletions.
 
 ## Resume and verify
 
+Use the repository test environment with its pinned dependencies. Keep these
+commands local while online and physical verification are paused.
+
 ```bash
 set -e
-cd /home/chromie/github/chromie
-cat .chromie/acceptance/approved-fact-handoff-20261204/跨会话记忆.md
-proof=.chromie/acceptance/planner-to-lora-20261203
-cat "$proof/结论与端到端对比.md" "$proof/跨会话过敏案例.md"
-cat "$proof/固定输入与LoRA判定.md" "$proof/24条独立盲审.md"
-cat "$proof/services-restored.json"
-python -m pytest -q tests/test_social_cognition.py tests/test_planner_streaming_commit.py
+cd /home/chromie/.codex/worktrees/context-memory/chromie
+test "$(git branch --show-current)" = chromie/context-memory
+git status --short --branch
+git diff --check
+probe=.chromie/acceptance/context-memory/harness_check.py
+if test -f "$probe"
+then
+  PYTHONPATH=. python "$probe"
+fi
+python -m pytest -q tests/test_situational_cognition.py tests/test_memory_activation.py \
+  tests/test_cognitive_gateway_modules.py tests/test_cognitive_gateway_regressions.py \
+  tests/test_cognitive_gateway_reflex.py tests/test_conversation_state.py \
+  tests/test_durable_profile_memory.py tests/test_social_cognition.py \
+  tests/test_soridormi_scene_perception.py tests/test_interaction_ledger.py \
+  tests/test_cognitive_runtime_orchestrator.py
+python scripts/general_ability_acceptance.py --mode level-a --evidence-dir .chromie/acceptance/context-memory/level-a-resume
 python scripts/check_repository_policies.py
 ./scripts/run_tests.sh
 python scripts/check_docs.py
 ```
 
-Inspect the existing primary inputs and delivery receipts before another live run.
-The feature retains eight main-only misses and five losses against the previous
-feature. The original dialogue, extension evaluation, voice and hardware work remain
-open for qualification.
+To repeat the separate synchronous decoder checks with the same local image,
+run this from the checkout root. The process has no network, GPU or model server.
+
+```bash
+set -e
+mounts=()
+for path in agent shared orchestrator benchmarks tests config capabilities tts asr
+do
+  mounts+=(-v "$PWD/$path:/source/$path:ro")
+done
+docker run --rm --pull=never --network none --runtime=runc --cap-drop ALL \
+  --security-opt no-new-privileges -e NVIDIA_VISIBLE_DEVICES=void -e CUDA_VISIBLE_DEVICES= \
+  -e PYTHONDONTWRITEBYTECODE=1 -e HF_HUB_OFFLINE=1 -e TRANSFORMERS_OFFLINE=1 \
+  -w /source --entrypoint python3 "${mounts[@]}" ab5368ff1306 \
+  -m pytest -p no:cacheprovider -q -rs \
+  tests/test_social_cognition.py::test_xgrammar_preserves_fresh_ids_after_hexadecimal_prefixes
+```

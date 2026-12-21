@@ -226,7 +226,7 @@ class CognitiveGatewayReflexTests(unittest.IsolatedAsyncioTestCase):
                 assistant.session_log = lambda *a, **k: None
                 assistant._log_goal_list = lambda *a, **k: None
                 assistant.maybe_session_done = lambda sid: events.append("done")
-                assistant.build_context = lambda sid: {
+                assistant.build_context = lambda sid, *, current_text=None: {
                     "conversation_id": state.conversation_id,
                     "history": state.get_history(),
                 }

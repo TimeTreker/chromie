@@ -941,8 +941,11 @@ def record_memory_updates(state: Any, sid: str | None, memory_updates: list[Any]
         # key replaces it. Without profile Memory it lasts for this conversation.
         key = str(update.get("key") or "")
         if update_type == "personal_fact" and key and str(update.get("text") or "").strip():
+            person = state.resolved_speaker()
+            if person is None:
+                continue
             state._store_explicit_memory_entries([person_fact_entry(
-                person_ref=state.speaker_person_refs[0], key=key, text=str(update["text"]), sid=sid,
+                person_ref=person, key=key, text=str(update["text"]), sid=sid,
                 durable=state._durable_memory.enabled)])
             continue
         if update_type not in {"pending_task", "task_status", "active_task"}:

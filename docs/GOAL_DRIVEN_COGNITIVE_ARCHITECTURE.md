@@ -1747,14 +1747,22 @@ even when its current detailed projection is in RAM and a durable summary is on 
 compare both tiers when deciding continuity; it never treats storage tier, lexical overlap or
 recency as proof of identity. UMI receives working Goal human meaning but not long-term Goal IDs;
 selectively activated long-term personal Memory may still provide ordinary human-level context.
-Planner does not manage either store.
-The default should be not to promote ordinary transient facts into durable
-Memory. Prompt availability is context-conditioned rather than a recent-N query: the
-existing owner derives bounded lexical/entity cues from the current user turn, open
-Goal/task context, and discourse focus, ranks matching retained Memory ahead of unrelated
-recent entries, then uses recency only as fallback/fill. This deterministic activation is
-not semantic authority, does not rewrite Memory, and does not justify a vector database or
-a second retrieval model by itself.
+The Host owns both stores. Ordinary transient facts stay in Working Memory.
+Two inputs can reuse this selection path without sharing authority.
+
+| Input | Capture and eligibility | Consumers |
+| --- | --- | --- |
+| Addressed turn | The pending utterance can cue recall before publication to history. Host assembles one context snapshot including any fresh, trusted local observations. Only admitted input becomes accepted dialogue. | The admitted turn and its snapshot reach UMI. Each role gets the Memory it is allowed to use. Planner still needs current evidence to assert physical state. |
+| Goal-free observation | The trusted event supplies subject references and its own audience. A missing audience cannot inherit disclosure from a previous turn. | Activation and SC share the filtered selection and bounded playback receipts. A superseded result cannot authorize delivery or a write. |
+
+[Context Assembly](COGNITIVE_GATEWAY.md#44-context-assembly--上下文组装)
+controls observation freshness and admission size. The
+[Memory owner](MEMORY_EXTRACTION.md#cognitive-projections-and-storage-lifetime)
+filters expiry and disclosure, ranks both tiers together, then fits whole
+entries to each role's budget. This procedure selects existing evidence without
+reinterpreting the request, changing remembered content or calling another model.
+The same contracts apply to a room and a cabin. Device control remains with the
+trusted execution path and each provider's own policy.
 
 `Experience` does not currently require a separate first-class store. Important or
 repeated outcomes may produce an experience candidate; selective Reflection may

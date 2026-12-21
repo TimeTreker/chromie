@@ -695,7 +695,15 @@ invalidates the handoff. Formal Social Cognition has no additional Memory author
 At conversation close, the authorized summary target independently judges whether an
 episode merits retention and which individual facts merit profile storage. Both may be empty.
 
-Storage lifetime and activation do not create semantic authority: a long-term item is not more
+The Host can reuse the same turn and Memory contracts across environments. A trusted
+local source can contribute a bounded observation to Situation with provenance and a
+freshness limit. It cannot declare who is listening, write a profile or authorize an effect.
+For each consumer, the Host applies visibility and lifetime rules before selecting relevant
+Memory. A new observation needs its own audience before it can see restricted facts.
+[Context Assembly](COGNITIVE_GATEWAY.md#44-context-assembly--上下文组装) owns capture and
+[Memory](MEMORY_EXTRACTION.md#cognitive-projections-and-storage-lifetime) owns selection.
+
+Storage lifetime and activation do not create semantic authority. A long-term item is not more
 true merely because it is durable, an active item is not necessarily current physical fact, and
 a working item is not less important merely because it is volatile. Activation considers current
 Goal/task, conversation, Situation/place/people/objects, relevance, recency, confidence and

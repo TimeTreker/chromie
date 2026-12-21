@@ -4,6 +4,8 @@ import json
 import unittest
 from datetime import datetime, timezone
 
+import pytest
+
 from orchestrator.runtime.cognitive_gateway import CognitiveGateway
 from orchestrator.runtime.cognitive_gateway_modules import (
     AttentionReview,
@@ -507,6 +509,90 @@ class CognitiveGatewayModuleTests(unittest.TestCase):
                 turn_envelope=envelope,
                 context_snapshot=snapshot,
             )
+
+
+def _observation(owner, *, relation="zone.temperature", value="22 C"):
+    from shared.chromie_contracts.situation import SituationInterpretation, SituationSourceRef
+
+    ref = SituationSourceRef(kind="perception", reference_id=f"sensor:{owner}", owner=owner)
+    row = SituationInterpretation(
+        interpretation_id=f"reading:{owner}", subject_ref=f"{owner}:left",
+        relation=relation, value=value, epistemic_status="established", source_refs=[ref.reference_id],
+    )
+    return ref, (row,)
+
+
+def test_independent_context_sources_are_fresh_bounded_and_snapshot_bound():
+    from datetime import timedelta
+    from shared.chromie_contracts.situation import SituationProjection
+
+    now = datetime(2026, 7, 27, tzinfo=timezone.utc)
+    observed = now - timedelta(milliseconds=500)
+    gateway = CognitiveGateway(clock=lambda: now)
+    for owner, age in (("home.room", 1000), ("vehicle.cabin", 500)):
+        gateway.context_assembly.register_perception_source(
+            owner, max_age_ms=age, read=lambda name=owner: (observed, *_observation(name)),
+        )
+    capture = gateway.capture("How warm is it?", session_id="first", conversation_id="c")
+    base = {"history": [{"text": "prior"}]}
+    first = gateway.assemble_context(capture, base)
+    scene = SituationProjection.model_validate(first.context["situation"])
+    assert [r.owner for r in scene.source_refs] == ["home.room", "vehicle.cabin"]
+    assert not scene.focus_goal_ids and not scene.audience_refs
+    assert [(r.source, r.age_ms, r.captured_at) for r in first.references if r.context_type == "situation"] == [
+        ("home.room", 500, observed), ("vehicle.cabin", 500, observed),
+    ]
+    now += timedelta(milliseconds=1)
+    second = gateway.assemble_context(capture, base)
+    assert [r.source for r in second.references if r.context_type == "situation"] == ["home.room"]
+    assert second.digest != first.digest
+    now += timedelta(seconds=1)
+    assert gateway.assemble_context(capture, base).context == base
+    assert "situation" not in base
+    assert len(first.context["situation"]["interpretations"]) == 2
+
+
+def test_optional_context_sources_cannot_supply_speaker_or_cross_owner_evidence(caplog):
+    from datetime import timedelta
+
+    now = datetime(2026, 7, 27, tzinfo=timezone.utc)
+    gateway = CognitiveGateway(clock=lambda: now)
+
+    def unavailable():
+        raise KeyError("private adapter details")
+
+    for owner, reader in (
+        ("future", lambda: (now + timedelta(seconds=1), *_observation("future"))),
+        ("wrong", lambda: (now, *_observation("stolen"))),
+        ("missing", lambda: None),
+        ("offline", unavailable),
+        ("speaker", lambda: (now, *_observation("speaker", relation="scene.current_speaker"))),
+        ("mixed", lambda: (now, _observation("mixed")[0], _observation("other")[1])),
+    ):
+        gateway.context_assembly.register_perception_source(owner, max_age_ms=1000, read=reader)
+    capture = gateway.capture("Hi", session_id="turn", conversation_id="c")
+    snapshot = gateway.assemble_context(capture, {"history": []})
+    assert snapshot.context == {"history": []}
+    assert "owner=offline omitted=KeyError" in caplog.text
+    assert "private adapter details" not in caplog.text
+    assert [r.context_type for r in snapshot.references] == ["history"]
+    with pytest.raises(ValueError, match="duplicate"):
+        gateway.context_assembly.register_perception_source("offline", max_age_ms=1, read=unavailable)
+
+
+def test_domain_context_cannot_crowd_out_authoritative_turn_state():
+    now = datetime(2026, 7, 27, tzinfo=timezone.utc)
+    gateway = CognitiveGateway(clock=lambda: now)
+    gateway.context_assembly.register_perception_source(
+        "vehicle", max_age_ms=1000, read=lambda: (now, *_observation("vehicle")),
+    )
+    capture = gateway.capture("Hi", session_id="turn", conversation_id="c")
+    context = {"history": ["x" * 262000]}
+    snapshot = gateway.assemble_context(capture, context)
+    assert snapshot.context == context
+    assert [r.context_type for r in snapshot.references] == ["history"]
+    with pytest.raises(ValueError, match="262144"):
+        gateway.assemble_context(capture, {"history": ["y" * 262144]})
 
 
 if __name__ == "__main__":

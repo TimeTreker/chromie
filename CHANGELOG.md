@@ -5,6 +5,12 @@ remains available in Git history.
 
 ## Unreleased
 
+### Scope context and Memory to the current turn and audience
+
+- Accept fresh, source-bound local observations in Context Assembly. Rank working
+  and profile entries together using the incoming words and preserve relevant
+  role matches under pressure. Isolate personal updates and Goal-free recall.
+
 ### Retain an ingress personal fact after same-turn formal playback
 
 - Join the originating fact proposal to the verified replacement reply for the same

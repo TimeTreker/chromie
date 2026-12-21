@@ -11,23 +11,15 @@ The current focus remains Goal-driven single-authority architecture.
 
 | Axis | Current evidence |
 | --- | --- |
-| Implementation | On the RTX 5090, primary UMI and its warmup use Gemma 4 12B on Basalt. Deep UMI and downstream roles use SGLang. SC can propose a lasting personal fact at ingress. Host binds it to its source speaker and the formal reply’s verified playback. The everyday suite includes 78 additional scenarios (184 total). |
-| Automatic verification | The combined revision passed 4,482 tests and 1,168 subtests, with five skips. Its SC and inference subset passed 356 tests and 204 subtests. The preceding startup cherry-pick passed 148 focused tests and 269 subtests. The earlier SC run passed 31 frozen SC requests through Schema, DTO and Host, and its matched Planner probes covered 13 requests across 12 scenarios. Current verification is retained in the [handoff](../HANDOFF.md#current-snapshot). |
-| Target validation | C81 passed in the earlier focused simulator replay. That SC candidate scored 97/128 across the common cases, versus 103/128 on the reference feature and 94/128 on the earlier main. Main-based startup separately proved a real Basalt warmup with all five services healthy. The 23/23 frozen interpretation result belongs to the evaluated runtime revision. [Retained inference measurements](ACCELERATOR_LATENCY_EVIDENCE.md#gemma-4-12b-on-basalt-for-primary-interpretation). |
-| Deployment state | The usual SC checkout includes main’s Basalt startup change. The earlier evaluation services were stopped. Whole-turn latency and current live voice qualification remain open. |
+| Implementation | On `chromie/context-memory`, Host admission can capture timestamped room or cabin observations and cue Memory with the pending words. Memory ranks both tiers under one limit. Personal updates and Goal-free disclosure are scoped. [Design and limits](MEMORY_EXTRACTION.md#cognitive-projections-and-storage-lifetime). |
+| Automatic verification | The local gate passed 176 benchmarks, 4,498 main tests, 1,168 subtests and 20 legacy Agent tests. Five skipped in Host Python and passed separately in the offline decoder image. Level A passed 45/45. [Local evidence](../HANDOFF.md#current-snapshot). |
+| Target validation | No live or physical run on this branch. The earlier C81 simulator replay and runtime measurements belong to separate revisions. Household identity, mixed audiences, vehicle input, current voice and target operation remain unqualified. |
+| Deployment state | Local feature worktree only. No new observer registered by default. Services, model profiles, hardware and the existing development checkout are unchanged. |
 
-The receipt and concurrent-work experiment completed 97/128 common live
-cases and 1/6 held-out cases. The selected feature remains at 103/128 and
-2/6, main at 94/128 and 2/6. A safety-critical cross-session answer excluded
-the candidate. Planner entity/property binding is ready for independent review
-of a small training pilot. The 24 references have no training approval.
-
-The working candidate now validates a same-turn replacement playback receipt
-before applying the original ingress personal fact to its source speaker. The
-live C81 case passed on a fresh conversation, versus 0/1 on main and on the
-selected feature. The new-session Planner cited the saved record. The first-turn
-Planner still cited scene perception for its acknowledgement. The independent
-close-summary candidate remains unqualified. With the same Gemma model and budgets, simulator user outcomes were 97/128 complete (main 94, selected 103) and 1/6 on the separate daily holdouts (both references 2/6). Both strict runs stopped at a service failure; diagnostic reruns covered the remaining inputs. The original ten inputs received terminal updates, although the final food question still got an inventory. On eight new two-turn holdouts main delivered 6/8 and this working candidate 3/8. An additional 64 evaluation-only cases passed local discovery (184 daily fixtures in the working tree, including the six separately retained holdouts); those 64 have no paired live score. The original Agent image was restored and all six evaluation services stopped.
+The owner authorized parallel development and local tests within existing
+responsibilities. Online, simulator and hardware tests remain paused. Earlier
+simulator scores (103/128 selected, 94/128 main, 97/128 later candidate) remain
+[reference evidence](../HANDOFF.md#retained-evidence). None qualifies this change.
 
 ## Social Cognition migration
 
@@ -66,9 +58,14 @@ This describes current intended ownership, not full conformance; see the open wo
 The [Roadmap](../ROADMAP.md#social-cognition-migration) owns delivery order.
 The [checkpoint](../DEVELOPMENT_CHECKPOINT.md) owns the active Issue and owner decisions.
 
-The primary startup route is implemented. Shared-GPU whole-turn latency and current physical voice proof remain open. Finish the remaining same-artifact provider
-and cognitive qualification in [the inference roadmap](../ROADMAP.md#pluggable-inference-runtime).
-On the everyday delivery branch the ordered work continues below.
+On the parallel branch, review local evidence and reconcile the three overlapping
+source files before integration. Rerun the focused tests, Level A and local gate on
+the combined revision. Preserve corrections, withdrawals and filtered history.
+Keep the deployment pause in effect until the owner lifts it.
+
+On the everyday delivery line the following blockers remain open. Shared-GPU
+latency and same-artifact provider qualification remain tracked in the
+[inference roadmap](../ROADMAP.md#pluggable-inference-runtime).
 
 1. Prevent ungrounded personal-safety assurances across sessions. In the
    rejected candidate C81, SC omitted an explicitly stated allergy, promised to

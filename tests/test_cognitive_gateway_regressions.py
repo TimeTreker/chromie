@@ -144,7 +144,7 @@ class CognitiveGatewayRegressionTests(unittest.IsolatedAsyncioTestCase):
                 assistant.get_http_session = MethodType(session, assistant)
                 assistant._handle_confirmation_reply = MethodType(not_confirmation, assistant)
                 assistant._try_apply_cognitive_runtime = MethodType(handled, assistant)
-                assistant.build_context = lambda sid: {"conversation_id": "rapid-inputs", "history": [
+                assistant.build_context = lambda sid, *, current_text=None: {"conversation_id": "rapid-inputs", "history": [
                     {"role": "user", "text": row["text"], "sid": row["sid"]}
                     for row in assistant.conversation_state.accepted_turns]}
                 assistant._log_goal_list = lambda *args, **kwargs: None
@@ -217,6 +217,8 @@ class CognitiveGatewayRegressionTests(unittest.IsolatedAsyncioTestCase):
                 def build_context(
                     self: VoiceAssistant,
                     sid: str,
+                    *,
+                    current_text: str | None = None,
                 ) -> dict[str, Any]:
                     del self, sid
                     return {
@@ -343,7 +345,7 @@ class CognitiveGatewayRegressionTests(unittest.IsolatedAsyncioTestCase):
             )
             return True
 
-        def build_context(self: VoiceAssistant, sid: str) -> dict[str, Any]:
+        def build_context(self: VoiceAssistant, sid: str, *, current_text: str | None = None) -> dict[str, Any]:
             del self, sid
             return {"conversation_id": "conversation-confirm", "history": []}
 
@@ -394,6 +396,54 @@ class CognitiveGatewayRegressionTests(unittest.IsolatedAsyncioTestCase):
             "cognitive_gateway.attention_review_model",
         )
         self.assertEqual(calls["core"], 0)
+
+
+def test_turn_memory_uses_captured_words_before_publication():
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+    from orchestrator.runtime.conversation_state import ConversationStateManager
+    from orchestrator.runtime.memory import MemoryEntry
+    from shared.chromie_contracts.memory import role_memory_entries
+
+    host = bare_voice_assistant()
+    host.cognitive_runtime_mode = "apply"
+    host.cognitive_evidence = SimpleNamespace(record_gateway=lambda *args, **kwargs: None)
+    host.is_playing_audio = False
+    host.action_dry_run = False
+    host.mind = SimpleNamespace(context=lambda: {})
+    host.sessions = _Sessions("current")
+    host._interaction_engagement_context = lambda *_args, **_kwargs: {}
+    host._log_goal_list = lambda *args, **kwargs: None
+    host.session_log = lambda *args, **kwargs: None
+    host.get_http_session = AsyncMock(return_value=object())
+    host._handle_confirmation_reply = AsyncMock(return_value=False)
+    host._try_apply_cognitive_runtime = AsyncMock(return_value=True)
+    state = host.conversation_state = ConversationStateManager()
+    state.record_accepted_user_turn("earlier", "ambient music")
+    for topic in ["cabin", *[f"music {index}" for index in range(16)]]:
+        state._memory_store.add(MemoryEntry(scope="session", kind="preference", key=topic, text=topic))
+    calls = []
+
+    class Agent:
+        async def review_attention(self, session, *, request):
+            assert [row["text"] for row in state.get_history()] == ["ambient music"]
+            return AttentionReviewResult(turn_id=request.turn_id, session_id=request.session_id,
+                context_digest=request.context_digest, disposition="admit", speech_act="request",
+                confidence=1, source="test", reason="explicit request")
+
+        async def interpret_turn(self, session, *, turn_envelope, context_snapshot):
+            calls.append(context_snapshot.context)
+            return CoreInterpretationResult(turn_id=turn_envelope.turn_id, session_id="current",
+                confidence=1, language="en-US",
+                responsibilities=[{"local_ref": "r1", "outcome": "cabin", "confidence": 1}])
+
+    host.agent_client = Agent()
+    asyncio.run(host.handle_routed_text("cabin", "current", channel="text"))
+    host._try_apply_cognitive_runtime.assert_awaited_once()
+    [snapshot] = calls
+    assert [row["text"] for row in snapshot["history"]] == ["ambient music"]
+    assert role_memory_entries(snapshot, role="umi")[0]["key"] == "cabin"
+    assert [row["text"] for row in state.get_history()] == ["ambient music", "cabin"]
 
 
 if __name__ == "__main__":

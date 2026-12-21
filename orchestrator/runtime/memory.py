@@ -9,6 +9,7 @@ import os
 import re
 import time
 from collections import deque
+from collections.abc import Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -55,6 +56,20 @@ def _normalized_refs(value: Iterable[str] | None, *, limit: int = 16) -> list[st
     return out
 
 
+def resolved_audience(value: Iterable[str] | None) -> list[str]:
+    """A partial, truncated or malformed audience cannot establish disclosure."""
+    if not isinstance(value, Iterable) or isinstance(value, (str, bytes, Mapping)):
+        return []
+    refs: dict[str, None] = {}
+    for ref in value:
+        if not isinstance(ref, str) or not ref or len(ref) > 160 or ref != " ".join(ref.split()):
+            return []
+        refs[ref] = None
+        if len(refs) > 16:
+            return []
+    return list(refs)
+
+
 def _memory_prompt_visible(
     entry: dict[str, Any],
     *,
@@ -73,11 +88,7 @@ def _memory_prompt_visible(
     if scope in {"legacy_context", "public", "self_context"}:
         return True
     if scope == "shared_with_audience":
-        allowed = {
-            compact_text(str(item), limit=160)
-            for item in entry.get("audience_refs") or []
-            if compact_text(str(item), limit=160)
-        }
+        allowed = set(resolved_audience(entry.get("audience_refs")))
         return bool(audience_refs) and audience_refs.issubset(allowed)
     return False
 
@@ -108,23 +119,23 @@ def _activation_tokens(values: Iterable[str]) -> set[str]:
     a second model call.
     """
 
-    tokens: set[str] = set()
+    tokens: dict[str, None] = {}
     for raw in list(values)[:32]:
         value = compact_text(str(raw or ""), limit=320).casefold()
         if not value:
             continue
         for token in re.findall(r"[a-z0-9_][a-z0-9_.:-]*", value):
             if len(token) >= 2:
-                tokens.add(token[:80])
+                tokens.setdefault(token[:80])
         cjk = "".join(
             char
             for char in value
             if "\u3400" <= char <= "\u9fff"
         )
         for index in range(max(0, len(cjk) - 1)):
-            tokens.add(cjk[index : index + 2])
+            tokens.setdefault(cjk[index : index + 2])
         if len(cjk) == 1:
-            tokens.add(cjk)
+            tokens.setdefault(cjk)
         if len(tokens) >= 96:
             break
     return set(list(tokens)[:96])
@@ -135,7 +146,7 @@ def _memory_prompt_activation_score(
     *,
     activation_tokens: set[str],
     activation_subject_refs: set[str],
-) -> float:
+) -> tuple[int, float]:
     text_tokens = _activation_tokens(
         [
             str(entry.get("kind") or ""),
@@ -154,12 +165,12 @@ def _memory_prompt_activation_score(
     }
     subject_overlap = activation_subject_refs & subject_refs
     if not overlap and not subject_overlap:
-        return 0.0
+        return 0, 0.0
     confidence = max(0.0, min(1.0, float(entry.get("confidence") or 0.0)))
     return (
+        len(subject_overlap),
         float(len(overlap))
         + (2.0 * len(key_overlap))
-        + (16.0 * len(subject_overlap))
         + (0.1 * confidence)
     )
 
@@ -183,7 +194,7 @@ def rank_memory_prompt_entries(
     bounded_limit = max(0, int(limit))
     if bounded_limit == 0:
         return []
-    resolved_audience_refs = set(_normalized_refs(audience_refs, limit=16))
+    resolved_audience_refs = set(resolved_audience(audience_refs))
     items = [
         dict(item)
         for item in entries
@@ -202,7 +213,7 @@ def rank_memory_prompt_entries(
     if not activation_tokens and not resolved_subject_refs:
         return items[-bounded_limit:]
 
-    ranked: list[tuple[float, int, dict[str, Any]]] = []
+    ranked: list[tuple[tuple[int, float], int, dict[str, Any]]] = []
     unmatched: list[tuple[int, dict[str, Any]]] = []
     for index, item in enumerate(items):
         score = _memory_prompt_activation_score(
@@ -210,19 +221,42 @@ def rank_memory_prompt_entries(
             activation_tokens=activation_tokens,
             activation_subject_refs=resolved_subject_refs,
         )
-        if score > 0:
+        if score > (0, 0.0):
             ranked.append((score, index, item))
         else:
             unmatched.append((index, item))
     ranked.sort(key=lambda row: (row[0], row[1]), reverse=True)
-    selected = [item for _score, _index, item in ranked[:bounded_limit]]
+    # Preserve relevance order, including exact Situation subjects. In a full
+    # shared window, reserve the best matching entry for each represented
+    # role before filling the remaining slots. Unmatched rows get no quota.
+    chosen = set(range(min(len(ranked), bounded_limit)))
+    if len(ranked) > bounded_limit and bounded_limit >= 3:
+        covered: set[str] = set()
+        reserved: set[int] = set()
+        for position, (_score, _index, item) in enumerate(ranked):
+            roles = set(resolve_memory_cognitive_roles(
+                kind=str(item.get("kind") or "note"),
+                cognitive_roles=item.get("cognitive_roles"),
+            ))
+            if roles - covered:
+                reserved.add(position)
+                covered.update(roles)
+            if len(covered) == 3:
+                break
+        chosen = reserved.union(sorted(chosen - reserved)[:bounded_limit - len(reserved)])
+    selected = [ranked[i][2] for i in sorted(chosen)]
     if len(selected) < bounded_limit:
         selected.extend(
             item
             for _index, item in reversed(unmatched)
             if item not in selected
         )
-    return selected[:bounded_limit]
+    selected = selected[:bounded_limit]
+    logger.debug(
+        "memory_activation visible=%d matched=%d selected=%d capacity=%d",
+        len(items), len(ranked), len(selected), bounded_limit,
+    )
+    return selected
 
 
 @dataclass
@@ -259,7 +293,7 @@ class MemoryEntry:
         self.subject_refs = _normalized_refs(self.subject_refs)
         self.source_person_refs = _normalized_refs(self.source_person_refs)
         self.source_ref_ids = _normalized_refs(self.source_ref_ids)
-        self.audience_refs = _normalized_refs(self.audience_refs)
+        self.audience_refs = resolved_audience(self.audience_refs)
         self.cognitive_roles = list(
             resolve_memory_cognitive_roles(
                 kind=self.kind,
@@ -303,7 +337,17 @@ class MemoryEntry:
             scoped_key = self.key
             if self.key and self.relation == SELF_FACT_RELATION:
                 scoped_key = json.dumps([self.key, self.subject_refs, self.audience_refs], separators=(",", ":"))
+            elif self.is_relational:
+                scoped_key = json.dumps(
+                    [self.key or self.text.casefold(), self.disclosure_identity()],
+                    separators=(",", ":"),
+                )
             self.id = _memory_id(self.scope, self.kind, identity_text, scoped_key)
+
+    def disclosure_identity(self) -> tuple[Any, ...]:
+        """Keyed updates and duplicate evidence must refer to the same people."""
+        return (self.relation, self.disclosure_scope, sorted(self.subject_refs or []),
+                sorted(self.audience_refs or []), sorted(self.source_person_refs or []))
 
     @property
     def is_relational(self) -> bool:
@@ -421,9 +465,7 @@ class MemoryStore:
                     existing.scope == entry.scope
                     and existing.kind == entry.kind
                     and existing.key == entry.key
-                    and (SELF_FACT_RELATION not in (existing.relation, entry.relation)
-                         or (existing.relation == entry.relation and existing.subject_refs == entry.subject_refs
-                             and existing.audience_refs == entry.audience_refs))
+                    and existing.disclosure_identity() == entry.disclosure_identity()
                 ):
                     entry.id = existing.id
                     entry.created_ms = existing.created_ms
@@ -433,6 +475,8 @@ class MemoryStore:
                     return
         for existing in self._entries:
             if existing.id == entry.id:
+                if existing.disclosure_identity() != entry.disclosure_identity():
+                    raise ValueError("memory identifier crosses disclosure scopes")
                 existing.confidence = max(existing.confidence, entry.confidence)
                 existing.merge_source(
                     sid=entry.source_sids[-1] if entry.source_sids else None,
@@ -773,28 +817,27 @@ class ProtectedDurableMemoryStore:
 
 
 class MemoryPromptBuilder:
+    @staticmethod
     def build(
-        self,
-        store: MemoryStore,
-        *,
-        limit: int = 8,
-        activation_texts: Iterable[str] | None = None,
-        activation_subject_refs: Iterable[str] | None = None,
-        audience_refs: Iterable[str] | None = None,
-    ) -> dict[str, Any]:
-        entries = store.prompt_entries(
-            limit=limit,
-            activation_texts=activation_texts,
-            activation_subject_refs=activation_subject_refs,
-            audience_refs=audience_refs,
+        store: MemoryStore, profile: ProtectedDurableMemoryStore, *, activation_texts: list[str], audience_refs: list[str],
+        activation_subject_refs: list[str] | None = None, limit: int = 12,
+    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        """Rank once across both bounded tiers, without reversing already ranked ties."""
+        working = store.prompt_entries(
+            limit=store.max_entries, audience_refs=audience_refs,
         )
-        return {
-            "summary": (
-                "\n".join(f"- {entry['text']}" for entry in entries if entry.get("text"))
-                or "None"
-            ),
-            "entries": entries,
-        }
+        durable = profile.prompt_entries(
+            limit=profile.store.max_entries, audience_refs=audience_refs,
+        )
+        for entry in working:
+            entry.update(memory_tier="working", memory_backing="ram")
+        for entry in durable:
+            entry.update(memory_tier="long_term", memory_backing="disk")
+        selected = rank_memory_prompt_entries(
+            [*durable, *working], activation_texts=activation_texts, audience_refs=audience_refs,
+            activation_subject_refs=activation_subject_refs, limit=limit,
+        )
+        return selected, durable
 
 
 class MemoryExtractor:
@@ -955,7 +998,9 @@ class MemoryExtractor:
             subject_refs = self._ref_list(item.get("subject_refs"))
             source_person_refs = self._ref_list(item.get("source_person_refs"))
             source_ref_ids = self._ref_list(item.get("source_ref_ids"))
-            audience_refs = self._ref_list(item.get("audience_refs"))
+            audience_refs = resolved_audience(item.get("audience_refs"))
+            if item.get("audience_refs") and not audience_refs:
+                continue
             structured_social = bool(
                 kind in _RELATIONAL_MEMORY_KINDS
                 or relation

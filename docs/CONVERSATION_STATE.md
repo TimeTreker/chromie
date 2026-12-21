@@ -150,7 +150,19 @@ already-typed owner outputs such as structured extracted-memory metadata, truste
 Runtime outcomes, Reflection-approved local lessons, and explicitly consent-bound
 profile updates. The Host may validate/store those records but must not infer a
 preference, fact, or durable memory instruction from keywords or raw text. Keyed
-entries with the same `scope`, `kind`, and `key` revise the retained entry.
+updates revise a record only within the [same disclosure scope](MEMORY_EXTRACTION.md#cognitive-projections-and-storage-lifetime).
+Personal writes and deletion require one resolved speaker. The default primary
+person remains a single-household assumption. Shared installations require
+trusted speaker and audience identification before enabling personal data.
+
+For ordinary ingress, `snapshot(current_text=...)` uses the pending words only to
+rank eligible Memory. It leaves the latest accepted turn, transcript and profile
+untouched. Without pending words the latest user turn supplies the cue. For a
+Goal-free observation, `activated_memory_context` uses the supplied subjects and
+audience. Host builds both cognitive requests from this selection and excludes
+the previous speaker's nested session, task and dialogue projections. The
+interaction ledger supplies speech state, Activity IDs and Situation signatures
+to these requests. Prior words and claims stay in the Host for delivery checks.
 
 This is separate from the durable mind and experience layer documented in
 [`CHROMIE_MIND.md`](CHROMIE_MIND.md). Session memory tracks the current

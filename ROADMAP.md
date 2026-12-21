@@ -323,11 +323,25 @@ Each widening requires explicit stop/recovery proof and operator rollback.
 
 ## Later work
 
-- richer perception and social-attention providers;
-- durable memory with explicit consent, retention, inspection, and deletion;
-- additional local information providers;
-- provider-neutral multi-robot capability composition;
-- publication and signed release artifacts after a release target exists.
+The local branch exercises [Context Assembly](docs/COGNITIVE_GATEWAY.md#44-context-assembly--上下文组装)
+with synthetic room and cabin readings and [Memory](docs/MEMORY_EXTRACTION.md)
+with scoped profiles. After the existing qualification gates, use the following
+evidence before expanding this work.
+
+1. Replay frozen multi-turn household and cabin cases with speaker changes,
+   corrections, unavailable sources and time jumps. Measure relevant-record recall
+   by role, bytes, tokenizer usage and capture latency. Any cross-audience
+   disclosure, stale activation or unauthorized effect blocks rollout.
+2. Require trusted identity, complete audience and retention/deletion tests before
+   shared installations. Qualify real adapters independently. A vehicle provider
+   would also need its own execution permissions, state checks and effect receipts.
+3. Measure retrieval misses and contention before evaluating semantic indexing
+   or a transactional store. A new backend must honor the same selection, expiry,
+   inspection and deletion rules, including after restart. Wider episodic retention
+   needs a separate owner decision.
+
+Other later work covers local information providers, provider-neutral multi-robot
+composition and signed release artifacts once a release target exists.
 
 ## Anti-drift review
 

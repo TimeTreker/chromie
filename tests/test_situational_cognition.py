@@ -828,3 +828,100 @@ async def test_environment_nonverbal_sc_uses_existing_soridormi_expression_runti
     assert request.capability_id == "soridormi.blink_eyes"
     assert request.metadata["anchor_id"] == "wordless"
     assert request.metadata["source_goal_ids"] == []
+
+
+@pytest.mark.parametrize("audience", [[], ["person:guest"], ["person:owner", "person:guest"], ["person:owner"]])
+def test_situation_reprojects_all_memory_for_the_observed_audience(audience):
+    from orchestrator.runtime.conversation_state import ConversationStateManager
+    from orchestrator.runtime.memory import person_fact_entry
+    from orchestrator.runtime.interaction_ledger import InteractionLedger
+
+    observation = goal_free_observation(audience_refs=audience)
+    opportunity = derive_situation_revision_opportunity(observation)
+    assert opportunity is not None
+    state = ConversationStateManager()
+    state.speaker_person_refs = ["person:owner"]
+    state._memory_store.add(person_fact_entry(
+        person_ref="person:owner", key="drink", text="owner-only preference", sid="turn-1", durable=False,
+    ))
+    prior = state.session_memory()
+    assert "owner-only preference" in prior["memory_summary"]
+    calls = []
+
+    class Agent:
+        async def resolve_cognitive_activation(self, _session, *, request, timeout_ms):
+            calls.append(request.model_dump_json())
+            return activation_for(request, "social_cognition")
+
+        async def resolve_social_cognition(self, _session, *, request, timeout_ms):
+            calls.append(request.model_dump_json())
+            return SocialCognitionResolution(
+                request_id=request.request_id, snapshot_digest=request.snapshot_digest(), model_call_count=1,
+                disposition="silence", activities=[], reason_summary="Nothing to say.",
+            )
+
+    host = bare_voice_assistant()
+    host.agent_client = Agent()
+    host.cognitive_runtime_policy = CognitiveRuntimePolicy(mode="apply", planner_timeout_ms=3000)
+    ledger = InteractionLedger()
+    ledger.record_playback_event({
+        "session_id": "c", "event_id": "speech", "status": "playback_completed",
+        "text": "unscoped prior wording", "claims": ["unscoped prior claim"],
+        "communicative_activity_ids": ["delivered-act"],
+    })
+    host.cognitive_runtime = SimpleNamespace(interaction_ledger=ledger)
+    host.sessions = SimpleNamespace(current_sid=None)
+    host.session_log = lambda *_args, **_kwargs: None
+    host.conversation_state = state
+    host.build_context = lambda _sid: {"session_memory": prior, "mind": {}, "conversation_id": "c"}
+    host.get_http_session = lambda: asyncio.sleep(0, result=object())
+    host._delivered_turn_speech_events = lambda _sid: []
+    asyncio.run(resolve_goal_free_situation_response(
+        host, observation=observation, opportunity=opportunity, session_id=None, language="en",
+    ))
+    assert len(calls) == 2
+    assert ["unscoped prior" in call for call in calls] == [False, False]
+    assert all("delivered-act" in call and "playback_completed" in call for call in calls)
+    assert ledger.context("c").already_spoken[0]["text"] == "unscoped prior wording"
+    assert [("owner-only preference" in call) for call in calls] == [audience == ["person:owner"]] * 2
+    assert "owner-only preference" in prior["memory_summary"]
+
+
+def test_a_new_goal_free_source_cannot_borrow_an_earlier_audience():
+    earlier = goal_free_observation(audience_refs=["person:owner"])
+    current = goal_free_observation(revision=2)
+    fresh = build_trusted_goal_free_situation_observation(
+        context={"situation": earlier.projection.prompt_projection()},
+        turn_id="second", source_id=current.source_id, source_revision=2,
+        source=current.projection.source_refs[0],
+        interpretations=current.projection.interpretations,
+    )
+    assert fresh.projection.audience_refs == []
+
+
+@pytest.mark.asyncio
+async def test_superseded_situation_stops_before_sending_social_context():
+    from unittest.mock import AsyncMock
+    from orchestrator.runtime.conversation_state import ConversationStateManager
+
+    host = bare_voice_assistant()
+    host.cognitive_runtime_policy = CognitiveRuntimePolicy(mode="apply", planner_timeout_ms=3000)
+    host.cognitive_runtime = SimpleNamespace(interaction_ledger=None)
+    host.session_log = lambda *_args, **_kwargs: None
+    host.conversation_state = ConversationStateManager()
+    host.build_context = lambda _sid: {"conversation_id": "example"}
+    host.get_http_session = AsyncMock(return_value=object())
+    first, second = goal_free_observation(), goal_free_observation(revision=2)
+    opportunity = derive_situation_revision_opportunity(first)
+
+    async def activate(_session, *, request, timeout_ms):
+        host._social_situation_revisions[first.source_id] = (2, second.projection.digest)
+        return activation_for(request, "social_cognition")
+
+    social = AsyncMock()
+    host.agent_client = SimpleNamespace(resolve_cognitive_activation=activate, resolve_social_cognition=social)
+    result = await resolve_goal_free_situation_response(
+        host, observation=first, opportunity=opportunity, session_id=None, language="en",
+    )
+    assert result is None
+    social.assert_not_awaited()

@@ -918,8 +918,8 @@ class VoiceAssistant:
                     ),
                 )
 
-    def build_context(self, session_id: str | None) -> dict[str, Any]:
-        conversation = self.conversation_state.snapshot()
+    def build_context(self, session_id: str | None, *, current_text: str | None = None) -> dict[str, Any]:
+        conversation = self.conversation_state.snapshot(current_text=current_text)
         mind_context = self.mind.context()
         return {
             "is_speaking": self.is_playing_audio,

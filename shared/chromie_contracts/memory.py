@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 
 from typing import Any, Literal, cast
 
@@ -150,12 +151,16 @@ def role_memory_entries(
             # explicit cognitive projection. This is not a second semantic path:
             # extracted_memory already contains the same relevance-ranked entries.
             entries = memory.get("extracted_memory", [])
+    activated = entries if isinstance(entries, list) else []
     entries = project_active_memory_for_role(
-        entries if isinstance(entries, list) else [],
+        activated,
         role=role,
     )
     selected: list[dict[str, Any]] = []
     budget = 2400 if role == "umi" else 4800
+    capacity = 4 if role == "umi" else 8
+    size = 2  # JSON array brackets
+    oversized = 0
     fields = (
         "id", "scope", "kind", "key", "text", "confidence", "relation",
         "subject_refs", "source_person_refs", "source_ref_ids", "source_turn_ids",
@@ -167,11 +172,18 @@ def role_memory_entries(
         if not isinstance(entry, dict) or not entry.get("text"):
             continue
         item = {key: entry[key] for key in fields if key in entry}
-        encoded = json.dumps([*selected, item], ensure_ascii=False, separators=(",", ":"))
-        if len(encoded) <= budget:
-            selected.append(item)
-        if len(selected) >= (4 if role == "umi" else 8):
+        cost = len(json.dumps(item, ensure_ascii=False, separators=(",", ":"))) + int(bool(selected))
+        if size + cost > budget:
+            oversized += 1
+            continue
+        selected.append(item)
+        size += cost
+        if len(selected) >= capacity:
             break
+    logging.getLogger(__name__).debug(
+        "memory_projection role=%s active=%d eligible=%d selected=%d oversized=%d chars=%d budget=%d",
+        role, len(activated), len(entries), len(selected), oversized, size, budget,
+    )
     return selected
 
 

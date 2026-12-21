@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from .cognitive_gateway_modules.context_assembly import ContextAssembly
-
 import asyncio
 import hashlib
 import json
@@ -11,6 +9,7 @@ from typing import Any, Iterable
 from pydantic import ValidationError
 
 from shared.chromie_contracts.social_cognition import SocialCognitionRequest, SocialCognitionResolution
+from orchestrator.runtime.memory import resolved_audience
 from orchestrator.runtime.cognitive_activation import (
     activation_requested,
     resolve_cognitive_activation,
@@ -343,7 +342,7 @@ def build_situation_projection(
         revision=max(1, int(revision)),
         focus_goal_ids=selected_goals,
         discourse_focus_ids=_unique(discourse_focus[-8:], limit=8),
-        audience_refs=_unique(retained_audience_refs, limit=16),
+        audience_refs=resolved_audience(retained_audience_refs),
         unresolved_conditions=conditions,
         source_refs=bounded_sources,
         interpretations=bounded_interpretations,
@@ -492,7 +491,7 @@ def build_trusted_goal_free_situation_observation(
         context=context,
         turn_id=turn_id,
         focus_goal_ids=[],
-        audience_refs=audience_refs,
+        audience_refs=resolved_audience(audience_refs),
         revision=max(1, int(source_revision)),
         source_refs=[source],
         interpretations=supplied,
@@ -709,6 +708,25 @@ async def apply_goal_free_situation_opportunity(
     return await deliver(response, session_id=session_id, detached_delivery=True)
 
 
+def _situation_delivery_context(ledger: dict[str, Any]) -> dict[str, Any]:
+    """Keep delivery identity and state without replaying another audience's words."""
+    return {
+        key: [
+            {
+                "event_type": row["event_type"],
+                "state": row["state"],
+                "metadata": {
+                    name: value for name, value in row["metadata"].items()
+                    if name in {"communicative_activity_ids", "situation_signature"}
+                },
+            }
+            for row in ledger.get(key, [])
+            if row["event_type"].startswith("speech_")
+        ]
+        for key in ("events", "already_spoken", "pending_speech")
+    }
+
+
 async def resolve_goal_free_situation_response(
     host: Any,
     *,
@@ -760,7 +778,10 @@ async def resolve_goal_free_situation_response(
         return None
     revisions[observation.source_id] = identity
 
-    context = ContextAssembly.project_context(host.build_context(session_id))
+    # A Situation has its own audience. The last addressed turn's nested
+    # session, task and history copies are not authorized for that audience.
+    prior = host.build_context(session_id)
+    context = {key: prior[key] for key in ("conversation_id", "mind") if key in prior}
     context["situation"] = observation.projection.prompt_projection()
     context["cognitive_opportunity"] = opportunity.prompt_projection()
     situation_activation_texts: list[str] = []
@@ -784,6 +805,9 @@ async def resolve_goal_free_situation_response(
         audience_refs=list(observation.projection.audience_refs),
         limit=12,
     )
+    context["session_memory"] = {
+        "active_memory": {"kind": "relevance_projection", "entries": relational_memory["entries"]},
+    }
     context["memory_summary"] = relational_memory["summary"]
     context["extracted_memory"] = relational_memory["entries"]
     context["relational_memory_selection"] = relational_memory["selection"]
@@ -799,11 +823,10 @@ async def resolve_goal_free_situation_response(
         or "goal-free-situation"
     ).strip()
     if interaction_ledger is not None:
-        context["interaction_context"] = interaction_ledger.context(
-            ledger_scope,
-            goal_ids=[],
-            turn_id=observation.observation_id,
-        ).model_dump(mode="json")
+        receipts = interaction_ledger.context(
+            ledger_scope, goal_ids=[], turn_id=observation.observation_id,
+        )
+        context["interaction_context"] = _situation_delivery_context(receipts.model_dump(mode="json"))
 
     # Whether this trusted Goal-free state change deserves a social cognition pass is
     # itself model-owned. Runtime supplies only the structurally legal authority plus
@@ -833,6 +856,9 @@ async def resolve_goal_free_situation_response(
         )
         return None
 
+    if revisions.get(observation.source_id) != identity:
+        return None
+
     # Semantic relevance, non-interruption, relationship meaning, and exact outward
     # response remain Social Cognition authority after activation.
     request = SocialCognitionRequest(
@@ -855,6 +881,8 @@ async def resolve_goal_free_situation_response(
         )
         return None
     session = await host.get_http_session()
+    if revisions.get(observation.source_id) != identity:
+        return None
     started_ms = now_ms()
     resolution = await cognition_call(
         session,

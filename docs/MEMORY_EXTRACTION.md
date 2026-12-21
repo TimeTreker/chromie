@@ -5,8 +5,8 @@
 Implemented. The host Orchestrator has bounded `MemoryEntry`, `MemoryStore`,
 `MemoryExtractor`, and `MemoryPromptBuilder` support. `ConversationStateManager`
 exposes `memory_summary` and `extracted_memory`, records typed task/context and
-trusted Runtime outcome memory, and keeps explicitly consent-bound profile Memory
-in protected owner-local storage. Relational Memory extends the same entry with bounded relational
+trusted Runtime outcome memory, and keeps permitted profile facts in protected
+owner-local storage under the [Charter](PROJECT_CHARTER.md) retention rules. Relational Memory extends the same entry with bounded relational
 provenance (`relation`, `subject_refs`, `source_person_refs`, `audience_refs`, and
 `disclosure_scope`) without adding a SocialGraph or relationship-memory service. Prompt
 selection is current-context-conditioned: the latest user turn, open Goal/task context,
@@ -118,17 +118,40 @@ not make the user's meaning unresolved. A clear requirement to observe again can
 fulfilled by substituting an older remembered result. Memory never grants execution
 authority, changes accepted meaning or substitutes remembered intent for completed Work.
 
+The Host uses the same selection procedure for ordinary turns and trusted observations.
+
+1. Prune expired records. Filter both bounded stores by the current audience before
+   ranking. A missing, malformed or over-capacity audience (over 16 distinct references)
+   cannot unlock a shared record. The trusted caller must establish completeness.
+2. Rank eligible profile and working entries together once. Exact subject overlap
+   sorts ahead of any number of word matches. Then compare shared terms, matching
+   key terms and confidence. Ties prefer later input rows. Up to 96 distinct lexical
+   cues are taken in encounter order. These cues select existing records only.
+3. Keep at most 12 entries on the standard path. When matches overflow a window of
+   at least three slots, reserve the best match for each represented role, counting
+   a shared match once. Fill remaining slots in rank order, then use recent rows
+   from the combined input when there are too few matches. A selected record still
+   needs to fit the consumer's budget.
+
+Keyed revision requires the same scope, kind, key, relation, disclosure policy,
+subjects, source people and allowed audience. A repeated identifier cannot merge
+provenance across those boundaries. An identified person's existing profile ID
+survives an update. Unresolved speakers cannot write or clear a personal profile.
+
 `role_memory_context` projects only the already activated, disclosure-filtered
 `session_memory.active_memory.entries`, then applies the entry's cognitive-role projection. UMI
 receives at most four whole meaning-scoped entries within 2,400 characters; GA and both Planner
 depths receive at most eight within 4,800 characters.
-Oversized entries are omitted whole, never cut into invalid JSON. Source IDs, confidence,
+The budget counts the compact JSON array including commas and brackets. Skip an
+oversized entry whole and continue checking later entries. Debug logs report match
+counts, role, selected count, oversize skips and character usage without fact text
+or identifiers. Source IDs, confidence,
 scope, persistence policy, consent and expiry travel with the selected entry; raw stores,
 summary text and verified-tool indexes do not become a second source of facts.
 
 Short/long relevance and volatile/persistent storage are separate axes. Ephemeral Memory
 uses the existing conversation/TTL boundaries. Protected durable profile Memory retains
-its existing explicit-consent, expiry, forget and clear rules. A long-running Goal does
+the existing personal-fact, explicit-consent, expiry, forget and clear rules. A long-running Goal does
 not automatically promote Memory into persistent storage, and using historical Memory
 for UMI does not change UMI's current-turn WHAT authority. No new memory service or
 persistence default is introduced by these projections.
@@ -326,9 +349,8 @@ Memory is interpretive context, not authority.
 - Runtime evidence may update task outcome memory; model speech alone may not.
 - Contradictory new evidence should revise or expire stale memory rather than
   stacking duplicate statements.
-- Structured memory updates with the same `scope`, `kind`, and `key` replace
-  the prior entry, so corrections can update prompt memory without replaying
-  stale facts.
+- Apply corrections only within the [record identity above](#cognitive-projections-and-storage-lifetime).
+  A second person can have an independent preference under the same key.
 - Sensitive or durable memory must remain opt-in until retention, deletion,
   encryption, and review behavior are defined.
 - Reflection may propose experience/calibration from trusted terminal evidence, but

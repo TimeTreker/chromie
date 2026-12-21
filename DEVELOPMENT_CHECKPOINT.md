@@ -21,87 +21,54 @@ observed identities and verification commands.
 
 ## Active Issue — everyday live-cohort root-cause repairs
 
-The working SC changes from reference `adf1c0a9d` now follow the Basalt startup cherry-pick `c97c68081`. Preserve WHAT-only UMI,
-Goal identity, Planner ownership of Work, SC wording and all 28 role budgets.
-
-Ingress SC can propose a lasting fact in its primary call. If a formal same-turn
-reply supersedes unheard ingress speech, Host can keep that proposal after verified
-playback for the original person. The C81 live replay persisted the allergy and
-retrieved its exact record in the next conversation. Both previous arms missed it.
-The close-summary experiment remains separate (16/19 profile decisions, zero
-usable summary bodies). With the same Gemma model and budgets, simulator user outcomes were 97/128 complete (main 94, selected 103) and 1/6 on the separate daily holdouts (both references 2/6). Both strict runs stopped at a service failure; diagnostic reruns covered the remaining inputs. The original ten inputs received terminal updates, although the final food question still got an inventory. On eight new two-turn holdouts main delivered 6/8 and this working candidate 3/8. An additional 64 evaluation-only cases passed local discovery (184 daily fixtures in the working tree, including the six separately retained holdouts); those 64 have no paired live score. The original Agent image was restored and all six evaluation services stopped.
+The owner approved a parallel local branch for the existing cross-session and
+context work. The ordinary delivery order is unchanged. Online services, live
+model and simulator runs, physical audio and hardware checks remain paused.
+Keep UMI responsible for WHAT, GA for association, Planner for Work, SC for
+wording and the Host for trusted capture, retention and delivery checks.
 
 ## Resume point — Planner grounding and cross-session safety
 
-Retain the 103/128 feature (main 94/128). The exact-record citation experiment
-scored 95/128. The later receipt and concurrent-work experiment scored
-97/128 and 1/6 on the separate holdout. The original replay delivered
-one water bottle and one milk bottle and answered the follow-up. It still
-gave two milk delivery notices. Neither candidate was selected.
+Resume with the source and three delivery documents in the [feature worktree](HANDOFF.md#current-snapshot).
+The branch starts from the published SC revision. It leaves the development
+checkout's uncommitted correction, withdrawal and history-filtering work separate.
 
-In C81, ingress SC received the original allergy statement and omitted the
-fact. Host superseded that ingress result. Formal SC promised to remember,
-then on a later session endorsed eating a peanut cookie without relevant
-evidence. Repair fact capture, persistence, retrieval and user-facing
-uncertainty separately. Keep current authority and budgets while this issue
-is open. Four object/property negative controls support independent review of
-24 synthetic Planner pilot references. No examples are approved for training.
+- Gateway samples trusted optional perception caches once at admission, uses
+  measured sample age and sheds optional rows before mandatory evidence. The
+  normalized utterance can cue recall before Host publishes admitted history.
+- Memory filters visibility before joint selection. It protects exact subject
+  matches, preserves relevant role coverage and scopes replacements to the people
+  involved. The profile still requires one identified speaker for mutation.
+- A new Goal-free observation supplies its own audience. Activation and SC share
+  the same safe Memory and delivery state. Old wording stays in the Host. Stale
+  revisions cannot continue from activation into SC or commit a result.
+- The [local reproductions and results](HANDOFF.md#current-snapshot) cover
+  request construction and isolation. The selected everyday reference remains
+  103/128. A previous simulator replay of C81 proved one saved allergy could be
+  retrieved in a new session. C84 omitted the original fact. Reliable capture,
+  supported answers, duplicate delivery, physical identity and live qualification
+  remain open. No model training or deployment is authorized by this work.
 
-Across the 164 matched SC ingress requests, 79 that main answered directly
-triggered deeper social reasoning on the previous feature. Two changed in the
-opposite direction and seven deepened on both. All 86 deeper calls ultimately
-chose to communicate. Only eight of the 20 turns with repeated speech also had
-deep deliberation. Planner creating a formal reply for a pure action and SC
-reopening already expressed content on work and evidence callbacks explained
-the duplicate deliveries. Separate activity IDs reached actual playback.
-
-The evaluated prompts put routine receipt guidance beside the primary decision,
-compare each result with delivered speech and qualify the existing Planner
-response count instruction. All nine historical deep receipt probes moved to a
-valid single-call response. The fixed compound Planner cases retained their
-information needs. The same four simulator cases had zero deep calls and zero
-exact duplicate cases, but one focused shake failed despite succeeding on the
-complete run. An extra change to ability-fit wording inverted two real shake
-inputs in opposite directions and was rejected.
-
-The common run delivered 103/128 against 99 on the previous feature and 94 on
-main. All 164 SC ingress decisions communicated without deepening. Seven cases
-still repeated delivered text and routine waiting openers increased. The
-original text conversation delivered water after a hunger request and its final
-follow-up failed validation. Five previously passing common cases regressed. The
-extension fell from 46 to 40 complete. The owner approved delivery on the diagnostic
-feature branch. Use its parent `83970ef7b` for the 99/128 comparison.
-The extra suite required a separate same-source run for 64 preflight-blocked
-cases after a long episode timed out. Use the receipts and known failures in
-[Handoff](HANDOFF.md) before spending another live run.
-
-Six additional everyday Core cases retain their public source, original evaluation dialogue and
-semantic criteria. Keep this holdout separate from training and the historical common 128.
-Its six-case diagnostic result is 2/6 on the feature and 2/6 on main. The cinema
-case stopped the feature's first aggregate during speech delivery. The remaining cases
-ran separately under the same model and budgets. See Handoff for per-case receipts.
-
-The protected store now preserves two people's records with the same attribute, rechecks the
-disk when managers share the file, respects the requester when forgetting, and rolls back
-failed writes. Three new reproductions failed before the fix. All 14 profile tests passed
-on the delivery branch, including a fourth check for retained legacy identifiers. Existing schema-version-1
-entries retain their original identifiers. The approved close-time experiment remains
-outside the runtime. Its fixed native outputs gave correct profile contents in 16/19 cases,
-but the model marked every overview private. Honouring that output withheld every
-substantive summary. Hapi survived a restart and remained visible only to the bound speaker.
+The existing profile lock, schema-version-1 IDs, same-turn playback receipts,
+forget/clear and expiry rules remain in force. The independent close-time
+candidate remains outside the runtime. Keep the 24 Planner pilot references
+out of training until independent approval.
 
 ## Owner decisions in force
 
+- The parallel branch may change existing Host and Memory responsibilities and
+  run local verification. Prior diagnostic branch permissions remain limited
+  to those earlier experiments.
 - One close-time summary may recover a missed enduring self-fact from the original user
   utterance. Validate this independently, retain provenance and respect withdrawals.
 - Keep complete WHAT-only UMI, Planner HOW/Skills, SC expression and model/budgets/rules.
-  Branch-only diagnostic commit/push is authorized; never merge Main without approval.
+  Keep the everyday deployment and main integration decisions separate.
 - Pure action demonstrations are functional tests and remain in Smoke; artificial
   compound/ordering probes remain functional Core. Daily scenes need plausible life
   or communication motivation. Do not remove failed cases to raise reported quality.
-- Current keep-going completes diagnosis but waives no hard gate. Next general repairs
-  follow STATUS in existing owners; global cardinality/meaning/lifecycle changes require
-  an explicit concrete amendment. The owner capped this comparison at eight optimization iterations.
+- Diagnostic continuation waives no hard gate. General repairs follow STATUS in existing
+  owners. Global cardinality, meaning or lifecycle changes require an explicit amendment.
+  The earlier comparison had an eight-iteration cap.
 
 - 2026-10-26: personality and social expression are one configurable character style; the factory Chromie is
   lively and cute (`lively_cute`, `lively` preset). SC orchestrates Soridormi skills, never motions (2026-10-25).
@@ -167,8 +134,7 @@ substantive summary. Hapi survived a restart and remained visible only to the bo
 - A provider that declared it did not complete and did not move, with a safe-idle final
   state, reported honest Evidence: the acceptance runner judges that case by its expectations
   and keeps collecting (owner decision 2026-10-21). Safety, service, provenance, contract and
-  LLM-integrity failures remain hard gates. The current owner-authorized diagnostic run uses
-  keep-going to retain all cases without treating those failures as passes.
+  LLM-integrity failures remain hard gates. Diagnostic continuations are separate evidence.
 - A person beyond the head's turning range is looked at by turning the body first, inside
   Soridormi (owner decision 2026-10-20). A standalone `look_at_person` turns on a walking
   arc at the slowest gait pace, because pure in-place yaw barely turns this gait. It keeps
