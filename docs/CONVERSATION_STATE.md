@@ -151,9 +151,40 @@ Runtime outcomes, Reflection-approved local lessons, and explicitly consent-boun
 profile updates. The Host may validate/store those records but must not infer a
 preference, fact, or durable memory instruction from keywords or raw text. Keyed
 updates revise a record only within the [same disclosure scope](MEMORY_EXTRACTION.md#cognitive-projections-and-storage-lifetime).
-Personal writes and deletion require one resolved speaker. The default primary
-person remains a single-household assumption. Shared installations require
-trusted speaker and audience identification before enabling personal data.
+Personal writes and deletion require one resolved speaker. The default Host
+constructor still assumes a single primary person. Use it only where that
+assumption holds.
+
+### Shared conversations
+
+A trusted Host adapter can open an isolated conversation once it knows who is
+speaking and who can hear. Supply a current `TrustedSocialPerceptionObservation`
+and an independently resolved speaker from the same scene.
+
+```python
+state = ConversationStateManager.for_participants(
+    observation=current_presence,
+    speaker_ref=verified_speaker,
+    durable_memory_enabled=True,
+    durable_memory_path=protected_profile_path,
+)
+```
+
+The adapter owns authentication, source freshness and change detection. The Host
+requires unique, established observations, resolved identities for everyone still
+present and an audience matching those people. An explicit `self:chromie` can
+also appear in the audience and remains subject to the stored grant. The Host
+never chooses a speaker from list order. Missing or inconsistent evidence leaves
+personal records unavailable. A verified speaker with guests can save a fact for
+themselves. The group cannot recall their personal profile.
+
+Open a **new manager** on any speaker or audience change. Retire the previous
+session, including outstanding work, before routing new turns. A reset clears
+the participant binding. Each manager gets a fresh conversation ID by default.
+Only the protected profile file may be shared. Persistent Goals have no owner
+binding, so this entry point rejects `task_store_enabled=True` before reading
+them. The default service has no participant adapter wired in. Neither room nor
+vehicle telemetry provides identity or permission to act.
 
 For ordinary ingress, `snapshot(current_text=...)` uses the pending words only to
 rank eligible Memory. It leaves the latest accepted turn, transcript and profile

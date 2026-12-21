@@ -323,22 +323,27 @@ Each widening requires explicit stop/recovery proof and operator rollback.
 
 ## Later work
 
-The local branch exercises [Context Assembly](docs/COGNITIVE_GATEWAY.md#44-context-assembly--上下文组装)
-with synthetic room and cabin readings and [Memory](docs/MEMORY_EXTRACTION.md)
-with scoped profiles. After the existing qualification gates, use the following
-evidence before expanding this work.
+The parallel branch exercises [Context Assembly](docs/COGNITIVE_GATEWAY.md#44-context-assembly--上下文组装)
+and [Memory](docs/MEMORY_EXTRACTION.md) in synthetic room and cabin cases.
+The [offline baseline](HANDOFF.md#current-snapshot) identifies the following
+next experiments within the existing owners.
 
-1. Replay frozen multi-turn household and cabin cases with speaker changes,
-   corrections, unavailable sources and time jumps. Measure relevant-record recall
-   by role, bytes, tokenizer usage and capture latency. Any cross-audience
-   disclosure, stale activation or unauthorized effect blocks rollout.
-2. Require trusted identity, complete audience and retention/deletion tests before
-   shared installations. Qualify real adapters independently. A vehicle provider
-   would also need its own execution permissions, state checks and effect receipts.
-3. Measure retrieval misses and contention before evaluating semantic indexing
-   or a transactional store. A new backend must honor the same selection, expiry,
-   inspection and deletion rules, including after restart. Wider episodic retention
-   needs a separate owner decision.
+1. Compare lexical ranking with an offline semantic index under identical role
+   budgets. Replay the frozen cues, paraphrases and unrelated questions with
+   new distractors, corrections and speaker changes. Count matches separately
+   from recent fallback rows. Moving the same targets from oldest to newest
+   raised Planner hits from 0/16 to 14/16 solely through that fallback. Score
+   retrieval separately from the write and the spoken answer. Keep authority,
+   audience filtering and expiry ahead of ranking. Any leak, deleted record
+   resurfacing or unsupported action blocks rollout.
+2. Measure restart, recovery after interrupted writes, contention and deletion
+   on representative stores before considering a backend change. Eight local
+   writers retained all 48 expected records. Wider episode retention requires
+   a separate owner decision.
+3. Qualify authenticated speaker and complete audience changes on real adapters
+   before deploying [shared conversations](docs/CONVERSATION_STATE.md#shared-conversations).
+   For a vehicle provider, separately prove execution permissions, current
+   vehicle state, cancellation, confirmation and observed effects.
 
 Other later work covers local information providers, provider-neutral multi-robot
 composition and signed release artifacts once a release target exists.

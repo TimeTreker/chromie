@@ -72,18 +72,26 @@ class TrustedSocialPerceptionObservation(BaseModel):
     @field_validator("audience_refs", mode="before")
     @classmethod
     def normalize_audience(cls, value: Any) -> list[str]:
-        if value is None:
+        if not isinstance(value, list) or len(value) > 16 or any(
+            not isinstance(ref, str) or not ref or len(ref) > 160 or ref != " ".join(ref.split())
+            for ref in value
+        ):
+            raise ValueError("audience refs must be a bounded list of complete identifiers")
+        return list(dict.fromkeys(value))
+
+    def resolved_audience(self) -> list[str]:
+        """Return disclosure evidence only for a complete, unambiguous observation."""
+        subjects = {person.subject_ref for person in self.people}
+        if len(subjects) != len(self.people) or "self:chromie" in subjects:
             return []
-        if isinstance(value, str):
-            value = [value]
-        if not isinstance(value, list):
-            raise ValueError("audience_refs must be an array")
-        out: list[str] = []
-        for item in value:
-            text = " ".join(str(item or "").strip().split())
-            if text and text not in out:
-                out.append(text)
-        return out
+        present = [person for person in self.people if person.presence != "left"]
+        if not present or any(person.epistemic_status != "established" for person in self.people):
+            return []
+        if any(person.identity_status != "resolved" for person in present):
+            return []
+        if {person.subject_ref for person in present} != set(self.audience_refs) - {"self:chromie"}:
+            return []
+        return list(self.audience_refs)
 
     @model_validator(mode="after")
     def validate_provenance(self) -> "TrustedSocialPerceptionObservation":
@@ -147,10 +155,15 @@ class TrustedSocialFeedbackObservation(BaseModel):
     def normalize_feedback_text(cls, value: Any) -> str:
         return " ".join(str(value or "").strip().split())
 
-    @field_validator("reacts_to_activity_ids", "audience_refs", mode="before")
+    @field_validator("audience_refs", mode="before")
+    @classmethod
+    def normalize_feedback_audience(cls, value: Any) -> list[str]:
+        return TrustedSocialPerceptionObservation.normalize_audience(value)
+
+    @field_validator("reacts_to_activity_ids", mode="before")
     @classmethod
     def normalize_feedback_lists(cls, value: Any) -> list[str]:
-        return TrustedSocialPerceptionObservation.normalize_audience(value)
+        return TrustedPersonPresence.normalize_refs(value)
 
     @model_validator(mode="after")
     def validate_feedback_provenance(self) -> "TrustedSocialFeedbackObservation":

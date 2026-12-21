@@ -439,7 +439,7 @@ def build_social_perception_situation_observation(
         context=context or {},
         turn_id=observation.observation_id,
         focus_goal_ids=[],
-        audience_refs=list(observation.audience_refs),
+        audience_refs=observation.resolved_audience(),
         revision=observation.source_revision,
         source_refs=list(observation.source_refs),
         interpretations=interpretations,

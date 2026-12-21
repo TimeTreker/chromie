@@ -10,6 +10,9 @@ remains available in Git history.
 - Accept fresh, source-bound local observations in Context Assembly. Rank working
   and profile entries together using the incoming words and preserve relevant
   role matches under pressure. Isolate personal updates and Goal-free recall.
+- Bind profile records and session preferences to a trusted speaker. Filter
+  Memory for all listeners and close duplicate disclosure paths in remote requests.
+  Reject profile overflow without evicting another person's records.
 
 ### Retain an ingress personal fact after same-turn formal playback
 

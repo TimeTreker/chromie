@@ -11,7 +11,7 @@ import time
 from collections import deque
 from collections.abc import Mapping
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Deque, Iterable, Literal, cast
 
@@ -551,9 +551,20 @@ def person_fact_entry(*, person_ref: str, key: str, text: str, sid: str | None, 
     )
 
 
+def bind_personal_entry(entry: MemoryEntry, person: str, *, existing: bool = False) -> MemoryEntry:
+    """Attach Host-owned identity to a session preference or consented profile entry."""
+    return replace(
+        entry, id=entry.id if existing else None, relation=SELF_FACT_RELATION,
+        subject_refs=[person], source_person_refs=[person], audience_refs=[person],
+        disclosure_scope="shared_with_audience",
+    )
+
+
 def _own_fact(entry: MemoryEntry) -> bool:
     """A person's own fact (subject, source and audience are that one person) may be kept long-term."""
     return (entry.relation == SELF_FACT_RELATION and len(entry.subject_refs) == 1
+            and entry.disclosure_scope == "shared_with_audience"
+            and entry.kind not in _RELATIONAL_MEMORY_KINDS
             and entry.subject_refs == entry.source_person_refs == entry.audience_refs)
 
 
@@ -625,6 +636,7 @@ class ProtectedDurableMemoryStore:
             if not isinstance(payload, dict) or payload.get("schema_version") != self.schema_version:
                 raise ValueError("unsupported durable memory schema")
             entries: list[MemoryEntry] = []
+            scoped_on_read = False
             for item in payload.get("entries") or []:
                 if not isinstance(item, dict):
                     continue
@@ -670,11 +682,26 @@ class ProtectedDurableMemoryStore:
                     ),
                     id=str(item.get("id") or "") or None,
                 )
-                if not entry.is_relational or _own_fact(entry):
-                    entries.append(entry)
-            self.store.replace(entries)
-            self.store.prune_expired()
-            if payload.get("entries") != self.store.snapshot():
+                # Schema 1's unscoped consent records belonged to the primary
+                # person. Never adopt them into whichever account opened the file.
+                if (not entry.is_relational and entry.disclosure_scope == "legacy_context"
+                        and entry.consent_basis == "explicit_current_turn"):
+                    entry = bind_personal_entry(entry, PRIMARY_PERSON_REF, existing=True)
+                    scoped_on_read = True
+                if not _own_fact(entry):
+                    raise ValueError("invalid personal profile binding")
+                entries.append(entry)
+            # Never let the bounded working-store deque truncate other owners
+            # when a smaller limit is configured on restart.
+            current_ms = now_ms()
+            live = [e for e in entries if e.expires_ms is None or e.expires_ms > current_ms]
+            if len(live) > self.store.max_entries:
+                raise ValueError("profile exceeds configured capacity")
+            self.store.replace(live)
+            # Apply the legacy binding in RAM until the next real mutation.
+            # Expired entries must still be removed from disk on load.
+            if (len(self.store.entries()) != len(payload.get("entries") or [])
+                    or (not scoped_on_read and payload.get("entries") != self.store.snapshot())):
                 self.persist()
             else:
                 os.chmod(self.path, 0o600)
@@ -707,7 +734,11 @@ class ProtectedDurableMemoryStore:
 
     def _add_locked(self, entries: list[MemoryEntry]) -> int:
         accepted = 0
-        before = copy.deepcopy(self.store.entries())
+        before = self.store.entries()
+        # Stage the entire batch without eviction. Only genuinely new keys
+        # consume space, so a full profile can still accept corrections.
+        candidate = MemoryStore(max_entries=self.store.max_entries + len(entries))
+        candidate.replace(copy.deepcopy(before))
         for entry in entries:
             if (
                 entry.scope != "profile"
@@ -719,12 +750,18 @@ class ProtectedDurableMemoryStore:
                 # deletion, consent, and privacy policy rather than piggybacking on the
                 # owner's ordinary profile-memory consent surface. A person's own fact,
                 # bound to that person, is the owner-approved exception (2026-10-27).
-                or (entry.is_relational and not _own_fact(entry))
+                or not _own_fact(entry)
             ):
                 continue
-            self.store.add(entry)
+            candidate.add(entry)
             accepted += 1
         if accepted:
+            updated = candidate.entries()
+            if len(updated) > self.store.max_entries:
+                self.last_error = "profile_capacity_reached"
+                logger.warning("durable_memory_capacity_reached limit=%s", self.store.max_entries)
+                return 0
+            self.store.replace(updated)
             try:
                 self.persist()
             except (OSError, ValueError, TypeError):
@@ -748,8 +785,7 @@ class ProtectedDurableMemoryStore:
             before = self.store.entries()
             retained = []
             for row in before:
-                legacy_owner = not row.is_relational and person == "person:primary"
-                own_entry = person is None or row.audience_refs == [person] or legacy_owner
+                own_entry = person is None or row.audience_refs == [person]
                 matches = clear or (normalized_key and row.key == normalized_key) or (entry_id and row.id == entry_id)
                 if not (own_entry and matches):
                     retained.append(row)

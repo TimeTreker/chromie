@@ -8,63 +8,76 @@ Replace current facts; history remains in Git and [CHANGELOG](CHANGELOG.md).
 ## Current snapshot
 
 Use `/home/chromie/.codex/worktrees/context-memory/chromie` on
-`chromie/context-memory`. The pre-delivery baseline is `43194eefd` from
-`origin/codex/sc-context-budget-failure-notice`. Until committed, resume from
-the local edits here. After delivery use the latest commit containing this
-handoff, the checkpoint and status together. The original checkout at
-`/home/chromie/github/chromie` had 142 modified or untracked paths when the
-branch was created. They are excluded from the feature diff.
+`chromie/context-memory`. The published pre-delivery baseline is `f1186dc0c`
+on the same branch at `origin`. Resume from local participant changes until
+committed, then use the latest commit containing this handoff, the checkpoint
+and status together. Keep the branch unmerged. The original development
+checkout at `/home/chromie/github/chromie` had 142 modified or untracked paths
+when the branch was created. They remain outside this patch.
 
-The owner authorized local development and tests only. No live model, vehicle,
-simulator, microphone, speaker or robot was used. The existing startup profile
-(Basalt primary UMI, SGLang downstream on RTX 5090) was left untouched. The
-new admission tests use synthetic clocks and sources. Agent doubles capture the
-serialized requests. No finding below measures what a deployed model said.
-
-Local evidence stays under `.chromie/acceptance/context-memory/` in this worktree.
+Only local verification is authorized. No live model, simulator, vehicle,
+physical audio or robot was used. The existing RTX 5090 startup profile with
+Basalt primary UMI and SGLang downstream was untouched. Prior context capture,
+budget and Goal-free evidence for `f1186dc0c` stays under
+`.chromie/acceptance/context-memory/`. The current artifacts below are local
+to this worktree under `.chromie/acceptance/participants/`.
 
 | Path | What it establishes |
 | --- | --- |
-| `reproduced.log` | Ten failures against the unchanged baseline with the new probes, 51 passes and seven passing subtests. |
-| `ledger-before.log` | Four additional audience variants reproduced prior speech replay after the first Memory repair. All four previously included the old wording or claims in both requests. |
-| `focused.log` | 516 tests and 70 subtests passed, five skipped, two FastAPI deprecation warnings. Includes the four ledger variants, stale activation, malformed readers, snapshot overflow, role budgets and profile controls. |
-| `overlay.log` | A temporary copy combining the source edits with the development checkout passed 563 tests and 99 subtests, with five skips and two warnings. The temporary conflict resolutions are outside the feature diff. |
-| `skips.log`, `xgrammar.log` | Host Python lacks XGrammar. All five skipped decoder tests passed separately with the cached `chromie-sglang` image `ab5368ff1306`, CPU only and offline. The image reported 61 unregistered asyncio marks during collection. All five selected tests are synchronous. |
-| `level-a-final/summary.json` | Level A passed 45/45. This is offline contract coverage. |
-| `harness_check.py`, `harness-4.json`, `harness-87.json`, `additional.log` | Both hash seeds yielded the same 96 cues and results. Checked all 4,096 pairs of allowed and current subsets of six people and 1,200 JSON budget comparisons. The documented example ran. Routed text read once and exposed the same sample to Runtime at 500 ms, omitting 501 ms and future samples. |
-| `local.log`, `local-initial.log` | An intermediate policy check rejected a broad exception. An earlier full run had two failing subtests. An availability test double rejected the optional `current_text` argument before checking dry-run behavior. Narrowed adapter error handling and updated that double without changing its assertions. |
-| `canonical.log`, `final.log`, `static-final.log` | The full local gate passed 176 benchmark tests, 4,498 main tests, 1,168 subtests and 20 legacy Agent tests. Five skipped in Host Python. FastAPI and aiohttp emitted three deprecation warnings. Policy, ownership, Ruff and mypy also passed after the last test-double update. |
+| `before.log`, `session-before.log` | Nine failing probes and 22 passes on the published base. A separate session preference probe failed during development. |
+| `capacity-before.log` | Both overflow probes failed before repair, on a second write and on restart with a lowered limit. |
+| `focused-final.log`, `additional-final.log` | 549 tests and 70 subtests passed, five skipped, two FastAPI deprecation warnings. Policy, ownership, Ruff and mypy passed. |
+| `xgrammar-final.log` | All five Host skips passed separately on CPU with cached image `ab5368ff1306`, network and GPU disabled. Collection emitted 61 unknown asyncio mark warnings. The selected decoder tests are synchronous. |
+| `level-a-final/summary.json`, `level-a-final.log` | All 45 Level A cases met their assertions. The stale-motion case made zero dispatches after rejecting unknown capabilities. Its auxiliary SC fixture still logs a missing `canonical_plan_resolution`, also present before these changes. This case cannot prove a successful SC response. |
+| `canonical-final.log`, `final-source.sha256` | The final source passed 176 benchmarks, 4,521 main tests, 1,168 subtests and 20 legacy Agent tests. Host Python skipped five decoder cases. FastAPI and aiohttp emitted three deprecation warnings. |
+| `check_scope.py`, `results-final.json` | Synthetic household and cabin probes described below. Timings apply only to this local run. |
+| `overlay-final.log`, `manifest.json`, `merge-review/` | A temporary source copy passed 596 focused tests and 99 subtests, with five skips and two warnings. Compare the three source hashes per file before reusing these trial resolutions. |
 
 ### Reproduced workflows and repair boundaries
 
-| Probe and handoff | Observed before repair | Required and verified locally |
+| Synthetic input and handoff | First incorrect output and consequence | Verified repair |
 | --- | --- | --- |
-| Normalized input → Conversation State → admission snapshot → UMI | History correctly contained only “ambient music”. The Host activated from that history for a new “cabin” turn, so a music preference led UMI. | Host supplies pending words as a read-only cue. Cabin comes first. Attention sees prior history, then admission publishes “cabin” once. |
-| Trusted subjects and terms → Memory ranking → role projection | 24 term matches beat the exact subject's fixed bonus. In a separate probe 16 Planner notes crowded the relevant seat preference out of 12 slots. | Sort first by subject overlap. Reserve each represented role's best relevant match before filling the window. UMI receives the preference and Planner retains the leading note. |
-| Typed update → Host speaker binding → store → later read | The Host picked the first of two speakers. A separate same-key update replaced another person's value and joined their provenance. | Ambiguous writes produce zero records. The two subjects retain independent values and source IDs after one correction. |
-| Trusted event → Situation → audience filter | Missing audience inherited the previous listener. A separate 17-person input lost the last visitor during truncation. | Require the event's own complete audience. Empty and over-limit audiences unlock no restricted record. |
-| Observation → activation → SC request → Host validation | For absent, guest and mixed audiences the activation request excluded the owner's fact. SC inherited the nested session and included it. An owner-only control included it in both. | Rebuild both requests from one filtered selection. Only the owner-only control sees the fact. Recheck the source revision across asynchronous calls and before applying the result. |
-| Playback receipt → ledger → activation and SC | The ledger correctly retained prior words, but the Host sent unscoped words and claims with delivery state. | Send speech status, Activity IDs and Situation signatures only. Host still checks the full original ledger at delivery. |
+| Two speakers or no speaker → Host explicit preference → file → fresh conversation | Host accepted an unbound write. With two separate owners saving the same key, the second value replaced the first. A supplied self-fact relation could also enter storage. | Only the Host binds a verified speaker. Unresolved or forged ownership writes nothing. Each owner sees and clears only their own record. |
+| Old consented file → profile loader → active selection | The loader retained an unscoped record visible with no audience. The aggregate snapshot also bypassed selection. | Bind legacy records only to the primary person, preserve IDs and filter both views before disclosure. |
+| Full profile → bounded deque → saved file | A second owner displaced the first on append. Reopening two records with a limit of one also rewrote the file with one record. | Stage writes before committing. Reject overflow, allow in-place changes and leave over-limit files byte-identical. Expiry releases capacity. |
+| Candidate, stale, partial or contradictory presence → Situation → Memory | The presence projection passed the declared listener list through despite conflicting evidence. | Require an established complete audience, preserve the observation and withhold restricted records when uncertain. |
+| Session preference → working store → Goal-free guest request | The preference had no owner and reached a different listener. | Apply the speaker binding before storage. A fresh manager isolates history and a reset invalidates the binding. |
+| Host context → Agent `public_only` → activation and SC | The Agent filtered entry lists but retained summary text and duplicate snapshots. Activation uses a different field. Redacting SC before computing its digest also changed the Host correlation input. | Filter the actual activation state and context copies. The SC double received one filtered prompt and its result validated against the original request. No live provider received data. |
 
-These failures occurred at Host capture, selection and request construction.
-The synthetic probes do not establish a model defect or a live safety fix.
-Protective controls, confirmation, Work authorization and role prompts are unchanged.
-[Integration limits and next checks](docs/STATUS.md#current-open-work) remain open.
+The 60-record probe reopens the store per query. Each of two people has eight
+older target preferences and 22 distractors. Under unchanged budgets UMI, GA
+and Planner each received the target for 16/16 direct cues and 0/16 deliberately
+disjoint English and Chinese paraphrases. All 192 single and mixed audience
+checks passed. This measures presence in the role input, without testing answer
+quality. In a separate run eight concurrent writers saved six same-key values
+each under different owners. All 48 distinct records survived and scoped clears
+removed all 48. Local p95 was 2.998 ms for session projection and 85.986 ms for
+a contended write. These samples establish neither a service latency target nor
+a need to replace storage.
 
-The trial merge required seven source conflict resolutions. For review, the
-local evidence directory holds the three tested files under `merge-review/`,
-with source hashes in `merge-manifest.json`. These are snapshots of a temporary
-integration. Compare the hashes before using them to review a later merge.
+A separate controlled replay (`order_check.py`, `holdout.json`, `holdout.sha256`,
+`paired.json`) varied only insertion order within each test set. Moving the
+original targets from oldest to newest raised disjoint paraphrase hits from
+zero to 6/16 for UMI and 14/16 for GA and Planner. Removing unmatched rows
+after projection took those scores back to zero. All of these gains came from
+recent fallback rows. In the additional 12-topic set, with older targets and
+two people, direct cues hit 24/24 for every role. Natural questions hit 20/24
+for UMI and 22/24 for GA and Planner. Alternate wording hit 6/24 for each.
+All 16 unrelated questions received rows. Even after excluding unmatched rows,
+six received lexical matches. This comparison made no production change.
 
-| File | How the trial preserved both sides |
-| --- | --- |
-| `orchestrator/runtime/conversation_state.py` | Kept the versioned correction targets and filtered history. Required a unique speaker and used pending words only during activation. |
-| `orchestrator/runtime/memory.py` | Preserved the withdrawal check alongside disclosure-scoped replacement and ID validation. |
-| `shared/chromie_contracts/memory.py` | Added only authorized correction history to each entry before counting its full serialized length. |
+`lifecycle.py` and `lifecycle.json` cover 1,500 seeded operations. Across four
+people, 6,000 owner snapshots matched an independent map and 4,500 mixed
+role projections were empty. This includes 80 rejected writes at capacity,
+542 corrections, fresh sessions, expiry and scoped deletion. Each trial used
+its own temporary directory and clock.
 
-A dry three-way comparison also found overlapping edits in the changelog and
-three delivery documents. Reconcile their current facts at integration time.
-No combined branch has been qualified.
+The temporary copy reconciled ten source conflict regions. Conversation State
+kept correction targets, history filtering, speaker checks and pending cues.
+Host Memory preserved withdrawal checks and scoped replacement. The shared
+Memory contract counted allowed correction history before enforcing the JSON
+budget. The changelog and three delivery documents also overlap. No Git merge
+was performed. [Integration and qualification remain open](docs/STATUS.md#current-open-work).
 
 ## Retained evidence
 
@@ -241,18 +254,24 @@ cd /home/chromie/.codex/worktrees/context-memory/chromie
 test "$(git branch --show-current)" = chromie/context-memory
 git status --short --branch
 git diff --check
-probe=.chromie/acceptance/context-memory/harness_check.py
-if test -f "$probe"
+evidence=.chromie/acceptance/participants
+if test -f "$evidence/final-source.sha256"
 then
-  PYTHONPATH=. python "$probe"
+  sha256sum --check "$evidence/final-source.sha256"
+  (cd "$evidence" && sha256sum --check holdout.sha256)
+  PYTHONPATH=. python "$evidence/check_scope.py"
+  PYTHONPATH=. python "$evidence/order_check.py"
+  PYTHONPATH=. python "$evidence/lifecycle.py"
 fi
+
 python -m pytest -q tests/test_situational_cognition.py tests/test_memory_activation.py \
   tests/test_cognitive_gateway_modules.py tests/test_cognitive_gateway_regressions.py \
   tests/test_cognitive_gateway_reflex.py tests/test_conversation_state.py \
   tests/test_durable_profile_memory.py tests/test_social_cognition.py \
   tests/test_soridormi_scene_perception.py tests/test_interaction_ledger.py \
-  tests/test_cognitive_runtime_orchestrator.py
-python scripts/general_ability_acceptance.py --mode level-a --evidence-dir .chromie/acceptance/context-memory/level-a-resume
+  tests/test_cognitive_runtime_orchestrator.py tests/test_social_world_ingress.py \
+  tests/test_remote_inference_disclosure.py tests/test_social_feedback_loop.py
+python scripts/general_ability_acceptance.py --mode level-a --evidence-dir .chromie/acceptance/participants/level-a-resume
 python scripts/check_repository_policies.py
 ./scripts/run_tests.sh
 python scripts/check_docs.py

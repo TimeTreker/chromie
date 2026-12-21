@@ -138,6 +138,29 @@ subjects, source people and allowed audience. A repeated identifier cannot merge
 provenance across those boundaries. An identified person's existing profile ID
 survives an update. Unresolved speakers cannot write or clear a personal profile.
 
+For an explicit profile update the Host checks the existing current-turn consent
+and retention contract before binding the subject, source and sole permitted
+listener to the [resolved speaker](CONVERSATION_STATE.md#shared-conversations).
+A model cannot supply this binding. The approved volunteered-fact path retains
+its distinct consent basis. Session preferences use the same speaker restriction
+without gaining durability. Apply the audience check to the full profile view,
+the active selection and its text summary. A guest must not recover a preference
+through a second copy.
+
+Schema 1 also contains older unscoped explicit-consent records. They belong to
+`person:primary` only. Bind them in memory on read, retaining their IDs. Persist
+that binding with the next mutation or expiry cleanup. Reject invalid personal
+bindings instead of assigning a record to whoever opened the file.
+
+The working store can evict old entries. The protected file has a shared
+capacity and must never evict one owner to admit another. Under the existing
+file lock, prune expired rows and stage a batch with room for every proposed
+change. If the resulting live record count exceeds capacity, reject the batch,
+retain the previous state and report `profile_capacity_reached`. Corrections
+and consented deletions can still proceed at capacity. Reopening a file above
+a reduced limit fails closed without rewriting it. Restore a sufficient limit
+to inspect the file and apply approved deletions.
+
 `role_memory_context` projects only the already activated, disclosure-filtered
 `session_memory.active_memory.entries`, then applies the entry's cognitive-role projection. UMI
 receives at most four whole meaning-scoped entries within 2,400 characters; GA and both Planner
@@ -268,10 +291,12 @@ prompt behavior.
 Exact Situation `subject_refs` now participate in deterministic Memory activation, so a
 Goal-free observation about `person:dad` can surface older public relationship/shared
 experience Memory even when the observation text does not repeat a name. The generic
-Goal-free path deliberately supplies no inferred audience, so audience-gated Memory stays
-hidden until a trusted multi-person presence/identity adapter provides that evidence. Raw
-retained `extracted_memory` is no longer copied into top-level model context; model-facing
-context uses the Memory owner's disclosure-safe projection.
+Goal-free path uses only the new observation's audience. A perception source
+must account for all present people. A candidate, stale observation, partial
+list or conflicting presence cannot unlock restricted items. A valid observation
+can still contribute Situation evidence without granting access. Model context
+uses the Memory owner's filtered projection. The Agent applies the operator's
+[remote disclosure policy](CONFIGURATION.md) before building remote prompts.
 
 Permissive disclosure is not model authority. Ordinary interaction/model `memory_updates`
 may retain structured social Memory, but any attempted `public` or
@@ -281,11 +306,10 @@ a permissive disclosure scope, and that method explicitly assumes a source-speci
 has already established principal/source/audience policy; it does not perform recognition or
 authentication itself. Restrictive `private|unknown` labels may always fail closed.
 
-Relational Memory intentionally **does not enable durable relational/profile retention**. Structured
-relational entries are rejected from the existing owner-profile durable store even when its
-ordinary explicit-consent fields are present, because third-party principal identity,
-privacy, deletion, and consent policy need separate qualification. This is conservative
-retention policy, not a claim that public relationships can never be durable.
+Third-party relationships cannot use the personal profile store. The only
+permitted relation there is the Host-bound `self_fact` for one person with
+identical subject, source and allowed audience. Independent consent, deletion
+and identity evidence for third-party records remain unqualified.
 
 ## Cognitive relationship experience
 

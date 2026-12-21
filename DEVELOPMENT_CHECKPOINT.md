@@ -21,38 +21,43 @@ observed identities and verification commands.
 
 ## Active Issue — everyday live-cohort root-cause repairs
 
-The owner approved a parallel local branch for the existing cross-session and
-context work. The ordinary delivery order is unchanged. Online services, live
-model and simulator runs, physical audio and hardware checks remain paused.
-Keep UMI responsible for WHAT, GA for association, Planner for Work, SC for
-wording and the Host for trusted capture, retention and delivery checks.
+The owner approved parallel development within existing responsibilities and
+local tests. The first change was pushed to `chromie/context-memory` at `f1186dc0c`.
+Keep it unmerged. The delivery order is unchanged. Online services, live model
+and simulator runs, physical audio and hardware checks remain paused.
 
 ## Resume point — Planner grounding and cross-session safety
 
-Resume with the source and three delivery documents in the [feature worktree](HANDOFF.md#current-snapshot).
-The branch starts from the published SC revision. It leaves the development
-checkout's uncommitted correction, withdrawal and history-filtering work separate.
+Resume with the participant changes in the [feature worktree](HANDOFF.md#current-snapshot).
+The development checkout's correction, withdrawal and history-filtering work
+remains separate. A temporary combined test does not qualify integration.
 
-- Gateway samples trusted optional perception caches once at admission, uses
-  measured sample age and sheds optional rows before mandatory evidence. The
-  normalized utterance can cue recall before Host publishes admitted history.
-- Memory filters visibility before joint selection. It protects exact subject
-  matches, preserves relevant role coverage and scopes replacements to the people
-  involved. The profile still requires one identified speaker for mutation.
-- A new Goal-free observation supplies its own audience. Activation and SC share
-  the same safe Memory and delivery state. Old wording stays in the Host. Stale
-  revisions cannot continue from activation into SC or commit a result.
-- The [local reproductions and results](HANDOFF.md#current-snapshot) cover
-  request construction and isolation. The selected everyday reference remains
-  103/128. A previous simulator replay of C81 proved one saved allergy could be
-  retrieved in a new session. C84 omitted the original fact. Reliable capture,
-  supported answers, duplicate delivery, physical identity and live qualification
-  remain open. No model training or deployment is authorized by this work.
+- Gateway captures fresh local observations at admission. Memory uses pending
+  words, applies audience rules before ranking working and profile rows together
+  and preserves relevant role coverage. Goal-free activation and SC consume the
+  new observation's projection without borrowing prior words or listeners.
+- A trusted adapter can [start isolated dialogue](docs/CONVERSATION_STATE.md#shared-conversations).
+  It supplies the speaker separately from everyone who can hear. The Host binds
+  session preferences and durable personal records, including explicit updates.
+  A full file rejects overflow without evicting another person's record.
+  Unowned persistent Goals cannot cross this boundary. No recognition system
+  is connected. The default service retains its one-person assumption.
+- Agent applies the chosen remote disclosure policy to activation and duplicated
+  Memory views. SC returns the original request digest. Role prompts, UMI, GA,
+  Planner, SC authority and execution permissions are unchanged.
+- [Local evidence](HANDOFF.md#current-snapshot) separates write, retrieval and
+  projection. Lexical retrieval missed every disjoint paraphrase with older
+  targets in the small stress sample. Preserve insertion-order controls when
+  comparing retrieval methods. Recent rows alone can mask those misses.
+  The final local gate passed. Level A met its 45 assertions, with an existing
+  auxiliary SC fixture warning on the stale-motion case.
+  C81 and C84 still require live proof of admission, persistence, later retrieval
+  and a supported answer. The selected everyday reference remains 103/128.
 
-The existing profile lock, schema-version-1 IDs, same-turn playback receipts,
-forget/clear and expiry rules remain in force. The independent close-time
-candidate remains outside the runtime. Keep the 24 Planner pilot references
-out of training until independent approval.
+Keep the profile lock, schema-version-1 IDs, same-turn playback receipts,
+forget/clear and expiry rules. The independent close-time candidate remains
+outside the runtime. Keep the 24 Planner pilot references out of training until
+independent approval. No training or deployment is authorized by this work.
 
 ## Owner decisions in force
 

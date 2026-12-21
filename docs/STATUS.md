@@ -11,10 +11,10 @@ The current focus remains Goal-driven single-authority architecture.
 
 | Axis | Current evidence |
 | --- | --- |
-| Implementation | On `chromie/context-memory`, Host admission can capture timestamped room or cabin observations and cue Memory with the pending words. Memory ranks both tiers under one limit. Personal updates and Goal-free disclosure are scoped. [Design and limits](MEMORY_EXTRACTION.md#cognitive-projections-and-storage-lifetime). |
-| Automatic verification | The local gate passed 176 benchmarks, 4,498 main tests, 1,168 subtests and 20 legacy Agent tests. Five skipped in Host Python and passed separately in the offline decoder image. Level A passed 45/45. [Local evidence](../HANDOFF.md#current-snapshot). |
-| Target validation | No live or physical run on this branch. The earlier C81 simulator replay and runtime measurements belong to separate revisions. Household identity, mixed audiences, vehicle input, current voice and target operation remain unqualified. |
-| Deployment state | Local feature worktree only. No new observer registered by default. Services, model profiles, hardware and the existing development checkout are unchanged. |
+| Implementation | On `chromie/context-memory`, the Host admits fresh observations and ranks Memory using the incoming turn. [Shared conversations](CONVERSATION_STATE.md#shared-conversations) separate speakers from listeners. Personal preferences, stored profiles, Goal-free requests and remote Memory copies now use explicit disclosure checks. Overflow preserves existing records. |
+| Automatic verification | The local gate passed 176 benchmarks, 4,521 main tests, 1,168 subtests and 20 legacy Agent tests. Five decoder checks skipped on the Host and passed separately offline. Level A met 45/45 assertions with a known fixture warning. [Evidence and limitations](../HANDOFF.md#current-snapshot). |
+| Target validation | Synthetic sources and model doubles only. Cross-session retrieval found 16/16 direct cues and 0/16 disjoint paraphrases per role. No target, voice, vehicle, physical identity or live answer has been qualified. |
+| Deployment state | Participant support on `chromie/context-memory` builds on `f1186dc0c`. No merge or deployment. The default Host assumes one primary person. No real adapter is registered. |
 
 The owner authorized parallel development and local tests within existing
 responsibilities. Online, simulator and hardware tests remain paused. Earlier
@@ -58,10 +58,14 @@ This describes current intended ownership, not full conformance; see the open wo
 The [Roadmap](../ROADMAP.md#social-cognition-migration) owns delivery order.
 The [checkpoint](../DEVELOPMENT_CHECKPOINT.md) owns the active Issue and owner decisions.
 
-On the parallel branch, review local evidence and reconcile the three overlapping
-source files before integration. Rerun the focused tests, Level A and local gate on
-the combined revision. Preserve corrections, withdrawals and filtered history.
-Keep the deployment pause in effect until the owner lifts it.
+Keep the parallel branch unmerged and its changes separate from everyday delivery.
+Review the speaker and disclosure contract. Compare retrieval methods on the
+frozen sample and independent cases. Score false matches, recency fallback,
+expiry and deletion under identical budgets.
+Before any authorized integration, reconcile the three overlapping source files
+and the delivery documents with the development checkout. Preserve corrections,
+withdrawals and filtered history. Rerun focused tests, Level A and the full local
+gate on that combined revision. Keep deployment paused.
 
 On the everyday delivery line the following blockers remain open. Shared-GPU
 latency and same-artifact provider qualification remain tracked in the
