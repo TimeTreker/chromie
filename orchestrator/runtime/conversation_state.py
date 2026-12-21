@@ -12,6 +12,7 @@ from uuid import uuid4
 
 from pydantic import ValidationError
 
+from orchestrator.runtime.memory_embeddings import MemoryEncoder
 from orchestrator.runtime.memory import (
     MemoryEntry,
     MemoryExtractor,
@@ -110,6 +111,7 @@ class ConversationStateManager:
         durable_memory_path: str | os.PathLike[str] | None = None,
         durable_memory_max_entries: int = 64,
         reflection_memory_max_ttl_sec: int | None = None,
+        memory_encoder: MemoryEncoder | None = None,
     ) -> None:
         self.base_conversation_id = base_conversation_id or "local_default"
         self.enabled = enabled
@@ -168,6 +170,7 @@ class ConversationStateManager:
             max_entries=self.durable_memory_max_entries,
         )
         self._memory_extractor = MemoryExtractor()
+        self.memory_encoder = memory_encoder
         self.speaker_person_refs = [PRIMARY_PERSON_REF]
         self._participants: tuple[str | None, tuple[str, ...]] | None = None
         self.last_split_reason: str | None = None
@@ -196,9 +199,10 @@ class ConversationStateManager:
 
     @classmethod
     def from_settings(
-        cls, settings: "ConversationSettings"
+        cls, settings: "ConversationSettings", *, memory_encoder: MemoryEncoder | None = None,
     ) -> "ConversationStateManager":
         return cls(
+            memory_encoder=memory_encoder,
             base_conversation_id=settings.base_conversation_id,
             enabled=settings.enabled,
             max_turns=settings.max_turns,
@@ -1936,6 +1940,7 @@ class ConversationStateManager:
         ][:32]
         combined_entries, _ = MemoryPromptBuilder.build(
             self._memory_store, self._durable_memory,
+            encoder=self.memory_encoder, semantic_query=" ".join(extra_activation_texts),
             activation_texts=combined_activation_texts, activation_subject_refs=activation_subject_refs,
             audience_refs=audience_refs, limit=limit,
         )
@@ -1969,12 +1974,11 @@ class ConversationStateManager:
         latest_assistant = self._latest_turn("assistant")
         activation_texts = self._memory_activation_texts(current_text)
         audience = self._dialogue_audience()
-        combined_entries, long_term_entries = MemoryPromptBuilder.build(
+        combined_entries, durable_entries = MemoryPromptBuilder.build(
             self._memory_store, self._durable_memory,
             activation_texts=activation_texts, audience_refs=audience,
-        )
-        durable_entries = rank_memory_prompt_entries(
-            long_term_entries, activation_texts=activation_texts, audience_refs=audience, limit=8,
+            encoder=self.memory_encoder,
+            semantic_query=current_text if current_text is not None else str((latest_user or {}).get("text") or ""),
         )
         combined_summary_lines = [f"- {entry['text']}" for entry in combined_entries if entry.get("text")]
         summaries = [
@@ -2056,6 +2060,8 @@ class ConversationStateManager:
         }
 
     def snapshot(self, *, current_text: str | None = None) -> dict[str, Any]:
+        # Read aggregate diagnostics only after any local encoding and its freshness check.
+        session = self.session_memory(current_text=current_text)
         return {
             "enabled": bool(self.enabled),
             "conversation_id": self.conversation_id,
@@ -2089,7 +2095,7 @@ class ConversationStateManager:
                 ),
                 "last_error": self._durable_memory.last_error,
             },
-            "session_memory": self.session_memory(current_text=current_text),
+            "session_memory": session,
             "task_store": {
                 "enabled": self.task_store_enabled,
                 "path": str(self.task_store_path),

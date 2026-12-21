@@ -5,6 +5,9 @@ remains available in Git history.
 
 ## Unreleased
 
+- Add optional local multilingual semantic scoring to keyword Memory retrieval.
+  Recheck eligible rows after inference and compare both paths on frozen queries.
+
 ### Scope context and Memory to the current turn and audience
 
 - Accept fresh, source-bound local observations in Context Assembly. Rank working

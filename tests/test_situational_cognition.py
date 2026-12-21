@@ -329,12 +329,8 @@ def test_voice_assistant_uses_social_cognition_without_goal_work_api() -> None:
             },
         }
     )
-    assistant.build_context = lambda _sid: {
-        "conversation_id": "conversation-1",
-        "memory_summary": "",
-        "extracted_memory": [],
-        "mind": {"identity": {"name": "Chromie"}},
-    }
+    assistant.conversation_state.conversation_id = "conversation-1"
+    assistant.mind = SimpleNamespace(context=lambda: {"identity": {"name": "Chromie"}})
     assistant.get_http_session = lambda: asyncio.sleep(0, result=object())
     assistant._delivered_turn_speech_events = lambda _sid: []
 
@@ -423,10 +419,8 @@ def test_routine_presence_still_uses_core_semantic_judgment_not_host_rules() -> 
             "selection": {},
         }
     )
-    assistant.build_context = lambda _sid: {
-        "conversation_id": "conversation-1",
-        "mind": {"identity": {"name": "Chromie"}},
-    }
+    assistant.conversation_state.conversation_id = "conversation-1"
+    assistant.mind = SimpleNamespace(context=lambda: {"identity": {"name": "Chromie"}})
     assistant.get_http_session = lambda: asyncio.sleep(0, result=object())
     assistant._delivered_turn_speech_events = lambda _sid: []
 
@@ -481,10 +475,8 @@ def test_trusted_audience_is_used_by_memory_privacy_gate() -> None:
     assistant.conversation_state = SimpleNamespace(
         activated_memory_context=activated_memory_context
     )
-    assistant.build_context = lambda _sid: {
-        "conversation_id": "conversation-audience",
-        "mind": {"identity": {"name": "Chromie"}},
-    }
+    assistant.conversation_state.conversation_id = "conversation-audience"
+    assistant.mind = SimpleNamespace(context=lambda: {"identity": {"name": "Chromie"}})
     assistant.get_http_session = lambda: asyncio.sleep(0, result=object())
     assistant._delivered_turn_speech_events = lambda _sid: []
 
@@ -556,6 +548,7 @@ def test_goal_free_apply_path_treats_silence_and_no_change_as_success() -> None:
             self.cognitive_runtime = SimpleNamespace(interaction_ledger=None)
             self.sessions = SimpleNamespace(current_sid=None)
             self.conversation_state = SimpleNamespace(
+                conversation_id="conversation-ambient",
                 activated_memory_context=lambda **_kwargs: {
                     "entries": [],
                     "summary": "None",
@@ -566,11 +559,7 @@ def test_goal_free_apply_path_treats_silence_and_no_change_as_success() -> None:
         def session_log(self, *_args, **_kwargs):
             return None
 
-        def build_context(self, _sid):
-            return {
-                "conversation_id": "conversation-ambient",
-                "mind": {"identity": {"name": "Chromie"}},
-            }
+        mind = SimpleNamespace(context=lambda: {"identity": {"name": "Chromie"}})
 
         async def get_http_session(self):
             return object()
@@ -726,9 +715,9 @@ async def test_host_validates_complete_social_cognition_result_before_any_memory
         )
     async def session():
         return object()
-    state = SimpleNamespace(activated_memory_context=lambda **kwargs: {"summary": "", "entries": [], "selection": {}},
+    state = SimpleNamespace(conversation_id="test", activated_memory_context=lambda **kwargs: {"summary": "", "entries": [], "selection": {}},
         record_cognitive_relational_experience=Mock(), record_cognitive_self_context=Mock())
-    host = SimpleNamespace(build_context=lambda sid: {}, conversation_state=state,
+    host = SimpleNamespace(mind=SimpleNamespace(context=dict), conversation_state=state,
         cognitive_runtime=SimpleNamespace(interaction_ledger=None), session_log=lambda *args: None,
         sessions=SimpleNamespace(current_sid=None), get_http_session=session,
         agent_client=SimpleNamespace(resolve_cognitive_activation=allow_activation, resolve_social_cognition=resolve),
@@ -761,13 +750,14 @@ async def test_newer_situation_supersedes_inflight_speech_and_memory():
         )
 
     host = SimpleNamespace(
-        build_context=lambda sid: {}, session_log=lambda *args: None,
+        mind=SimpleNamespace(context=dict), session_log=lambda *args: None,
         get_http_session=lambda: asyncio.sleep(0, result=object()),
         agent_client=SimpleNamespace(resolve_cognitive_activation=allow_activation, resolve_social_cognition=resolve),
         cognitive_runtime=SimpleNamespace(interaction_ledger=None),
         cognitive_runtime_policy=CognitiveRuntimePolicy(mode="apply"),
         sessions=SimpleNamespace(current_sid=None),
         conversation_state=SimpleNamespace(
+            conversation_id="test",
             activated_memory_context=lambda **kwargs: {"summary": "", "entries": [], "selection": {}},
             record_cognitive_relational_experience=memory_write,
         ),
@@ -812,13 +802,15 @@ async def test_environment_nonverbal_sc_uses_existing_soridormi_expression_runti
         await provider.wait_dispatch(dispatch)
         return "interaction_runtime_completed"
     host = SimpleNamespace(
-        build_context=lambda sid: {}, session_log=lambda *args: None,
+        mind=SimpleNamespace(context=dict), session_log=lambda *args: None,
         get_http_session=lambda: asyncio.sleep(0, result=object()),
         agent_client=SimpleNamespace(resolve_cognitive_activation=allow_activation, resolve_social_cognition=resolve),
+        build_context=lambda sid: {},  # Runtime still checks live expression targets at dispatch.
         cognitive_runtime=SimpleNamespace(interaction_ledger=None, adapter=CanonicalPlanRuntimeAdapter(provider)),
         cognitive_runtime_policy=CognitiveRuntimePolicy(mode="apply"),
         sessions=SimpleNamespace(current_sid=None), _execute_cognitive_outcome_response=deliver,
         conversation_state=SimpleNamespace(
+            conversation_id="test",
             activated_memory_context=lambda **kwargs: {"summary": "", "entries": [], "selection": {}},
         ),
     )
@@ -873,7 +865,9 @@ def test_situation_reprojects_all_memory_for_the_observed_audience(audience):
     host.sessions = SimpleNamespace(current_sid=None)
     host.session_log = lambda *_args, **_kwargs: None
     host.conversation_state = state
-    host.build_context = lambda _sid: {"session_memory": prior, "mind": {}, "conversation_id": "c"}
+    state.conversation_id = "c"
+    host.mind = SimpleNamespace(context=dict)
+    host.build_context = lambda _sid: pytest.fail("Goal-free retrieval must not activate the prior dialogue")
     host.get_http_session = lambda: asyncio.sleep(0, result=object())
     host._delivered_turn_speech_events = lambda _sid: []
     asyncio.run(resolve_goal_free_situation_response(
@@ -909,7 +903,7 @@ async def test_superseded_situation_stops_before_sending_social_context():
     host.cognitive_runtime = SimpleNamespace(interaction_ledger=None)
     host.session_log = lambda *_args, **_kwargs: None
     host.conversation_state = ConversationStateManager()
-    host.build_context = lambda _sid: {"conversation_id": "example"}
+    host.mind = SimpleNamespace(context=dict)
     host.get_http_session = AsyncMock(return_value=object())
     first, second = goal_free_observation(), goal_free_observation(revision=2)
     opportunity = derive_situation_revision_opportunity(first)

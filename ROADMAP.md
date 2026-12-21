@@ -323,27 +323,25 @@ Each widening requires explicit stop/recovery proof and operator rollback.
 
 ## Later work
 
-The parallel branch exercises [Context Assembly](docs/COGNITIVE_GATEWAY.md#44-context-assembly--上下文组装)
-and [Memory](docs/MEMORY_EXTRACTION.md) in synthetic room and cabin cases.
-The [offline baseline](HANDOFF.md#current-snapshot) identifies the following
-next experiments within the existing owners.
+The parallel branch now includes [hybrid retrieval](docs/MEMORY_EXTRACTION.md#hybrid-retrieval).
+The [offline results](HANDOFF.md#current-snapshot) support further evaluation.
+Keep lexical startup and existing delivery gates in force.
 
-1. Compare lexical ranking with an offline semantic index under identical role
-   budgets. Replay the frozen cues, paraphrases and unrelated questions with
-   new distractors, corrections and speaker changes. Count matches separately
-   from recent fallback rows. Moving the same targets from oldest to newest
-   raised Planner hits from 0/16 to 14/16 solely through that fallback. Score
-   retrieval separately from the write and the spoken answer. Keep authority,
-   audience filtering and expiry ahead of ranking. Any leak, deleted record
-   resurfacing or unsupported action blocks rollout.
-2. Measure restart, recovery after interrupted writes, contention and deletion
-   on representative stores before considering a backend change. Eight local
-   writers retained all 48 expected records. Wider episode retention requires
-   a separate owner decision.
+1. Test nearby subjects with absent attributes, conflicting facts, cross-language
+   cues and explicit corrections. Measure match, position, fallback and answer
+   support separately. A laptop operating system cannot establish laptop count.
+   Use independent cases for any future threshold comparison. Hold entry and
+   role budgets constant and test multiple insertion orders.
+2. Bound voice-path latency and verify deterministic interruption before rollout.
+   The current CPU path recomputes every eligible row. An offline experiment
+   reused unchanged batches successfully on a fixed audience. Require isolation
+   by participant, deletion, expiry, correction and model revision before any
+   reuse in production. Benchmark restart and contention before considering
+   a storage change. Wider episode retention needs a separate owner decision.
 3. Qualify authenticated speaker and complete audience changes on real adapters
    before deploying [shared conversations](docs/CONVERSATION_STATE.md#shared-conversations).
-   For a vehicle provider, separately prove execution permissions, current
-   vehicle state, cancellation, confirmation and observed effects.
+   A vehicle provider would also need separate execution permissions, current
+   state checks, cancellation, confirmation and observed effects.
 
 Other later work covers local information providers, provider-neutral multi-robot
 composition and signed release artifacts once a release target exists.

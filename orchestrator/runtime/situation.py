@@ -780,8 +780,9 @@ async def resolve_goal_free_situation_response(
 
     # A Situation has its own audience. The last addressed turn's nested
     # session, task and history copies are not authorized for that audience.
-    prior = host.build_context(session_id)
-    context = {key: prior[key] for key in ("conversation_id", "mind") if key in prior}
+    # Building a dialogue snapshot here would encode the previous speaker's
+    # profile before the observation's audience has been applied.
+    context = {"conversation_id": host.conversation_state.conversation_id, "mind": host.mind.context()}
     context["situation"] = observation.projection.prompt_projection()
     context["cognitive_opportunity"] = opportunity.prompt_projection()
     situation_activation_texts: list[str] = []

@@ -11,15 +11,15 @@ The current focus remains Goal-driven single-authority architecture.
 
 | Axis | Current evidence |
 | --- | --- |
-| Implementation | On `chromie/context-memory`, the Host admits fresh observations and ranks Memory using the incoming turn. [Shared conversations](CONVERSATION_STATE.md#shared-conversations) separate speakers from listeners. Personal preferences, stored profiles, Goal-free requests and remote Memory copies now use explicit disclosure checks. Overflow preserves existing records. |
-| Automatic verification | The local gate passed 176 benchmarks, 4,521 main tests, 1,168 subtests and 20 legacy Agent tests. Five decoder checks skipped on the Host and passed separately offline. Level A met 45/45 assertions with a known fixture warning. [Evidence and limitations](../HANDOFF.md#current-snapshot). |
-| Target validation | Synthetic sources and model doubles only. Cross-session retrieval found 16/16 direct cues and 0/16 disjoint paraphrases per role. No target, voice, vehicle, physical identity or live answer has been qualified. |
-| Deployment state | Participant support on `chromie/context-memory` builds on `f1186dc0c`. No merge or deployment. The default Host assumes one primary person. No real adapter is registered. |
+| Implementation | `chromie/context-memory` adds [optional hybrid retrieval](MEMORY_EXTRACTION.md#hybrid-retrieval) to the Host. Audience, expiry and role limits apply to both selectors. A change during encoding invalidates the scores. |
+| Automatic verification | The local gate passed 176 benchmarks, 4,529 main tests, 1,168 subtests and 20 legacy Agent tests. Five decoder tests skipped on the Host and passed separately offline. Level A met 45/45 assertions with an existing fixture warning. [Results and caveats](../HANDOFF.md#current-snapshot). |
+| Target validation | Offline CPU retrieval only. With older targets the hybrid selector matched 46/64 paraphrases versus 6/64 lexically. On independent questions about absent attributes of related subjects, it surfaced matches for 14/16 versus 12/16. Live answers, voice latency, interruptions, physical identity and vehicle behavior remain unqualified. |
+| Deployment state | Published base `20660a2da` contains participant support. Hybrid retrieval requires a locally supplied encoder. No merge, deployment, new environment key or automatic model download. The default Host remains lexical and assumes a single primary person. |
 
-The owner authorized parallel development and local tests within existing
-responsibilities. Online, simulator and hardware tests remain paused. Earlier
-simulator scores (103/128 selected, 94/128 main, 97/128 later candidate) remain
-[reference evidence](../HANDOFF.md#retained-evidence). None qualifies this change.
+The owner authorized feature development and local verification. Online model,
+simulator and hardware tests remain paused. Earlier simulator scores (103/128
+selected, 94/128 main, 97/128 later candidate) remain [historical evidence](../HANDOFF.md#retained-evidence).
+They do not qualify the current branch.
 
 ## Social Cognition migration
 
@@ -58,14 +58,13 @@ This describes current intended ownership, not full conformance; see the open wo
 The [Roadmap](../ROADMAP.md#social-cognition-migration) owns delivery order.
 The [checkpoint](../DEVELOPMENT_CHECKPOINT.md) owns the active Issue and owner decisions.
 
-Keep the parallel branch unmerged and its changes separate from everyday delivery.
-Review the speaker and disclosure contract. Compare retrieval methods on the
-frozen sample and independent cases. Score false matches, recency fallback,
-expiry and deletion under identical budgets.
-Before any authorized integration, reconcile the three overlapping source files
-and the delivery documents with the development checkout. Preserve corrections,
-withdrawals and filtered history. Rerun focused tests, Level A and the full local
-gate on that combined revision. Keep deployment paused.
+Keep the parallel branch unmerged. Before considering a voice rollout, measure
+retrieval when related records cannot answer the question and distinguish
+matching from recency fallback. Verify CPU budgets, interruption and invalidation
+on participant changes, corrections, expiry and deletion. Any integration with
+the separate development revision `f748c99ee` must preserve correction targets, withdrawals and
+filtered history. Reconcile the three overlapping source files and the delivery
+documents, then repeat the gates on the combined revision. Keep deployment paused.
 
 On the everyday delivery line the following blockers remain open. Shared-GPU
 latency and same-artifact provider qualification remain tracked in the

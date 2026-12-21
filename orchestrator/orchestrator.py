@@ -7,9 +7,12 @@ import os
 import re
 import time
 from pathlib import Path
-from typing import Any, Optional
+from typing import TYPE_CHECKING, Any, Optional
 
 from dotenv import load_dotenv
+
+if TYPE_CHECKING:
+    from orchestrator.runtime.memory_embeddings import MemoryEncoder
 
 ORCH_DIR = Path(__file__).resolve().parent
 PROJECT_ROOT = ORCH_DIR.parent
@@ -143,7 +146,7 @@ AGENT_HTTP_IDLE_KEEPALIVE_S = 3.0
 
 
 class VoiceAssistant:
-    def __init__(self):
+    def __init__(self, *, memory_encoder: MemoryEncoder | None = None):
         # Parse the maintained Host configuration surface exactly once. Runtime
         # collaborators receive immutable typed groups rather than re-reading
         # environment variables with inconsistent fallback behavior.
@@ -220,7 +223,7 @@ class VoiceAssistant:
         self.asr_ws = None
         self.http_session: aiohttp.ClientSession | None = None
         host_support = build_host_support(
-            self.host_settings, timing_enabled=self.enable_session_timing
+            self.host_settings, timing_enabled=self.enable_session_timing, memory_encoder=memory_encoder,
         )
         self.accelerator_sampler = host_support.accelerator_sampler
         self.sessions = host_support.sessions

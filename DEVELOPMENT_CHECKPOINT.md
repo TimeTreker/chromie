@@ -21,43 +21,42 @@ observed identities and verification commands.
 
 ## Active Issue — everyday live-cohort root-cause repairs
 
-The owner approved parallel development within existing responsibilities and
-local tests. The first change was pushed to `chromie/context-memory` at `f1186dc0c`.
-Keep it unmerged. The delivery order is unchanged. Online services, live model
-and simulator runs, physical audio and hardware checks remain paused.
+The owner approved development in existing responsibilities, local testing and
+publication of the first two phases on `chromie/context-memory`. Participant
+support was pushed at `20660a2da`. Keep the branch unmerged. The separate
+development checkout retains its own correction and withdrawal work.
+Online inference, simulator, physical audio and hardware remain paused.
 
 ## Resume point — Planner grounding and cross-session safety
 
-Resume with the participant changes in the [feature worktree](HANDOFF.md#current-snapshot).
-The development checkout's correction, withdrawal and history-filtering work
-remains separate. A temporary combined test does not qualify integration.
+Resume [P0 in the feature worktree](HANDOFF.md#current-snapshot). The delivery
+order remains unchanged. UMI, GA, Planner and SC retain their distinct semantic
+responsibilities. No model-role prompt, permission or runtime control changed.
 
-- Gateway captures fresh local observations at admission. Memory uses pending
-  words, applies audience rules before ranking working and profile rows together
-  and preserves relevant role coverage. Goal-free activation and SC consume the
-  new observation's projection without borrowing prior words or listeners.
-- A trusted adapter can [start isolated dialogue](docs/CONVERSATION_STATE.md#shared-conversations).
-  It supplies the speaker separately from everyone who can hear. The Host binds
-  session preferences and durable personal records, including explicit updates.
-  A full file rejects overflow without evicting another person's record.
-  Unowned persistent Goals cannot cross this boundary. No recognition system
-  is connected. The default service retains its one-person assumption.
-- Agent applies the chosen remote disclosure policy to activation and duplicated
-  Memory views. SC returns the original request digest. Role prompts, UMI, GA,
-  Planner, SC authority and execution permissions are unchanged.
-- [Local evidence](HANDOFF.md#current-snapshot) separates write, retrieval and
-  projection. Lexical retrieval missed every disjoint paraphrase with older
-  targets in the small stress sample. Preserve insertion-order controls when
-  comparing retrieval methods. Recent rows alone can mask those misses.
-  The final local gate passed. Level A met its 45 assertions, with an existing
-  auxiliary SC fixture warning on the stale-motion case.
-  C81 and C84 still require live proof of admission, persistence, later retrieval
-  and a supported answer. The selected everyday reference remains 103/128.
+- Existing Gateway admission samples bounded fresh observations and uses the
+  incoming words as cues. An adapter can [isolate dialogue](docs/CONVERSATION_STATE.md#shared-conversations)
+  by speaker and audience. Persistent Goals remain unscoped. The default service
+  has no identity adapter. Preserve the profile lock, schema-1 identities,
+  consent, playback receipts, capacity protection, correction and deletion rules.
+- [Hybrid retrieval](docs/MEMORY_EXTRACTION.md#hybrid-retrieval) adds bounded
+  local sentence similarity to lexical ranking after audience and lifetime checks.
+  Exact subjects still take priority. Role reservations and budgets apply after
+  ranking. No persistent index or new semantic judgment is involved. A changed
+  candidate set discards the entire score batch and uses fresh lexical results.
+  Goal-free activation and SC no longer build a prior dialogue snapshot to obtain
+  conversation identity and Mind. Runtime still checks current expression targets.
+- [Local evaluation](HANDOFF.md#current-snapshot) distinguishes matching from
+  recent fallback. It found stronger paraphrase retrieval, CPU latency growth
+  and extra matches for similar topics with missing attributes. The default
+  remains lexical. Do not treat retrieval as evidence of an answer or permission
+  to act. The separate batch reuse experiment has no production cache.
+- C81 and C84 still need full admission, persistence, retrieval and answer proof.
+  The selected everyday reference remains 103/128. The close-time candidate
+  remains outside the runtime. Keep the 24 Planner references out of training.
 
-Keep the profile lock, schema-version-1 IDs, same-turn playback receipts,
-forget/clear and expiry rules. The independent close-time candidate remains
-outside the runtime. Keep the 24 Planner pilot references out of training until
-independent approval. No training or deployment is authorized by this work.
+The full local gate passed. The separate development line advanced to
+`f748c99ee` during verification. Its three overlapping source files match the
+inputs to the temporary test. No integration, training or deployment is authorized.
 
 ## Owner decisions in force
 

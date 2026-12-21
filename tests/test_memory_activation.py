@@ -189,8 +189,6 @@ def test_relational_memory_without_disclosure_scope_defaults_to_unknown() -> Non
 def test_build_context_uses_disclosure_safe_memory_projection_not_raw_snapshot() -> None:
     from types import SimpleNamespace
 
-    from orchestrator.orchestrator import VoiceAssistant
-
     assistant = bare_voice_assistant()
     assistant.is_playing_audio = False
     assistant.playback_delivery.playback_generation = 0
@@ -488,3 +486,179 @@ def test_memory_diagnostics_report_projection_pressure_without_fact_content(capl
         assert role_memory_entries(context, role="umi") == [entries[1]]
     assert "role=umi active=2 eligible=2 selected=1 oversized=1" in caplog.text
     assert "private-key" not in caplog.text and "private-text" not in caplog.text
+
+
+def _encoder_for(target, calls):
+    import numpy as np
+
+    def encode(texts):
+        calls.append(list(texts))
+        return np.array([[1, 0] if i == 0 or text == target else [0, 1] for i, text in enumerate(texts)])
+
+    return encode
+
+
+def test_hybrid_retrieval_recovers_older_paraphrase_with_one_scoped_batch(tmp_path):
+    from shared.chromie_contracts.memory import role_memory_entries
+
+    path = tmp_path / "profile"
+    target = "Keep windows shut"
+    writer = ConversationStateManager(durable_memory_enabled=True, durable_memory_path=path)
+    for i, text in enumerate([target, *[f"recent distraction {n}" for n in range(15)]]):
+        writer.record_personal_fact(sid="s", key=f"property_{i}", text=text)
+    query = "How should I position the glass?"
+    calls = []
+    reader = ConversationStateManager(
+        durable_memory_enabled=True, durable_memory_path=path, memory_encoder=_encoder_for(target, calls),
+    )
+    reader.record_user_turn("old", "previous words")
+    reader._memory_store.add(MemoryEntry(scope="session", kind="note", text="working item"))
+    before = path.read_bytes()
+    view = reader.snapshot(current_text=query)
+    assert len(calls) == 1 and calls[0][0] == query
+    assert calls[0][1:].count(target) == 1 and "working item" in calls[0]
+    for role in ("umi", "ga", "planner"):
+        assert role_memory_entries(view, role=role)[0]["text"] == target
+    assert view["session_memory"]["durable_profile_memory"]["entries"][0]["text"] == target
+    assert len(view["session_memory"]["active_memory"]["entries"]) == 12
+    assert path.read_bytes() == before
+    assert reader.session_memory()["recent_user_request"] == "previous words"
+    assert calls[-1][0] == "previous words"
+    lexical = ConversationStateManager(durable_memory_enabled=True, durable_memory_path=path)
+    assert target not in lexical.session_memory(current_text=query)["memory_summary"]
+
+
+def test_semantic_candidates_are_filtered_before_encoding_and_rebuilt_after_mutations(tmp_path, monkeypatch):
+    from orchestrator.runtime import memory
+
+    now = memory.now_ms()
+    monkeypatch.setattr(memory, "now_ms", lambda: now)
+    path = tmp_path / "profile"
+    calls = []
+    state = ConversationStateManager(
+        durable_memory_enabled=True, durable_memory_path=path, memory_encoder=_encoder_for("corrected", calls),
+    )
+    owner = "person:primary"
+    state.record_personal_fact(sid="turn", key="topic", text="withdrawn")
+    state._memory_store.add(MemoryEntry(scope="session", kind="note", text="secret", disclosure_scope="private"))
+    state._memory_store.add(MemoryEntry(scope="session", kind="note", text="old", expires_ms=now - 1))
+    for audience in ([], ["person:b"], [owner, "person:b"]):
+        assert not state.activated_memory_context(activation_texts=["signal"], audience_refs=audience)["entries"]
+    assert calls == []
+    state.session_memory(current_text="question")
+    assert calls.pop() == ["question", "withdrawn"]
+    writer = ConversationStateManager(durable_memory_enabled=True, durable_memory_path=path)
+    writer.record_personal_fact(sid="correction", key="topic", text="corrected")
+    state.activated_memory_context(activation_texts=["observation"], audience_refs=[owner])
+    assert calls.pop() == ["observation", "corrected"]
+    assert writer.forget_durable_memory(key="topic") == 1
+    state.session_memory(current_text="trigger")
+    writer.record_personal_fact(sid="new", key="topic", text="expiring")
+    now += 366 * 86400000
+    state.session_memory(current_text="trigger")
+    assert calls == []
+
+
+def test_hybrid_keeps_subject_key_and_role_precedence():
+    from shared.chromie_contracts.memory import role_memory_entries
+
+    calls = []
+    state = ConversationStateManager(memory_encoder=_encoder_for("high cosine", calls))
+    store = state._memory_store
+    store.add(MemoryEntry(scope="session", kind="preference", key="loudness", text="low"))
+    store.add(MemoryEntry(scope="session", kind="note", text="observed", subject_refs=["person:a"],
+                          disclosure_scope="public"))
+    for i in range(16):
+        store.add(MemoryEntry(scope="session", kind="note", key=f"other_{i}", text="high cosine"))
+    entries = state.activated_memory_context(activation_texts=["loudness"], activation_subject_refs=["person:a"])
+    assert [r["text"] for r in entries["entries"][:3]] == ["observed", "low", "high cosine"]
+    session = state.session_memory(current_text="question")
+    assert role_memory_entries({"session_memory": session}, role="umi") == []
+    session = state.session_memory(current_text="loudness")
+    assert role_memory_entries({"session_memory": session}, role="umi")[0]["text"] == "low"
+
+
+def test_unusable_embedding_batch_exactly_restores_lexical_result_without_private_logging(caplog):
+    import numpy as np
+
+    def unavailable(_):
+        raise RuntimeError("private model payload")
+
+    state = ConversationStateManager()
+    for text in ("direct match", "sensitive", "noise"):
+        state._memory_store.add(MemoryEntry(scope="session", kind="note", text=text))
+    expected = state.session_memory(current_text="direct")
+    for invalid in (unavailable, lambda _: np.ones((3, 4)), lambda _: np.ones(4), lambda _: np.zeros((4, 2)),
+                    lambda _: np.full((4, 2), np.nan), lambda _: np.full((4, 2), np.inf)):
+        state.memory_encoder = invalid
+        assert state.session_memory(current_text="direct") == expected
+    assert caplog.text.count("memory_semantic_fallback") == 6
+    assert "private model payload" not in caplog.text and "sensitive" not in caplog.text
+
+
+def test_hybrid_no_cue_and_over_capacity_skip_encoding(caplog):
+    calls = []
+    state = ConversationStateManager(max_memory_entries=100, memory_encoder=_encoder_for("first", calls))
+    for i in range(97):
+        state._memory_store.add(MemoryEntry(scope="session", kind="note", text=f"record {i}"))
+    assert state.session_memory()["active_memory"]["entries"][-1]["text"] == "record 96"
+    assert state.session_memory(current_text="record 23")["active_memory"]["entries"][0]["text"] == "record 23"
+    assert not calls and "reason=capacity" in caplog.text
+
+
+def test_cosine_floor_rejects_weak_hits_and_is_scale_independent():
+    import numpy as np
+    from orchestrator.runtime.memory_embeddings import semantic_scores
+
+    rows = [{"text": "marginal"}, {"text": "relevant"}, {"text": "opposite"}]
+    vectors = np.array([[3, 0], [48, 88], [6, 8], [-2, 0]])
+    assert semantic_scores(lambda _: vectors, "cue", rows) == [0.0, 0.6, 0.0]
+
+
+def test_correction_or_expiry_during_encoding_cannot_reappear_in_snapshot(tmp_path, monkeypatch, caplog):
+    import json
+    import numpy as np
+    from orchestrator.runtime import memory
+
+    path = tmp_path / "profile"
+    now = memory.now_ms()
+    monkeypatch.setattr(memory, "now_ms", lambda: now)
+    writer = ConversationStateManager(durable_memory_enabled=True, durable_memory_path=path)
+    writer.record_personal_fact(sid="s", key="location", text="superseded value")
+    calls = []
+
+    def correct_during_batch(texts):
+        nonlocal now
+        calls.append(len(texts))
+        writer.record_personal_fact(sid="s2", key="location", text="corrected value")
+        now += 20
+        return np.ones((len(texts), 2))
+
+    state = ConversationStateManager(
+        durable_memory_enabled=True, durable_memory_path=path, memory_encoder=correct_during_batch,
+    )
+    state._memory_store.add(MemoryEntry(scope="session", kind="note", text="expired value", expires_ms=now + 10))
+    snapshot = json.dumps(state.snapshot(current_text="location"))
+    assert calls == [3]
+    assert "superseded value" not in snapshot and "expired value" not in snapshot
+    assert "corrected value" in snapshot
+    assert "reason=candidates_changed" in caplog.text
+
+
+def test_offline_retrieval_comparison_keeps_fallback_separate_from_matching(tmp_path):
+    from benchmarks.modules.memory_retrieval import measure
+
+    calls = []
+    sample = {
+        "queries": [["fixture", "folded blanket", "blanket", None, "something warm"]],
+        "distractors": [f"other {i}" for i in range(14)],
+        "unrelated": ["test control"],
+    }
+    report = measure(tmp_path / "profile", sample, "newest", _encoder_for("folded blanket", calls))
+    assert report["restricted_checks"] == 4
+    assert len(calls) == 6
+    for role in ("umi", "ga", "planner"):
+        keyword = report["metrics"]["keyword"]["paraphrase"][role]
+        assert keyword["matched"] == 0 and keyword["selected"] == 2
+        assert report["metrics"]["hybrid"]["paraphrase"][role]["matched"] == 2
+        assert report["metrics"]["hybrid"]["unrelated"][role]["any_match"] == 2

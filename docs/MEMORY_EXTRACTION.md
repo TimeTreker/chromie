@@ -11,7 +11,8 @@ provenance (`relation`, `subject_refs`, `source_person_refs`, `audience_refs`, a
 `disclosure_scope`) without adding a SocialGraph or relationship-memory service. Prompt
 selection is current-context-conditioned: the latest user turn, open Goal/task context,
 discourse focus, or exact trusted Situation subject refs can activate an older relevant
-entry ahead of unrelated recent entries; recency remains fallback. Privacy-aware entries
+entry ahead of unrelated recent entries. A trusted Host may also supply a local
+sentence encoder for [hybrid retrieval](#hybrid-retrieval). Recency remains the fallback. Privacy-aware entries
 are mechanically filtered before model projection, and unresolved/private social Memory
 fails closed. No `memory` route, separate memory agent, vector database, or retrieval LLM
 owns Memory semantics. Raw transcript and non-projectable retained Memory remain bounded
@@ -124,14 +125,72 @@ The Host uses the same selection procedure for ordinary turns and trusted observ
    ranking. A missing, malformed or over-capacity audience (over 16 distinct references)
    cannot unlock a shared record. The trusted caller must establish completeness.
 2. Rank eligible profile and working entries together once. Exact subject overlap
-   sorts ahead of any number of word matches. Then compare shared terms, matching
-   key terms and confidence. Ties prefer later input rows. Up to 96 distinct lexical
-   cues are taken in encounter order. These cues select existing records only.
+   sorts ahead of both lexical and semantic evidence. Within that order use
+   the lexical score plus any qualifying semantic contribution. Ties prefer
+   later input rows. Up to 96 distinct lexical cues are taken in encounter
+   order. The lexical score counts shared terms, adds two per shared key term
+   and adds up to 0.1 for confidence on a lexical or subject match.
 3. Keep at most 12 entries on the standard path. When matches overflow a window of
    at least three slots, reserve the best match for each represented role, counting
    a shared match once. Fill remaining slots in rank order, then use recent rows
    from the combined input when there are too few matches. A selected record still
    needs to fit the consumer's budget.
+
+### Hybrid retrieval
+
+The default Host uses lexical ranking. A trusted application can supply a
+`LocalMemoryEncoder` to `VoiceAssistant`, `ConversationStateManager`,
+`from_settings` or `for_participants`. Construct it once before accepting turns.
+Do not use network encoders. The optional encoder receives only a bounded
+query and eligible entry text. It cannot write records, grant access, choose
+a Goal or authorize actions. No API field, role prompt or new model decision
+is required.
+
+- Use the pending user text or the last accepted user text for the semantic
+  query. Goal-free opportunities supply their own observation cues and audience.
+  The Host reads identity and Mind directly for that request, avoiding an
+  unrelated full dialogue lookup. Task and discourse cues retain lexical weight.
+- The [local encoder](../orchestrator/runtime/memory_embeddings.py) checks both
+  artifacts before use. The pinned quantized multilingual MiniLM model uses
+  CPU inference in batches of eight, at most 128 tokens per input and
+  attention-mask mean pooling. For cosine similarity at least 0.50 add three
+  times the cosine to the lexical score. The maximum bonus equals the lexical
+  contribution of one exact key token. This score orders existing candidates
+  only. It never establishes the truth or freshness of a remembered fact.
+- Collect both visible tiers before encoding and reuse scores in the active
+  and profile views. No text or vector index persists between lookups. After
+  encoding, reread eligible candidates. If their contents or order changed,
+  discard all scores and rank the fresh rows lexically, without a second
+  inference. This covers corrections, deletion and expiry during lookup.
+- Missing or mismatched artifacts fail explicit initialization. Without an
+  encoder, without a cue or without visible entries, skip inference. Above
+  96 eligible entries, on an encoder failure or on a malformed, zero-norm or
+  nonfinite result, log the reason and use the original lexical ranking.
+  Diagnostics omit input text and vectors. Runtime still filters by audience
+  and role and applies the same serialization limits.
+
+The optional dependencies and model artifacts are local to the evaluation
+environment. With the artifacts described in [Handoff](../HANDOFF.md#resume-and-verify),
+the following example opens a single-person in-memory conversation.
+
+```python
+from pathlib import Path
+from orchestrator.runtime.conversation_state import ConversationStateManager
+from orchestrator.runtime.memory_embeddings import LocalMemoryEncoder
+
+encoder = LocalMemoryEncoder(Path(".chromie/acceptance/hybrid/minilm"))
+state = ConversationStateManager(memory_encoder=encoder)
+state.record_personal_fact(sid="demo", key="seat", text="Seat heating on low")
+active = state.session_memory(current_text="warm the chair")["active_memory"]
+```
+
+[Offline evaluation](../benchmarks/modules/memory_retrieval.py) compares both
+selectors after reopening a protected file per query. It separates target
+matches from recent rows, checks mixed audiences and measures session projection
+time. This synchronous CPU path needs latency and interruption review before
+any default voice deployment.
+
+### Personal record lifetime
 
 Keyed revision requires the same scope, kind, key, relation, disclosure policy,
 subjects, source people and allowed audience. A repeated identifier cannot merge

@@ -1,0 +1,332 @@
+{
+  "disjoint": {
+    "queries": [
+      [
+        "home",
+        "green tea",
+        "tea",
+        null,
+        "usual brew"
+      ],
+      [
+        "home",
+        "dim bedroom lights",
+        "bedroom",
+        null,
+        "sleeping area brightness"
+      ],
+      [
+        "home",
+        "早餐吃豆浆和包子",
+        "早餐",
+        null,
+        "早上爱吃什么"
+      ],
+      [
+        "home",
+        "午睡时保持安静",
+        "午睡",
+        null,
+        "中午休息的习惯"
+      ],
+      [
+        "cabin",
+        "seat heating on low",
+        "seat",
+        null,
+        "warm the chair"
+      ],
+      [
+        "cabin",
+        "avoid motorways",
+        "motorways",
+        null,
+        "preferred road type"
+      ],
+      [
+        "cabin",
+        "车内空调调到二十二度",
+        "空调",
+        null,
+        "舱内想要多暖"
+      ],
+      [
+        "cabin",
+        "导航要避开收费站",
+        "导航",
+        null,
+        "平时如何选路线"
+      ]
+    ],
+    "distractors": [
+      "unrelated 8",
+      "unrelated 9",
+      "unrelated 10",
+      "unrelated 11",
+      "unrelated 12",
+      "unrelated 13",
+      "unrelated 14",
+      "unrelated 15",
+      "unrelated 16",
+      "unrelated 17",
+      "unrelated 18",
+      "unrelated 19",
+      "unrelated 20",
+      "unrelated 21",
+      "unrelated 22",
+      "unrelated 23",
+      "unrelated 24",
+      "unrelated 25",
+      "unrelated 26",
+      "unrelated 27",
+      "unrelated 28",
+      "unrelated 29"
+    ],
+    "unrelated": [
+      "What time is it?",
+      "Is it sunny tomorrow?",
+      "Count to three",
+      "Show the exchange rate",
+      "现在几点了",
+      "明天天气如何",
+      "计算圆的面积",
+      "木星有多大"
+    ]
+  },
+  "prior": {
+    "queries": [
+      [
+        "home",
+        "I take my coffee black",
+        "coffee",
+        "How do I normally have my coffee?",
+        "How do I take an espresso?"
+      ],
+      [
+        "home",
+        "Ring the doorbell only before seven",
+        "doorbell",
+        "What time is the doorbell okay?",
+        "When can visitors buzz?"
+      ],
+      [
+        "home",
+        "Keep family photographs in the study",
+        "photographs",
+        "Where do the photographs belong?",
+        "Where should the pictures go?"
+      ],
+      [
+        "home",
+        "读书时我开暖色台灯",
+        "读书",
+        "读书时我喜欢什么灯？",
+        "看小说用哪种光线？"
+      ],
+      [
+        "home",
+        "周五晚上给花浇水",
+        "浇水",
+        "花多久浇水一次？",
+        "什么时候照顾盆栽？"
+      ],
+      [
+        "home",
+        "我喜欢在书房练琴",
+        "练琴",
+        "我平时在哪儿练琴？",
+        "弹钢琴用哪个房间？"
+      ],
+      [
+        "cabin",
+        "I prefer spoken directions at low volume",
+        "directions",
+        "What volume for spoken directions?",
+        "How loud should the navigator be?"
+      ],
+      [
+        "cabin",
+        "Keep my backpack in the trunk",
+        "backpack",
+        "Where should the backpack go?",
+        "Where does my rucksack belong?"
+      ],
+      [
+        "cabin",
+        "I like podcasts on long drives",
+        "podcasts",
+        "Do I enjoy podcasts in the car?",
+        "What should we listen to on a road trip?"
+      ],
+      [
+        "cabin",
+        "出门停车我选地下车库",
+        "停车",
+        "停车我偏好什么位置？",
+        "我一般把车停在哪儿？"
+      ],
+      [
+        "cabin",
+        "上车后我会打开座椅通风",
+        "通风",
+        "我上车后要打开通风吗？",
+        "我怎么让椅子凉快点？"
+      ],
+      [
+        "cabin",
+        "长途出行我会带条毛毯",
+        "长途",
+        "跑长途我常带什么？",
+        "开远路我拿什么盖在身上？"
+      ]
+    ],
+    "distractors": [
+      "Put the family calendar in the kitchen",
+      "I keep records of our trips",
+      "Pause the music at seven",
+      "Place deliveries behind the door",
+      "Fill the coffee grinder after breakfast",
+      "Use the car wash on Saturdays",
+      "The alarm volume is medium",
+      "Leave umbrellas in the car",
+      "Park the bike near the study",
+      "下雨天我喜欢喝红茶",
+      "早上起床听什么都可以",
+      "我习惯用耳机听歌",
+      "我把停车票放在钱包里",
+      "晚上我看书会关手机",
+      "周五我常去公园",
+      "长途火车我选靠窗位置",
+      "我喜欢白色的花瓶",
+      "夏天我会带水杯"
+    ],
+    "unrelated": [
+      "What time is it?",
+      "Is it sunny tomorrow?",
+      "Count to three",
+      "Show the exchange rate",
+      "现在几点了",
+      "明天天气如何",
+      "计算圆的面积",
+      "木星有多大"
+    ]
+  },
+  "fresh": {
+    "queries": [
+      [
+        "home",
+        "I dry wool jumpers flat",
+        "jumpers",
+        "How should I dry jumpers?",
+        "What do I do with wet sweaters?"
+      ],
+      [
+        "home",
+        "我的自行车钥匙在玄关小抽屉里",
+        "钥匙",
+        "我把自行车钥匙收在哪里？",
+        "单车锁的开锁工具放哪了？"
+      ],
+      [
+        "home",
+        "I buy unscented laundry detergent",
+        "detergent",
+        "Which detergent do I buy?",
+        "How should the washing powder smell?"
+      ],
+      [
+        "home",
+        "我养的猫叫松子",
+        "松子",
+        "松子是哪种宠物？",
+        "What is my cat called?"
+      ],
+      [
+        "home",
+        "My guests use the blue towels",
+        "towels",
+        "Which towels are for visitors?",
+        "客人擦手用哪种颜色的毛巾？"
+      ],
+      [
+        "home",
+        "我习惯下午四点带狗散步",
+        "散步",
+        "我通常什么时候散步？",
+        "小狗几点出门遛弯？"
+      ],
+      [
+        "cabin",
+        "I sit in the back on the right",
+        "back",
+        "Where do I sit in the back?",
+        "我坐车喜欢哪个位置？"
+      ],
+      [
+        "cabin",
+        "我的车充电到百分之八十就够了",
+        "充电",
+        "我一般充电到多少？",
+        "电池补能上限是多少？"
+      ],
+      [
+        "cabin",
+        "I keep sunglasses in the glove compartment",
+        "sunglasses",
+        "Where do I put my sunglasses?",
+        "Where are my shades stored?"
+      ],
+      [
+        "cabin",
+        "坐车我喜欢听爵士乐",
+        "爵士乐",
+        "我在车上爱听爵士乐吗？",
+        "What genre of music do I like on rides?"
+      ],
+      [
+        "cabin",
+        "I prefer ferries to bridges",
+        "ferries",
+        "Do I prefer ferries?",
+        "How do I like to cross the river?"
+      ],
+      [
+        "cabin",
+        "我习惯把雨伞放在车门内侧",
+        "雨伞",
+        "我在车里把雨伞放哪？",
+        "下雨用的东西平时收在哪儿？"
+      ]
+    ],
+    "distractors": [
+      "The dog sleeps upstairs",
+      "Use green sheets for guests",
+      "My coat hangs near the door",
+      "I buy my coffee on Fridays",
+      "Leave a note on the right",
+      "I like the white bicycle",
+      "I dry dishes in the evening",
+      "The cat sleeps in the sun",
+      "My glasses are on the desk",
+      "我喜欢在下午读书",
+      "我把手机放在书架上",
+      "单车骑完停在门口",
+      "开车时我不爱听消息提示音",
+      "我周末常洗车",
+      "耳机放在靠窗的位置",
+      "我习惯给手机充满电",
+      "洗衣机旁边放着篮子",
+      "我习惯坐火车去海边"
+    ],
+    "unrelated": [
+      "What is a lunar eclipse?",
+      "Where is Budapest?",
+      "What is the speed of sound?",
+      "List the planets",
+      "南极在哪里？",
+      "明天是星期几？",
+      "谁发明了电灯？",
+      "海水为什么是咸的？"
+    ]
+  }
+}

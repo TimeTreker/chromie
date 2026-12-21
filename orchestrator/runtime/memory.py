@@ -15,6 +15,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Deque, Iterable, Literal, cast
 
+from orchestrator.runtime.memory_embeddings import MemoryEncoder, semantic_scores
 from shared.chromie_contracts.memory import resolve_memory_cognitive_roles
 from shared.chromie_runtime.atomic_files import atomic_write_json
 
@@ -204,13 +205,20 @@ def rank_memory_prompt_entries(
             audience_refs=resolved_audience_refs,
         )
     ]
-    if not items:
+    return _rank_visible(items, activation_texts, activation_subject_refs, bounded_limit, [0.0] * len(items))
+
+
+def _rank_visible(
+    items: list[dict[str, Any]], activation_texts: Iterable[str] | None,
+    activation_subject_refs: Iterable[str] | None, bounded_limit: int, similarities: list[float],
+) -> list[dict[str, Any]]:
+    if not items or bounded_limit <= 0:
         return []
     activation_tokens = _activation_tokens(list(activation_texts or []))
     resolved_subject_refs = set(
         _normalized_refs(activation_subject_refs, limit=16)
     )
-    if not activation_tokens and not resolved_subject_refs:
+    if not activation_tokens and not resolved_subject_refs and not any(similarities):
         return items[-bounded_limit:]
 
     ranked: list[tuple[tuple[int, float], int, dict[str, Any]]] = []
@@ -221,6 +229,9 @@ def rank_memory_prompt_entries(
             activation_tokens=activation_tokens,
             activation_subject_refs=resolved_subject_refs,
         )
+        # Subject identity is always the primary sort key. A perfect cosine
+        # adds at most the weight of a single exact key token (one plus two).
+        score = (score[0], score[1] + 3.0 * similarities[index])
         if score > (0, 0.0):
             ranked.append((score, index, item))
         else:
@@ -857,23 +868,32 @@ class MemoryPromptBuilder:
     def build(
         store: MemoryStore, profile: ProtectedDurableMemoryStore, *, activation_texts: list[str], audience_refs: list[str],
         activation_subject_refs: list[str] | None = None, limit: int = 12,
+        encoder: MemoryEncoder | None = None, semantic_query: str = "",
     ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
         """Rank once across both bounded tiers, without reversing already ranked ties."""
-        working = store.prompt_entries(
-            limit=store.max_entries, audience_refs=audience_refs,
-        )
-        durable = profile.prompt_entries(
-            limit=profile.store.max_entries, audience_refs=audience_refs,
-        )
-        for entry in working:
-            entry.update(memory_tier="working", memory_backing="ram")
-        for entry in durable:
-            entry.update(memory_tier="long_term", memory_backing="disk")
-        selected = rank_memory_prompt_entries(
-            [*durable, *working], activation_texts=activation_texts, audience_refs=audience_refs,
-            activation_subject_refs=activation_subject_refs, limit=limit,
-        )
-        return selected, durable
+        def eligible():
+            working = store.prompt_entries(limit=store.max_entries, audience_refs=audience_refs)
+            durable = profile.prompt_entries(limit=profile.store.max_entries, audience_refs=audience_refs)
+            for entry in working:
+                entry.update(memory_tier="working", memory_backing="ram")
+            for entry in durable:
+                entry.update(memory_tier="long_term", memory_backing="disk")
+            return durable, [*durable, *working]
+
+        # Both stores prune expiry and enforce the audience before encoding.
+        # Never hold a profile lock during inference. If another writer or a
+        # deadline changed the inputs, rank fresh eligible rows lexically once.
+        durable, visible = eligible()
+        scores = semantic_scores(encoder, semantic_query, visible)
+        if encoder is not None and semantic_query.strip() and visible:
+            durable, current = eligible()
+            if current != visible:
+                logger.warning("memory_semantic_fallback reason=candidates_changed")
+                visible = current
+                scores = [0.0] * len(current)
+        selected = _rank_visible(visible, activation_texts, activation_subject_refs, max(0, int(limit)), scores)
+        profile_view = _rank_visible(durable, activation_texts, activation_subject_refs, 8, scores[:len(durable)])
+        return selected, profile_view
 
 
 class MemoryExtractor:
