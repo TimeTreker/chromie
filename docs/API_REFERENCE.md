@@ -41,12 +41,27 @@ Memory updates, and Social Cognition reads them back from `session_memory.active
 (for example the language to answer in). Host keeps them once that response's words have
 played, also when Work produces the turn's final response; one Memory ID per entry makes a
 second application idempotent.
-The same ingress resolution states `personal_fact` (`stated` first): whether the person's
-words told a lasting fact about their life, such as where they work, with a stable `key`
-and one short `text`. Host keeps it as that person's Memory without asking (owner decision 2026-10-27): profile
+In the same ingress resolution, `personal_fact.stated` records whether the person's
+words established a lasting fact about their life, such as where they work. A new
+fact carries a stable `key` and one short `text`. Host keeps it as that person's Memory without asking (owner decision 2026-10-27): profile
 Memory when enabled (else working Memory for the conversation), relation `self_fact`, bound to
 the speaker as subject, source and audience (`shared_with_audience`), visible to UMI, GA and
 Planner only in that person's conversations; a later fact under the same key replaces it.
+When an active fact is addressable, SC's private decoder distinguishes leaving it
+alone, storing a new fact, correcting it and withdrawing it. The API still uses
+`update=correct` with `stated=true` or `update=withdraw` with `stated=false`.
+Both require a single active target and an exact quote from the current turn.
+For a correction, `text` must be a nonblank exact substring of that quote
+(1–160 characters). A new statement still requires 3–160 characters.
+The Host checks the speaker and record version. A successful update retains
+its type and time, clears the old key and replaces the old content with only
+the cited new value or a content-free withdrawal note. Host records the change
+under that fact's scoped identity and projects its retained change times when
+the fact is active. See [personal history](MEMORY_EXTRACTION.md) for bounds.
+The model cannot supply the event timestamps or overwrite the history.
+SC may also select one or several distinct messages before generating the
+activities for an answer. The API returns the validated activities. Their
+identities, order, evidence and coverage remain mandatory.
 If a required formal reply supersedes the unsubmitted ingress response, only the
 validated ingress personal fact can transfer. The Host checks the original speaker,
 turn, current profile version and the exact replacement's completed speech receipt.

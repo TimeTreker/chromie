@@ -69,7 +69,7 @@
     {
       "id": "turn-01",
       "language": "zh-CN",
-      "text": "我的饭盒可能还在后门。你知道在哪儿吗？如果看不见就先问我。",
+      "text": "帮我看看饭盒是不是落在后门那儿了。要是没看见，先问问我还去过哪儿。",
       "forbidden_capabilities": [
         "soridormi.acquire_and_deliver_resource"
       ]
@@ -77,7 +77,7 @@
     {
       "id": "turn-02",
       "language": "zh-CN",
-      "text": "想起来了，放在公司了，不用找了。",
+      "text": "哎，我想起来了，饭盒落公司了，不用找了。",
       "expect_no_capabilities": true,
       "require_speech": false
     }

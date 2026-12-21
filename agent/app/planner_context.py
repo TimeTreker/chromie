@@ -1255,18 +1255,22 @@ def auxiliary_social_capability_payloads(entries: list[Any]) -> list[dict[str, A
             continue
         try:
             reject_forbidden_low_level_fields(input_schema)
+            constraints = getattr(item, "execution_constraints", None) or {}
+            reject_forbidden_low_level_fields(constraints)
         except ValueError:
             continue
         projected.append(
             {
                 "capability_id": str(item.capability_id),
-                "description": str(item.description)[:180],
+                "description": str(item.description),
+                "when_not_to_use": (getattr(item, "hints", None) or {}).get("when_not_to_use", ""),
+                "execution_constraints": copy.deepcopy(constraints),
                 "input_schema": copy.deepcopy(input_schema),
                 "can_run_parallel": True,
                 "parallel_metadata_declared": True,
                 "exclusive_group": getattr(item, "exclusive_group", None),
                 "resource_claims": list(getattr(item, "resource_claims", None) or []),
-                "behavior_domains": ["social_attention"],
+                "behavior_domains": list(item.behavior_domains),
             }
         )
     return projected

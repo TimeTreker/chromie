@@ -2,11 +2,11 @@ schema_version: "1.0"
 agent_skill_id: chromie.weather-information
 version: 1.0.0
 title: Weather Information
-description: Select for weather Goals involving location and time scope, rain, precipitation, temperature, apparent temperature, snow, wind, condition, or forecast interpretation. This specialization is additive and does not contain its parent projection; when selecting it, also select the grounded external-information base method first.
+description: Select for weather Goals together with the grounded external-information base method first. Preserve location, date, day part, aspect and units. Separate current observations from forecasts, precipitation probability from certainty, and an observed negative from missing data or failure. The active weather Capability defines available measurements.
 authority: agent_method_only
 execution_authority: none
 owner_approved: true
-content_digest: sha256:7bf039bf700ed1488759d260cfaedccdd36d5ac7db2e39d9ef79469903a7892d
+content_digest: sha256:2db53cabd89e6a0914e14e651d7a57f3a8efc2fcde0d394fa8ef3c22801f0d2e
 extends:
   - chromie.grounded-external-information
 required_capabilities:

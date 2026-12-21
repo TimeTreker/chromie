@@ -238,13 +238,21 @@ retained as a session social-task failure, even when requested Work succeeded.
 Conversely, GA/Planner failure stops uncommitted Work without cancelling the same
 turn's admitted independent SC interaction. The coordinator joins that interaction's
 delivery and retains the original Work failure; an SC failure is secondary diagnostic
-evidence. Outer deadline or explicit interruption still cancels delivery. Host keeps
+evidence. The Host waits for ordered audio chunks in sequence. Each chunk gets a bounded release wait after its predecessor releases the speaker. Completed delivery requires the exact attempt and all its chunks. Outer deadline or explicit interruption still cancels delivery. Host keeps
 the exact delivered SC response without redispatch or an appended generic apology,
 and final session reporting remains failed even when its speech succeeded.
 The finalized workflow reports `failed`, not successful interaction completion.
 `session_done` still denotes a terminal session and a complete Runtime Trace still
 denotes a sealed trace; neither alone proves successful delivery. Optional failure
 does not replay Work, rewrite speech, or invoke a model repair.
+
+When cognition fails while reporting terminal Work, the Host retains the execution
+status from the reconciled outcome bundle. Its operational notice identifies the reporting
+fault. The validated execution and communication failure remain separately observable.
+For a single completed Runtime result with one receipt, a communicating Social
+Cognition response declares one or several messages before generating the acts.
+The wire schema checks the declared length. Silence, deliberation, wording,
+expression and delivery order retain their existing owners and validation.
 
 Social Cognition request/DTO validation RuntimeError or ValueError is classified as a
 `social_cognition` CognitiveStageFailure before outer handling. If the same turn has

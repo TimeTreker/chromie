@@ -10,7 +10,7 @@ MCP_URL="${SORIDORMI_MCP_URL:-http://127.0.0.1:${SORIDORMI_MCP_PORT:-8000}${SORI
 SORIDORMI_REPO="${SORIDORMI_REPO:-$ROOT_DIR/../soridormi}"
 SPEAKER_FLAG=--speaker
 PREVIEW_ONLY=0
-GRANT_CONFIRMATION=1
+GRANT_CONFIRMATION=
 SKILL_TIMEOUT_S="${CHROMIE_VOICE_MUJOCO_SKILL_TIMEOUT_S:-120}"
 EXPECT_NO_SKILLS=()
 EXPECT_SKILL=()
@@ -44,7 +44,8 @@ Options:
   --speaker                  Play Chromie TTS through configured speaker; default
   --no-speaker               Headless check without speaker playback
   --preview-only             Plan and validate without executing Soridormi skills
-  --no-grant-confirmation   Do not grant confirmation in this diagnostic harness
+  --grant-confirmation      Explicitly grant confirmation in this diagnostic harness
+  --no-grant-confirmation   Withhold all confirmation grants
   --capability-timeout-s SECONDS  Per-Soridormi-skill timeout; default: 120
   --evidence-dir DIR         Write evidence to a specific directory
   --expect-no-skills         Post-run assertion for no Soridormi skill emission
@@ -64,6 +65,7 @@ while [ "$#" -gt 0 ]; do
     --speaker) SPEAKER_FLAG=--speaker; shift ;;
     --no-speaker) SPEAKER_FLAG=--no-speaker; shift ;;
     --preview-only) PREVIEW_ONLY=1; shift ;;
+    --grant-confirmation) GRANT_CONFIRMATION=1; shift ;;
     --no-grant-confirmation) GRANT_CONFIRMATION=0; shift ;;
     --capability-timeout-s) SKILL_TIMEOUT_S="${2:?--capability-timeout-s requires seconds}"; shift 2 ;;
     --evidence-dir) EVIDENCE_DIR="${2:?--evidence-dir requires a directory}"; shift 2 ;;
@@ -130,11 +132,10 @@ args=(
   --capability-timeout-s "$SKILL_TIMEOUT_S"
 )
 if [ "$PREVIEW_ONLY" = "1" ]; then args+=(--preview-only); fi
-if [ "$GRANT_CONFIRMATION" = "1" ]; then
-  args+=(--grant-confirmation)
-else
-  args+=(--no-grant-confirmation)
-fi
+case "$GRANT_CONFIRMATION" in
+  1) args+=(--grant-confirmation) ;;
+  0) args+=(--no-grant-confirmation) ;;
+esac
 if [ -n "$EVIDENCE_DIR" ]; then args+=(--evidence-dir "$EVIDENCE_DIR"); fi
 args+=(
 

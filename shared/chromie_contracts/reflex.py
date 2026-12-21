@@ -285,7 +285,7 @@ _OUTPUT_STOP_PATTERNS = (
     re.compile(rf"^{_CHINESE_OUTPUT_STOP}[。！!？?]*$"),
     re.compile(r"^嘘+[。！!～~]*$"),
 )
-# Output-only control can be the first clause of a compound request. The reflex
+# Output-only control can be one clause of a compound request. The reflex
 # owns deterministic silence while Core still receives the unchanged full
 # utterance and interprets the residual action.
 _OUTPUT_STOP_COMPOUND_PATTERNS = (
@@ -295,6 +295,30 @@ _OUTPUT_STOP_COMPOUND_PATTERNS = (
     ),
     re.compile(rf"^{_CHINESE_OUTPUT_STOP}\s*[，,、;；。！!]\s*\S.+$"),
 )
+# A direct final imperative can follow context or another request. Do not
+# consume the preceding text or decide whether it contains another task.
+_TRAILING_OUTPUT_STOP = re.compile(
+    rf"(?:[，,、;；。！!.]\s*)(?:{_CHINESE_OUTPUT_STOP}|"
+    rf"{_ENGLISH_HUSH}{_COMMAND_PREFIX}{_ENGLISH_OUTPUT_STOP})[。！!.]*$",
+    re.IGNORECASE,
+)
+_REPORTED_OUTPUT_STOP = re.compile(
+    r"""["“”‘’「」『』]|(?:说|写|翻译|转述|引用|重复|告诉|提醒|教|念|读)[^，,。；;！!]{0,12}$|"""
+    r"\b(?:said|say|repeat|translate|quote|read|tell|told|wrote|write|asked)\b[^,;.!]*$",
+    re.IGNORECASE,
+)
+_EXCLUDE_VOICE_FROM_RECORDING = re.compile(
+    r"\bso\s+(?:that\s+)?your\s+voice\s+(?:won['’]t|will\s+not|doesn['’]t|does\s+not)\s+"
+    r"(?:get|end\s+up|be)\s+(?:on|in)\s+(?:the|this|my|our)\s+(?:recording|video|audio|clip)[.!]*$",
+    re.IGNORECASE,
+)
+
+
+def _has_final_output_stop(text: str) -> bool:
+    match = _TRAILING_OUTPUT_STOP.search(text) or _EXCLUDE_VOICE_FROM_RECORDING.search(text)
+    return bool(match and match.start() and not _REPORTED_OUTPUT_STOP.search(text[:match.start()]))
+
+
 _MEDIA_STOP_PATTERNS = (
     re.compile(
         rf"^{_COMMAND_PREFIX}(?:stop|cancel)\s+"
@@ -469,13 +493,11 @@ class ReflexFilter:
                 cancellation_scope="global_emergency",
                 reason="Matched emergency stop command safety rule",
             )
-        output_stop_compound = _matches(
-            normalized,
-            _OUTPUT_STOP_COMPOUND_PATTERNS,
+        output_stop = _matches(normalized, _OUTPUT_STOP_PATTERNS)
+        output_stop_compound = not output_stop and (
+            _matches(normalized, _OUTPUT_STOP_COMPOUND_PATTERNS) or _has_final_output_stop(normalized)
         )
-        if not is_negated and (
-            _matches(normalized, _OUTPUT_STOP_PATTERNS) or output_stop_compound
-        ):
+        if not is_negated and (output_stop or output_stop_compound):
             return ReflexOutcome(
                 matched=True,
                 action="interrupt",

@@ -211,6 +211,31 @@ class SocialPreferenceMemoryCandidate(BaseModel):
 MEMORY_KEY_PATTERN = r"^[a-z][a-z_]{1,40}$"
 
 
+def active_personal_facts(request: SocialCognitionRequest) -> dict[str, dict[str, Any]]:
+    """Only individually attributed facts from this turn's active projection are addressable."""
+    if request.trigger != "interpretation" or not request.responsibilities or request.meaning_uncertainties:
+        return {}
+    memory = request.context.get("session_memory")
+    active = memory.get("active_memory") if isinstance(memory, dict) else None
+    entries = active.get("entries") if isinstance(active, dict) else None
+    if not isinstance(entries, list):
+        return {}
+    result: dict[str, dict[str, Any]] = {}
+    for item in entries:
+        if not isinstance(item, dict) or item.get("relation") != "self_fact" or item.get("kind") != "fact":
+            continue
+        person = item.get("subject_refs")
+        ref = item.get("id")
+        if (not isinstance(person, list) or len(person) != 1 or not person[0]
+                or person != item.get("source_person_refs") or person != item.get("audience_refs")
+                or item.get("disclosure_scope") != "shared_with_audience"
+                or item.get("scope") not in {"profile", "session"} or not item.get("updated_ms")
+                or not isinstance(ref, str) or not ref or ref in result):
+            return {}
+        result[ref] = item
+    return result
+
+
 class SocialPersonalFact(BaseModel):
     """Whether the person's own words told a lasting fact about their life, such as where they work.
 
@@ -222,14 +247,39 @@ class SocialPersonalFact(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     stated: bool
     key: str | None = Field(default=None, pattern=MEMORY_KEY_PATTERN)
-    text: str | None = Field(default=None, min_length=3, max_length=160)
+    text: str | None = Field(default=None, min_length=1, max_length=160)
     source_responsibility_refs: list[str] = Field(default_factory=list, max_length=4)
+    update: Literal["correct", "withdraw"] | None = None
+    target_id: str | None = Field(default=None, min_length=1, max_length=160)
+    source_quote: str | None = Field(default=None, min_length=2, max_length=500)
 
     @model_validator(mode="after")
     def validate_stated_fact(self) -> "SocialPersonalFact":
-        if self.stated != bool(self.key and self.text and self.source_responsibility_refs):
+        if self.update:
+            if (not self.target_id or not self.source_quote or self.key is not None
+                    or len(self.source_responsibility_refs) != 1 or self.stated != (self.update == "correct")
+                    or self.stated != (self.text is not None)):
+                raise ValueError("a personal update requires one target, source and only the replacement value")
+        elif self.target_id is not None or self.source_quote is not None or (
+            self.stated != bool(self.key and self.text and self.source_responsibility_refs)
+            or self.text is not None and len(self.text) < 3
+            or not self.stated and (self.key or self.text or self.source_responsibility_refs)
+        ):
             raise ValueError("a stated personal fact has a key, text and source; an unstated one has none")
         return self
+
+    def validate_source(self, request: SocialCognitionRequest) -> None:
+        if not self.update and not self.stated:
+            return
+        refs = {item.local_ref for item in request.responsibilities}
+        if request.trigger != "interpretation" or not set(self.source_responsibility_refs) <= refs:
+            raise ValueError("a personal fact is kept only at ingress from the person's own Responsibility")
+        if self.update:
+            original = request.source_turn.get("original_text")
+            if (self.target_id not in active_personal_facts(request) or not isinstance(original, str)
+                    or not self.source_quote or not self.source_quote.strip() or self.source_quote not in original
+                    or self.text is not None and (not self.text.strip() or self.text not in self.source_quote)):
+                raise ValueError("personal update requires an active target and exact current words")
 
 
 ATTEND_TO_PERSON_CAPABILITY_ID = "soridormi.attend_to_person"
@@ -309,7 +359,7 @@ class SocialCognitionOutput(BaseModel):
             raise ValueError("unresolved cognition cannot decide the long-running social skill")
         if self.disposition == "deliberate" and (
             self.memory_candidates or self.self_memory_candidates or self.preference_memory_candidates
-            or (self.personal_fact and self.personal_fact.stated)
+            or (self.personal_fact and (self.personal_fact.stated or self.personal_fact.update))
         ):
             raise ValueError("unresolved cognition cannot author a Memory decision")
         if self.disposition == "deliberate" and self.need_outcomes:
@@ -423,12 +473,17 @@ def completed_work_need_ids(request: "SocialCognitionRequest") -> set[str]:
             if need.facts.get("completed_work_dependencies")}
 
 
+def confirms_changed_scope(need: SocialCommunicationNeed) -> bool:
+    return need.kind == "confirmation" and need.facts.get("plan_relation") in {"alternative", "safe_adjustment"}
+
+
 def must_say_now_need_ids(request: "SocialCognitionRequest") -> set[str]:
-    """Limitations and value questions Social Cognition must say in this turn.
+    """Limitations and questions Social Cognition must say in this turn.
 
     A Planner result whose Goal is unavailable or refused, Chromie's own value
     decline, or the value question that replaces a withheld answer is the reply the
-    person is waiting for: leaving it pending left them with only an acknowledgement
+    person is waiting for. An offered material change also needs a question before Work.
+    Leaving the need pending left the person with only an acknowledgement
     (live 2026-10-11). A need an earlier act already said is not repeated, and a
     protective silence request is honored.
     """
@@ -444,8 +499,10 @@ def must_say_now_need_ids(request: "SocialCognitionRequest") -> set[str]:
         )
     } | {
         need.need_id for need in request.communication_needs
-        if need.kind == "input" and need.owner == "runtime" and need.need_id not in said
-        and bool(need.facts.get("value_question"))
+        if need.need_id not in said and (
+            confirms_changed_scope(need) or
+            (need.kind == "input" and need.owner == "runtime" and bool(need.facts.get("value_question")))
+        )
     }
 
 
@@ -626,10 +683,8 @@ class SocialCognitionResolution(SocialCognitionOutput):
             skill_error = social_skill_decision_error(self.social_skill, request.context)
             if skill_error:
                 raise ValueError(skill_error)
-        own_refs = {resp.local_ref for resp in request.responsibilities}
-        fact = self.personal_fact if self.personal_fact and self.personal_fact.stated else None
-        if fact and (request.trigger != "interpretation" or not set(fact.source_responsibility_refs) <= own_refs):
-            raise ValueError("a personal fact is kept only at ingress from the person's own Responsibility")
+        if self.personal_fact:
+            self.personal_fact.validate_source(request)
         evidence_need_ids = completed_work_need_ids(request)
         earlier_bindings_all = earlier_act_need_bindings(request.context)
         earlier_bindings = earlier_bindings_all if evidence_need_ids else {}

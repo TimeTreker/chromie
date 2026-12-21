@@ -83,16 +83,85 @@ def take_ability_needs(
         raise PlannerDTOContractError("Capability contract loading cannot change accepted ability needs")
     return needs
 
-def validate_ability_need_realization(needs: list[PlannerAbilityNeed], capability_ids: list[str], *, completes_without_work: bool = False) -> None:
-    """Work uses only the capabilities accepted as fitting its declared needs."""
+def validate_ability_need_realization(
+    needs: list[PlannerAbilityNeed], capability_ids: list[str], *,
+    completes_without_work: bool = False, require_all_fitting: bool = False,
+) -> None:
+    """Check capability identity, not multiplicity. Repeated effects can be intentional."""
     if completes_without_work and needs:
         raise PlannerDTOContractError("A response cannot fulfill declared Work abilities")
     fitting = {need.closest_loaded for need in needs if not need.unmet}
-    undeclared = sorted(set(capability_ids) - fitting)
+    realized = set(capability_ids)
+    undeclared = sorted(realized - fitting)
     if undeclared:
         raise PlannerDTOContractError(
             "Capability Work lacks an accepted fitting ability need: " + ", ".join(undeclared)
         )
+    if require_all_fitting and fitting - realized:
+        raise PlannerDTOContractError(
+            "Exact execution omits fitting capabilities: " + ", ".join(sorted(fitting - realized))
+        )
+
+
+def _work_disposition_needs(
+    definitions: dict[str, Any], needs: dict[str, Any], capability_ids: list[str], *,
+    execute: bool, variant: str = "",
+) -> dict[str, Any]:
+    """A declared ability must witness execution or a claim that abilities are missing."""
+    fixed = needs.get("prefixItems")
+    # Structural decoders can consume a closed tuple directly. Fixed Needs
+    # keep their accepted text and position across a contract lookup.
+    slots = fixed if fixed is not None else [needs["items"]]
+    choices = []
+    for index, item in enumerate(slots):
+        label = f"PlannerAbility{index}"
+        properties = item["properties"]
+        definitions[label] = item
+        witness = label + ("Fit" + variant if execute else "Unmet")
+        if execute:
+            definitions[witness] = {**item, "properties": {
+                **properties, "closest_loaded": {"type": "string", "enum": capability_ids},
+                "fits": {"type": "boolean", "const": True},
+            }}
+        else:
+            # The same two ways PlannerAbilityNeed.unmet can hold.
+            definitions[witness] = {"anyOf": [
+                {**item, "properties": {**properties, "fits": {"type": "boolean", "const": False}}},
+                {**item, "properties": {**properties, "closest_loaded": {"type": "string", "const": ABILITY_NEED_NONE}}},
+            ]}
+        choices.append(({"$ref": "#/$defs/" + label}, {"$ref": "#/$defs/" + witness}))
+    lengths = [len(slots)] if fixed is not None else range(1, needs["maxItems"] + 1)
+    variants = [] if execute or fixed else [{"type": "array", "maxItems": 0, "items": False}]
+    for length in lengths:
+        positions = choices if fixed is not None else choices * length
+        for witness_at in range(length):
+            variants.append({"type": "array", "minItems": length, "maxItems": length,
+                             "prefixItems": [witness if i == witness_at else ordinary
+                                             for i, (ordinary, witness) in enumerate(positions)],
+                             "items": False})
+    # Multiple positions may fit. The Host checks every actual Work capability
+    # against the model's accepted IDs before allowing execution.
+    return {"anyOf": variants}
+
+
+def _ready_capabilities(
+    slot: dict[str, Any], definitions: dict[str, Any], cache: dict[str, frozenset[str]],
+) -> frozenset[str]:
+    """Read the provider IDs already admitted by a native Activity slot."""
+    if "$ref" in slot:
+        name = slot["$ref"].rsplit("/", 1)[-1]
+        if name not in cache:
+            cache[name] = _ready_capabilities(definitions[name], definitions, cache)
+        return cache[name]
+    choices = slot.get("oneOf") or slot.get("anyOf")
+    if choices:
+        return frozenset().union(*(
+            _ready_capabilities(choice, definitions, cache) for choice in choices
+        ))
+    fields = slot.get("properties", {})
+    if fields.get("deferred", {}).get("enum") == [True]:
+        return frozenset()
+    return frozenset(fields.get("capability_id", {}).get("enum", ()))
 
 
 def need_first_response_schema(
@@ -132,6 +201,54 @@ def need_first_response_schema(
         needs["minItems"] = needs["maxItems"] = len(retained_need_texts)
     result = copy.deepcopy(schema)
     result.setdefault("$defs", {})["PlannerAbilityNeeds"] = needs
+    ready_by_ref: dict[str, frozenset[str]] = {}
+    witnesses: dict[tuple[str, ...], str] = {}
+
+    def bind_work(node: dict[str, Any], ids: list[str]) -> bool:
+        """Keep a fitting Need and its possible Work in the same decoder branch.
+
+        Native timing alternatives already encode provider eligibility. A
+        witness drawn from the entire catalog can otherwise survive a timing
+        choice that excludes its provider. The Host still checks every ID.
+        """
+        definitions = result["$defs"]
+        properties = node["properties"]
+        activities = properties.get("activities", {})
+        union = "anyOf" if "anyOf" in activities else "oneOf"
+        groups: dict[tuple[str, ...], list[dict[str, Any]]] = {}
+        variants = activities.get(union)
+        if variants and all(isinstance(shape, dict) and "prefixItems" in shape for shape in variants):
+            for shape in variants:
+                available = frozenset().union(*(
+                    _ready_capabilities(slot, definitions, ready_by_ref) for slot in shape["prefixItems"]
+                ))
+                eligible = tuple(key for key in ids if key in available)
+                if eligible:
+                    groups.setdefault(eligible, []).append(shape)
+        else:
+            # A plain Work contract has no native timing partition.
+            groups[tuple(ids)] = []
+        base = {key: value for key, value in node.items() if key != "$defs"}
+        alternatives = []
+        for eligible, shapes in groups.items():
+            if eligible not in witnesses:
+                suffix = str(len(witnesses)) if eligible != tuple(ids) else ""
+                name = "PlannerExecutableAbilityNeeds" + suffix
+                definitions[name] = _work_disposition_needs(
+                    definitions, needs, list(eligible), execute=True, variant=suffix,
+                )
+                witnesses[eligible] = name
+            fields = {**properties, "ability_needs": {"$ref": "#/$defs/" + witnesses[eligible]}}
+            if shapes:
+                fields["activities"] = {**activities, union: shapes}
+            alternatives.append({**base, "properties": fields})
+        if not alternatives:
+            return False
+        node.clear()
+        node.update(alternatives[0] if len(alternatives) == 1 else {union: alternatives})
+        if node is result:
+            node["$defs"] = definitions
+        return True
 
     def attach(node: Any, *, root: bool = False) -> bool:
         if not isinstance(node, dict):
@@ -154,6 +271,27 @@ def need_first_response_schema(
                 node[key] = False
         properties = node.get("properties") or {}
         disposition = properties.get("disposition") or {}
+        dispositions = disposition.get("enum", [disposition.get("const")])
+        # Once a mixed state requires Work it needs the same ability
+        # witness as execution. Other mixed states can be speech alone.
+        assignments = (properties.get("responsibility_decisions") or {}).get("properties", {})
+        requires_work = dispositions == ["mixed"] and any(
+            choice.get("properties", {}).get("decision", {}).get("enum") == ["work"]
+            for choice in assignments.values()
+        )
+        execute = dispositions == ["execute"] or requires_work
+        if closed and "activity_count" in properties and (execute or dispositions == ["unavailable"]):
+            fitting_ids = [cap for cap in dict.fromkeys(loaded_capability_ids) if cap != ABILITY_NEED_NONE]
+            if execute:
+                return bool(fitting_ids) and retained_need_texts != [] and bind_work(node, fitting_ids)
+            if fitting_ids:
+                # With an empty catalog the only possible closest_loaded is
+                # "none". The ordinary contract already guarantees an unmet Need.
+                definitions = result["$defs"]
+                name = "PlannerUnavailableAbilityNeeds"
+                if name not in definitions:
+                    definitions[name] = _work_disposition_needs(definitions, needs, fitting_ids, execute=False)
+                properties["ability_needs"] = {"$ref": "#/$defs/" + name}
         if not closed or not (disposition.get("enum") == ["respond"] or disposition.get("const") == "respond"):
             return True
         condition = properties.get("time_conditions")

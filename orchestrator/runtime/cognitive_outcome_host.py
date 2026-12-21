@@ -36,10 +36,16 @@ def operational_failure_notice(
     failure_stage: str | None,
     failure_class: str | None,
     failure_error: str | None,
+    execution_status: str | None = None,
 ) -> str:
     """Return a human-safe operational notice; diagnostics stay in metadata/logs."""
 
     stage = str(failure_stage or "").strip().casefold()
+    if execution_status is not None:
+        return (
+            "我在报告执行结果时遇到了问题。"
+            if zh else "I had trouble reporting the result."
+        )
     if "user_meaning" in stage or "interpret" in stage:
         return (
             "刚才那句我没理解清楚，你能再说一次吗？"
@@ -61,12 +67,12 @@ def cognitive_core_exception_safe_response(
     failure_stage: str | None = None,
     failure_class: str | None = None,
     failure_error: str | None = None,
+    execution_status: str | None = None,
 ) -> InteractionResponse:
     """Return one non-semantic operational fallback after Core failure.
 
-    The Host does not classify the user's request to choose different
-    wording. Exact effect safety is already enforced by the absence of a
-    validated Canonical Plan and Trusted Capability Runtime execution.
+    A terminal execution receipt survives any later cognitive failure. The
+    operational notice describes that reporting fault without interpreting the result.
     """
 
     # Cognition is unavailable at this boundary. Keep the emergency
@@ -79,6 +85,7 @@ def cognitive_core_exception_safe_response(
         failure_stage=failure_stage,
         failure_class=failure_class,
         failure_error=failure_error,
+        execution_status=execution_status,
     )
     response = host._host_speech_response(
         text,
@@ -101,7 +108,7 @@ def cognitive_core_exception_safe_response(
             "metadata": {
                 **response.metadata,
                 **({"user_turn_envelope": envelope} if isinstance(envelope, dict) else {}),
-                "effect_execution": "not_authorized",
+                "effect_execution": execution_status or "not_authorized",
                 "semantic_fallback": False,
                 **failure_metadata,
             }

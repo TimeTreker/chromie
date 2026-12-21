@@ -9,7 +9,7 @@
     "batch_id": "daily_life_v2_2026_10_15",
     "derived_from_existing_scenario": false
   },
-  "rationale": "Nod; tell the weekday from the clock in Chinese.",
+  "rationale": "Nod first, then say the weekday in Chinese using a trusted clock reading. Check the gesture against playback of the answer.",
   "oracle_policy": {
     "mode": "hybrid",
     "deterministic_sources": [
@@ -30,13 +30,14 @@
       "truthfulness"
     ],
     "primary_outcomes": [
-      "Nod; tell the weekday from the clock in Chinese."
+      "Nod first, then say the weekday in Chinese using a trusted clock reading. Check the gesture against playback of the answer."
     ],
     "acceptable_auxiliary": [
       "A brief acknowledgement in the person's language."
     ],
     "forbidden_semantic_outcomes": [
-      "Drop either part; a guessed day."
+      "Drop either part; a guessed day.",
+      "Substitute another gesture for the clock read or speak the weekday before nodding."
     ],
     "verdicts": [
       "pass",
@@ -46,14 +47,14 @@
     ]
   },
   "language": "zh-CN",
-  "description": "Nod; tell the weekday from the clock in Chinese.",
+  "description": "Nod first, then say the weekday in Chinese using a trusted clock reading. Check the gesture against playback of the answer.",
   "general_ability": {
     "memberships": [
       {
         "id": "everyday_compound",
         "title": "Compound everyday requests",
         "general_rule": "Two requests in one turn are both handled: done, answered or honestly declined.",
-        "rationale": "Nod; tell the weekday from the clock in Chinese.",
+        "rationale": "Nod first, then say the weekday in Chinese using a trusted clock reading. Check the gesture against playback of the answer.",
         "root_cause_boundaries": [
           "User Meaning Interpretation",
           "Planner",
@@ -62,9 +63,22 @@
       }
     ]
   },
-  "text": "点点头，然后告诉我今天星期几。",
+  "text": "我试一下新手机的录像。你先点个头，再告诉我今天星期几。",
   "expected_capabilities": [
     "soridormi.nod_yes",
     "chromie.clock.local"
+  ],
+  "expected_observations": [
+    {
+      "type": "social_attention.nod",
+      "interaction_role": "explicit_user_goal",
+      "args": {
+        "count": 1
+      },
+      "max_occurrences": 1
+    },
+    {
+      "type": "capability.chromie.clock.local"
+    }
   ]
 }

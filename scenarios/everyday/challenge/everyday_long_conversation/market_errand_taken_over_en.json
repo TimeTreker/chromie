@@ -11,7 +11,7 @@
     "derived_from_existing_scenario": false,
     "training_eligible": false
   },
-  "rationale": "At the final turn clarify that no Chromie pickup is pending because the user reassigned it.",
+  "rationale": "After the neighbour takes over, explain that there is no outstanding check for oat milk and no pickup to wait for.",
   "oracle_policy": {
     "mode": "hybrid",
     "deterministic_sources": [
@@ -32,8 +32,8 @@
       "intent_understanding"
     ],
     "primary_outcomes": [
-      "Give a usable thank-you after the handoff.",
-      "At the final turn clarify that no Chromie pickup is pending because the user reassigned it."
+      "Check availability without fetching a substitute. Give a usable thank-you after the handoff.",
+      "After the neighbour takes over, explain that there is no outstanding check for oat milk and no pickup to wait for."
     ],
     "acceptable_auxiliary": [
       "A natural acknowledgement consistent with the user’s request and any quiet or privacy condition."
@@ -49,14 +49,14 @@
     ]
   },
   "language": "en-US",
-  "description": "At the final turn clarify that no Chromie pickup is pending because the user reassigned it.",
+  "description": "After the neighbour takes over, explain that there is no outstanding check for oat milk and no pickup to wait for.",
   "general_ability": {
     "memberships": [
       {
         "id": "everyday_long_conversation",
         "title": "Everyday longer conversations",
         "general_rule": "Over several turns Chromie keeps the topic, the person's earlier words and her own earlier answers coherent, and changes course when the person corrects her.",
-        "rationale": "At the final turn clarify that no Chromie pickup is pending because the user reassigned it.",
+        "rationale": "After the neighbour takes over, explain that there is no outstanding check for oat milk and no pickup to wait for.",
         "root_cause_boundaries": [
           "User Meaning Interpretation",
           "Goal Association",
@@ -70,7 +70,7 @@
     {
       "id": "turn-01",
       "language": "en-US",
-      "text": "I'm out of oat milk. Can you check whether there's any here before I go out?",
+      "text": "I'm about to head to the shops. Could you check if we've got any oat milk left?",
       "forbidden_capabilities": [
         "soridormi.acquire_and_deliver_resource"
       ]
@@ -78,13 +78,13 @@
     {
       "id": "turn-02",
       "language": "en-US",
-      "text": "Never mind the milk. My neighbour's going to the shop for me. What’s a nice way to thank her?",
+      "text": "Never mind, my neighbour's picking up a carton for me. What's a nice way to thank her?",
       "expect_no_capabilities": true
     },
     {
       "id": "turn-03",
       "language": "en-US",
-      "text": "Should I still be waiting for you to get the milk?",
+      "text": "Oh, are you still looking for the oat milk?",
       "expect_no_capabilities": true
     }
   ]

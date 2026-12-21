@@ -1019,6 +1019,25 @@ def test_fast_evidence_reentry_prompt_is_bounded_and_has_no_old_output_template(
     assert '"goal_satisfaction"' not in facts
     assert '"respond"' not in facts
 
+    from agent.app.agent_skills.disclosure import build_agent_skill_selection_request
+
+    request.context["recent_goal_snapshots"] = [
+        {"goal_id": "other", "description": "an unrelated resource"},
+        {"goal_id": "goal-weather", "description": "the weather today in Chongqing"},
+    ]
+    selection = build_agent_skill_selection_request(request, agent_role="fast_planner")
+    assert [item.goal_id for item in selection.goals] == ["goal-weather"]
+    request.context["agent_skill_disclosure"] = {
+        "agent_role": "fast_planner",
+        "projections": [{"content": "method-only guidance", "relevant_goal_ids": ["goal-weather"]}],
+    }
+    disclosed = str(fast_evidence_reentry_prompt(
+        request, [], goal_context=goal_context, allow_new_work=False
+    ))
+    method, fresh = disclosed.split("Trusted post-execution facts JSON:", 1)
+    assert "method-only guidance" in method
+    assert fresh == facts
+
 
 def test_reentry_new_work_purpose_is_its_providers() -> None:
     """Live 2026-10-12 (cond_sunny_wave_en): re-entry decided a wave as an information

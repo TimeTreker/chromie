@@ -37,9 +37,11 @@ from scripts.interaction_text_mujoco_check import (  # noqa: E402
     run_check_sequence,
     safe_idle_errors,
 )
+from scripts.mujoco_case_fixture import check_positions, marker_positions  # noqa: E402
 from scripts.outcome_observations import (  # noqa: E402
     collect_llm_integrity_violations,
     collect_observations,
+    completed_tts_playback,
     load_behavior_map,
     observation_type_for_capability,
     validate_expected_observations,
@@ -78,6 +80,7 @@ class TextScenarioCase:
     expected_capabilities: tuple[str, ...] = field(default_factory=tuple)
     expected_args: tuple[tuple[int, str, Any], ...] = field(default_factory=tuple)
     expect_no_capabilities: bool = False
+    expect_pending_confirmation: bool = False
     expected_speech_all: tuple[str, ...] = field(default_factory=tuple)
     expected_speech_any: tuple[str, ...] = field(default_factory=tuple)
     forbidden_speech_any: tuple[str, ...] = field(default_factory=tuple)
@@ -707,6 +710,21 @@ def validate_live_text_result(
         "assertion_scope": assertion_scope,
         "observations": observations,
     }
+    if case.expect_pending_confirmation:
+        pending = summary.get("pending_confirmation") or {}
+        work = [item for item in observations if item.get("capability_id")
+                and item.get("interaction_role") != "auxiliary_expression"]
+        if (not work or not pending.get("fingerprint") or not pending.get("prompt")
+                or set(pending.get("request_ids", [])) != {item["request_id"] for item in work}):
+            errors.append("Host did not bind the proposed Work to a pending confirmation.")
+        if any(item.get("status") != "planned" for item in work):
+            errors.append("Proposed task reached the provider before the person confirmed it.")
+        played = "".join(chunk["text"] for chunk in completed_tts_playback(summary))
+        question = "".join(str(pending.get("prompt") or "").split())
+        if not question or question not in "".join(played.split()):
+            errors.append("Playback did not finish the question bound to the pending confirmation.")
+    elif summary.get("pending_confirmation"):
+        errors.append("The turn ended awaiting confirmation instead of the expected outcome.")
     if case.require_llm_integrity:
         violations = collect_llm_integrity_violations(summary)
         summary["user_outcome"]["llm_integrity"] = {
@@ -1053,6 +1071,7 @@ def _text_scenario_case(
         ),
         expected_args=expected_args,
         expect_no_capabilities=bool(raw.get("expect_no_capabilities", False)),
+        expect_pending_confirmation=bool(raw.get("expect_pending_confirmation", False)),
         expected_speech_all=_tuple_of_strings(raw.get("expected_speech_all")),
         expected_speech_any=_tuple_of_strings(raw.get("expected_speech_any")),
         forbidden_speech_any=_tuple_of_strings(raw.get("forbidden_speech_any")),
@@ -1981,6 +2000,8 @@ def _live_case_namespace(
     *,
     conversation_id: str | None = None,
 ) -> argparse.Namespace:
+    if case.expect_pending_confirmation and args.grant_confirmation:
+        raise ValueError("A case that checks Work before consent cannot supply a confirmation grant.")
     return argparse.Namespace(
         text=case.text,
         output_format="json",
@@ -2470,8 +2491,30 @@ async def _wait_for_live_model(
         await asyncio.sleep(min(2.0, max(0.0, timeout_s - elapsed)))
 
 
+async def _restore_mujoco_case() -> dict[str, Any]:
+    """Invoke the paired simulator client without importing runtime code into the Host."""
+    fixture = Path(__file__).with_name("mujoco_case_fixture.py")
+    process = await asyncio.create_subprocess_exec(
+        "docker", "exec", "-i", "soridormi-runtime-mcp", "/opt/venvs/runtime/bin/python", "-",
+        stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
+    )
+    try:
+        stdout, _ = await asyncio.wait_for(process.communicate(fixture.read_bytes()), timeout=60)
+    finally:
+        if process.returncode is None:
+            process.kill()
+            await process.wait()
+    if process.returncode:
+        raise RuntimeError(f"MuJoCo fixture failed before admission (exit {process.returncode})")
+    return json.loads(stdout)
+
+
 async def run_live_text(args: argparse.Namespace) -> dict[str, Any]:
     keep_going = bool(getattr(args, "keep_going", False))
+    isolate = getattr(args, "isolate_mujoco_cases", False)
+    if isolate and (not args.execute or args.allow_non_sim
+                    or args.soridormi_mcp_url != "http://127.0.0.1:8000/mcp"):
+        raise ValueError("Fixture isolation requires strict local MuJoCo execution")
     if keep_going and args.allow_non_sim:
         raise ValueError("--keep-going is limited to simulator testing; per-case preflight remains mandatory")
     library = load_scenario_library(args.scenario_root, args.level_a_scenario_root)
@@ -2510,6 +2553,7 @@ async def run_live_text(args: argparse.Namespace) -> dict[str, Any]:
         refs_by_stage.setdefault(ref.stage, []).append((ability, ref))
 
     executed_count = 0
+    initial_markers: dict[str, tuple[float, float]] | None = None
     for stage in library.stages:
         stage_refs = refs_by_stage.get(stage.stage_id, [])
         if not stage_refs:
@@ -2541,6 +2585,17 @@ async def run_live_text(args: argparse.Namespace) -> dict[str, Any]:
                               "harness_failure": {"failure_domain": "service",
                                                   "failure_class": "model_readiness_failed"}}
                 else:
+                    if isolate:
+                        # Only the outer case owns the fixture. A multi-turn episode
+                        # keeps its world even across a conversation boundary.
+                        fixture = await _restore_mujoco_case()
+                        if not args.no_write:
+                            _write_json(case_dir / "scene_fixture.json", fixture)
+                        scene = fixture["after"]["scene"]
+                        if initial_markers is None:
+                            initial_markers = marker_positions(scene)
+                        else:
+                            check_positions(initial_markers, scene)
                     result = await asyncio.wait_for(
                         _run_live_case(args, case, case_dir),
                         timeout=args.case_timeout_s,
@@ -2761,6 +2816,7 @@ async def run_live_text(args: argparse.Namespace) -> dict[str, Any]:
         "claim_scope": LIVE_TEXT_EXECUTE_CLAIM if args.execute else LIVE_TEXT_PREVIEW_CLAIM,
         "input_channel": "injected_text",
         "exclusive_host_lock": True,
+        "isolated_mujoco_cases": isolate,
         "live_scenario_root": str(library.live_root),
         "level_a_scenario_root": str(library.level_a_root),
         "goal_driven_runtime": args.goal_driven_runtime,
@@ -2940,6 +2996,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--no-write", action="store_true", help="Do not write an evidence summary.")
     parser.add_argument("--allow-failures", action="store_true", help="Return success even when checks fail.")
     parser.add_argument(
+        "--isolate-mujoco-cases", action="store_true",
+        help="Restore the dedicated local MuJoCo scene once before each independent live case.",
+    )
+    parser.add_argument(
         "--keep-going", action="store_true",
         help=(
             "Attempt every selected live simulator case despite earlier case/stage failures. "
@@ -3006,10 +3066,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--grant-confirmation",
         action=argparse.BooleanOptionalAction,
-        default=True,
+        default=None,
         help=(
-            "Grant provider/Host-declared confirmation requirements in the "
-            "supervised live-text harness, independent of backend type."
+            "Explicitly grant or withhold confirmation in the supervised live-text harness. "
+            "By default changed-scope proposals wait for the person."
         ),
     )
     parser.add_argument("--arg-tolerance", type=float, default=1e-6)

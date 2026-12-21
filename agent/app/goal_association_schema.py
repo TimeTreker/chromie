@@ -70,6 +70,8 @@ def goal_association_response_schema(
     responsibility_bindings: dict[str, dict[str, Any]] | None = None,
     meaning_uncertainty_refs: list[str] | None = None,
     association_min_confidence: float = 0.0,
+    has_dialogue: bool = False,
+    pending_confirmation: bool = False,
 ) -> dict[str, Any]:
     schema = copy.deepcopy(output_type.model_json_schema())
     association_min_confidence = max(
@@ -188,6 +190,8 @@ def goal_association_response_schema(
                     target_ids["uniqueItems"] = True
                     if "relationship" in node_properties and open_goal_ids:
                         target_ids["minItems"] = 1
+                        if has_dialogue:
+                            target_ids["maxItems"] = len(open_goal_ids)
                 target_referents = node_properties.get("target_referent_ids")
                 if isinstance(target_referents, dict):
                     target_referents["items"] = {
@@ -483,6 +487,12 @@ def goal_association_response_schema(
             schema.setdefault("allOf", []).append(
                 {"not": {"allOf": [associated, superseded]}}
             )
+    # Explain how the dialogue relates to current work before assigning it.
+    # A retained task alone need not imply conversational continuity.
+    # An explicit proposal reply retains its relationship-first contract.
+    properties = schema["properties"]
+    if has_dialogue and open_goal_ids and not pending_confirmation and "associations" in properties:
+        schema["properties"] = {"reason_summary": properties["reason_summary"], **properties}
     _expose_intersection_shapes(schema)
     return _prune_unreferenced_definitions(schema)
 

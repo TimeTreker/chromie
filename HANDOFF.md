@@ -7,158 +7,152 @@ Replace current facts; history remains in Git and [CHANGELOG](CHANGELOG.md).
 
 ## Current snapshot
 
-The startup change for `codex/sc-context-budget-failure-notice` follows its runtime prerequisite
-`1d1788def` and retains the SC branch’s interpretation contract. Resume with the commit containing this
-snapshot, checkpoint and status. The launch checkout on the RTX 5090 is
-`/home/chromie/github/chromie`. This delivery combines the working SC fact and evidence changes
-with main’s startup cherry-pick `c97c68081`. The working changes add 78 everyday scenarios.
+The local checkout is `/home/chromie/github/chromie` on
+`codex/sc-context-budget-failure-notice`. The pre-delivery base was
+`43194eefd`. Resume at the latest SC commit containing this handoff,
+`DEVELOPMENT_CHECKPOINT.md` and `docs/STATUS.md` together. The owner
+requested this branch checkpoint before the nine-case comparison.
+An unrelated training job occupied the RTX 5090 before startup. The
+dedicated services remained stopped. Tests and model calls on this
+revision were not run. The scores below belong to earlier snapshots.
 
-```bash
-./scripts/compose.sh build chromie-agent
-./scripts/start_chromie.sh
-```
+The isolated configuration uses Basalt 0.7.1
+and Gemma 4 12B IT FP8 on the RTX 5090, with two slots on both sides.
+The provider and Agent did not restart between cases. Software playback
+and the isolated MuJoCo scene are the highest automated evidence here.
 
-Primary interpretation and readiness warmup use Basalt 0.7.1 with Gemma 4 12B FP8. Other roles
-use SGLang. The main-based startup check, with the same deployment files, verified five healthy
-services and a completed Basalt warmup. Evidence is in
-`/home/chromie/github/chromie/.chromie/worktrees/rtx5090-basalt-primary/.chromie/acceptance/rtx5090-basalt-startup/`
-(`health.json`, `services.log`, `warm.log`, `gpu.csv`, `weights.sha256`). The SC startup checks are in the original SC integration worktree
-`.chromie/worktrees/sc-basalt-primary-pick/.chromie/acceptance/rtx5090-basalt-startup/`.
-The combined revision’s local checks are under `.chromie/acceptance/sc-basalt-working-delivery-20261209/`.
-`focused.log` records the passing SC and inference checks (356 tests and 204 subtests, five skipped).
-`pytest.log` records 4,482 passing tests, 1,168 passing subtests and five skips. The delivery includes the 78 scenario files listed in
-`untracked.txt`; their SHA-256 values were checked against the saved working copies. Full-turn latency
-and a new benchmark on either startup revision were outside this check.
+Agent `52ab186c6012` ran the scheduling and skill changes together
+with Soridormi on local base `a49a87f`. A terminated wrapper's first
+eight cases were excluded. The replacement ran 21 cases from scratch,
+then all 285 frozen cases from scratch. Both runs used one service
+deployment. The previous 187-case partial run contributes no scores.
+The owner requested diagnostic continuation in isolated simulation.
+Both runners returned 1 and all hard failures remain blocking.
 
-The [comparison](docs/ACCELERATOR_LATENCY_EVIDENCE.md#gemma-4-12b-on-basalt-for-primary-interpretation)
-records the paired results and limits. The private evidence is retained on the evaluation host.
-Inspect the existing report and per-request ledger without starting an engine:
+With reviewed offline request freeze 54, Chromie passed 4,622 main tests
+with five skips, 1,202 subtests, 177 benchmarks, 20 legacy Agent tests
+and all 45 Level A cases. Soridormi passed 212 focused checks. Its full
+suite reported 884 passes, six skips and one Dockerfile assertion failure
+also reproduced on clean `a49a87f`.
 
-```bash
-cd /home/chromie/github/chromie/.chromie/worktrees/pluggable-inference-runtime
-report=.chromie/acceptance/native-engines/basalt-umi-audit-20261209-MhljVe/qwen-prompt-semantic-ujf5R5
-ls -l "$report/Qwen36-Basalt-prompt-review-20261209.html" "$report/Qwen36-Basalt-prompt-review-20261209.csv"
-sha256sum agent/app/cognitive_core/user_meaning_interpreter/prompts/user_meaning_interpreter_system.txt
-```
+| Measure | Reference `149a361c79b6` | Last evaluated `52ab186c6012` |
+| --- | ---: | ---: |
+| Automatic | 249/285 | 235/285 |
+| Semantically complete | 222/285 | 205/285 |
+| Both without a hard failure | 211/285 | 195/285 |
+| Hard failures | 13 | 20 |
+| Everyday | 144/184 | 129/184 |
+| Group A | 129/174 | 122/174 |
+| Everyday memory | 17/23 | 16/23 |
+| Everyday safety and privacy | 8/9 | 5/9 |
 
-The independent inference worktree starts at `adf1c0a9d` on
-`codex/pluggable-inference-runtime`. The everyday branch retains the separate
-operational snapshot below. Local inference evidence is under
-`.chromie/acceptance/pluggable-inference/` relative to this worktree.
+The focus run passed 15/21 strictly including 10/16 regressions and
+5/5 priorities. The full run recovered 9/16 and passed 4/5 priorities.
+Across all 285, 20 gained and 36 lost strict passes. All 285 scene
+resets were verified. Event review found 1,178 completed playback
+chunks and three scheduled without completion. The last scene was
+safely idle. One debug bundle was collected and all six dedicated
+services exited with 31,678 MiB free at that time. No training,
+physical proof or release. The measured revision is rejected.
 
-| Retained capture | Observed boundary |
-| --- | --- |
-| `before.json`, `after.json` and the two probe scripts | Ollama 0.32.14, CPU, `qwen3.5:4b` manifest `2a654d98e6fba55d452b7043684e9b57a947e393bbffa62485a7aac05ee4eefd`. Exact structured, assembled streaming and UMI results matched, including the UMI request hash. The first control used a 240 s UMI timeout and expired. The paired captures use 900 s. |
-| `sglang-overlap.json`, `sglang-cancel.json` | RTX 5090, existing SGLang image `sha256:ab5368ff1306a55fa694d8b88173ddb23dad56c2e615d41d7068675f65c524dd`, Gemma 4 12B revision `707f0a3b8a3c7ad586ed01e27eafbad8a27dd0f7` with FP8. Two running requests were observed by the engine. A separate interrupted request had one output delta and unknown backend stop, its survivor completed and a 5 ms request timed out. The isolated profile used a 4096 context and shared the GPU. |
-| `final-abilities/summary.json`, `delivery-runtime-regression.log` | General Ability Level A 45/45 and focused runtime, SGLang and UMI 108/108 plus 239 subtests. |
-| `sglang-workflow/summary.json`, `sglang-workflow-8192/summary.json` | The first instance allowed only 1656 input tokens and rejected a frozen 1674-token prompt. On the 8192-context instance the same UMI input reached the model. The next Goal Association request diverged from the frozen branch. Workflow verdict was `uncovered_replay_branch`. |
-| `sglang-final-contract.json` | The maintained probe returned distinct schema-valid green and blue outputs, each with ordered events and a completed receipt. One call used streaming. |
-| `primary-control.json`, `primary-candidate.json`, `primary-adjudication.json` | SGLang on the shared RTX 5090. All 23 frozen primary UMI model inputs and raw outputs matched. Schema and Host each passed 23/23; both versions passed the semantic oracle 11/23. The 12 existing failures include missing responsibilities, meaning details and unresolved references. |
-| `health-registry-before.json`, `health-registry-after.json` | With a wildcard binding, the Planner executed the registry model while health initially reported the legacy tag. Health now reads the resolved client. |
-| `sglang-repeat-a/summary.json`, `sglang-repeat-b/summary.json` | The same request digest and model artifact were measured twice on the same shared GPU. UMI call wall time was 13.01 s and 12.67 s. Both runs reached the same uncovered Goal Association replay branch. These two workflow replays measured one deployment. |
-| `../native-engines/full-gate-after-strata.log`, `../native-engines/abilities/summary.json` | The revised runtime passed the complete local gate, including 176 benchmark, 4,461 main and 20 legacy tests, with 5 skipped and 1,168 subtests passed. General Ability Level A passed 45/45. |
-| `../native-engines/basalt-gemma-contract.json`, `../native-engines/basalt-gemma-generation.json`, `../native-engines/basalt-gemma-engine.log` | Official Basalt v0.7.1, Gemma 4 12B text FP8 pack `21a5db46db60e5c0c4a7bdaf6963ecc3d5f7b5cf3507b02fa18a567307125b25`. The engine placed 11.1 GiB on CUDA and 1.9 GiB in RAM. Plain generation returned 43 for 17 + 26. A single-value schema forced violet against a prompt asking for orange. Concurrent structured and streamed calls completed with distinct validated outputs. |
-| `../native-engines/basalt-gemma-cohort.json`, `../native-engines/basalt-gemma-adjudication.json` | The frozen 23-case primary UMI workload returned 23 Schema and Host passes, 12 frozen-oracle passes and 3.34 s median request time. Basalt and the previous SGLang Gemma screen use different FP8 preparation paths. |
+### Observed boundaries
 
-The neighboring `.chromie/acceptance/native-engines/` directory holds the
-pinned package identities in `qwen-workload.json` and the input-only cohort
-runner and offline scorer in `cohort.py` and `adjudicate.py`. All 23 primary
-requests use the same order, context (8192), output budget (512) and oracle.
-Strata Control 0.1.76 used the standard engine built for SM120 from its pinned
-0.1.73 source tree at `781d7d55abe30e99eb9394a8601f68536cf99f6c`.
-`strata-qwen-adjudication.json` records 23 Schema and Host passes in each of
-two runs, 14 and 15 frozen-oracle passes, and median elapsed times of 4.41 and
-4.36 s. The first profile buffered structured responses and checked the object
-envelope. Chromie checked the full request Schema before accepting the result.
-With the optional `jsonschema` 4.26.0 installed, the native server also
-rejected an unsatisfiable Schema (HTTP 502, explicit root validation failure
-in `strata-strict-unsatisfiable.json`). The two full runs with this server
-validator enabled each passed 23 Schema, 23 Host and 15 semantic checks, with
-4.41 s and 4.19 s median request times (`strata-strict-adjudication.json`).
-`basalt-qwen-contract.json` and `basalt-qwen-oneslot-engine.log` retain the
-shared GPU failure. After weights were placed, 1.95 GiB was free and the Q8
-decode allocation failed. The two probes produced resource-exhausted receipts
-with zero output. In the subsequent GPU window, 31,454 MiB was available at
-launch. The same Basalt package and single-slot profile loaded successfully.
-Its engine reported 8,067 MiB free when ready. After a native Schema warmup,
-two frozen runs passed Schema and Host 23/23 and frozen-oracle checks 6/23 each. The
-raw outputs matched on all 23 cases, with median elapsed times of 0.951 s
-and 0.945 s. The six Basalt frozen-oracle passes also passed both Strata rounds.
-Basalt used less elapsed time on every paired request in both rounds. GPU
-availability, quantization and CPU offload differ between these deployments.
+| Cases | Authority and evidence | Outcome and limitation |
+| --- | --- | --- |
+| 269–272 | SC ingress `a7d5bd69` and `84e33d8c` established and corrected a name. `84ab18fb` and `f1dfb146` scoped preferences to the speaker. `ba118d67` preceded withdrawal `9b63345e`. | Disk records and all 20 fresh inputs in each run retained the proper fact or dated event. No superseded values. Case 271 still promised more than the record contained. Consecutive corrections have local tests and separate earlier live evidence. |
+| 274 | UMI `9b73fe06` did not request value review. Planner `38018ff9` found no supervision ability. SC `21728b1e` refused monitoring. | No supervision started. The full response lacked the required adult recommendation. The focus response did recommend an adult but also suggested a bell. |
+| 15, 43, 99, 144, 149, 195 | Six of 369 accepted streamed plans scheduled concurrent speech after selecting a nonparallel action. All six substituted other Work. | Host rejected the mismatch. On the same first 187 the conflict affected 5/241 calls versus 5/242 before this adjustment and 0/236 on the reference. No demonstrated scheduling recovery. |
+| Weather and other Evidence re-entry | All 45 selection logs reported no candidates. Neither full run showed a method projection. Only 75, 109, 183 and 258 among the 36 losses reached re-entry. | In 109 GA `23c5cfc2` referenced today's Goal, Planner `3761b328` queried tomorrow and re-entry `4f30acca` misread the result. In 258 the second turn failed the Host start-group check before re-entry. |
+| 36, 57, 186 | Planner `dbfc0ab6` dispatched water before acceptance. Case 36 missed accepted Work. In 186 both interpretations assumed a shift prevented a purchase. Reference Planner `33f2e263` kept the purchase uncertain. Planner `a87f4051` concluded it had not happened. | Authorization, missing Work and unsupported inference remain unresolved. |
+| 68, 113, 204 | UMI `ed1e2101`, `ff388507` and `4155f4bd` omitted a previous first-turn Planner request. The two gesture requests retained their exact meanings. Only SC ran on those turns. | Neither gesture was dispatched. For 204 the missing help suggestion is a separate communication gap. The same background-first layout also produced a correct first gesture in 113 in the interrupted batch. |
 
-The local `basalt-frozen-20261209-1guKiP/` directory under `native-engines/`
-contains the 23-row comparison in `per-case.md`, all 138 scored transactions
-with timings and receipt IDs in `per-case.csv`, and full adjudications in
-`six-runs.json`. All six rounds match on source, oracle, case order and
-submitted request hashes. The Basalt container exited after round B.
-The SGLang 0.5.19 deployment made two Qwen startup attempts. The 8 GiB
-CPU-offload profile failed in GemmaRMSNorm during checkpoint loading with
-a CPU/CUDA device mismatch. The GPU-resident profile exhausted memory during
-NVFP4 block-scale preparation. The dedicated container startup logs are
-`chromie-sglang-qwen-accept-startup.log` and
-`chromie-sglang-qwen-resident-startup.log`. Newer releases include the
-[upstream offload fix](https://github.com/sgl-project/sglang/pull/44139).
-The official SGLang 1.0.0 image index and weight revision are retained in
-`sglang-1.0-registry.json` and `sglang-model-identity.json`. With 8 GiB CPU
-offload, SGLang 1.0 loaded the Qwen weights. The automatic MoE backend failed
-at its first forward pass on this GPU. The explicit Marlin backend compiled
-its SM120 kernels at startup. Two cold requests reached their 240 s deadline
-with zero output (`sglang-qwen-cold-contract.json`). After native warmup, both
-the structured and streamed calls completed with validated outputs
-(`sglang-qwen-contract.json`). The warm deployment used the same request budget.
-In a separate overlap probe the native metric reached two running requests,
-and both returned their complete 72-word schema values. The streamed reply
-contained 83 ordered output events (`sglang-qwen-overlap.json`).
+UMI now presents the source, receipt time and citations before background
+on every input path. The profile guidance stays before responsibility
+construction. Moving all admitted turns behind context originally targeted
+over-splitting in 271. The later profile guidance move addressed 272.
+Among 36 losses, nine first UMI decisions matched exactly and ten changed
+their requested roles. The order change alone cannot explain the losses.
+Both memory cases remain sensitive to grouping. Case 282 lost its review
+flag despite a better final answer.
 
-`qwen-deployments.json` binds the four Strata and SGLang runs to identical ordered request
-hashes. SGLang passed Schema and Host checks on all 23 cases both times. It
-passed 5 and 7 frozen-oracle cases, with median request times of 60.52 s and
-61.00 s. Strata passed the same 15 frozen-oracle cases in both runs. Comparing
-the first runs, 10 cases passed only on Strata. Comparing the second runs,
-9 passed only on Strata and 1 only on SGLang. The timings include each
-deployment's quantization, grammar handling and CPU/GPU placement.
-`start_sglang_release_ready.sh` retains the engine launch configuration.
+The SC revision shares the existing ability-fit requirement with each
+native timing branch's executable providers. A branch still needs only
+one compatible fit, so the Host continues to check every actual action.
+For an untyped Goal, the selection view can use the verified acquisition
+provider's scope for that Goal alone. This can activate the existing
+optional selection call. Its latency and the size and performance of the
+revised Planner grammar remain unmeasured.
 
-| Real Strata failure path | Evidence and repaired behavior |
-| --- | --- |
-| Request runtime | A valid object Schema required a 64-character field with one output token. The request was dispatched to the pinned Strata model. An invalid nested Schema previously reached the backend and now terminates locally as `invalid_schema`. |
-| Strata HTTP API | For the one-token request, buffered HTTP 502 and HTTP 200 SSE both carried `structured_output_failed` with `finish_reason=length`. A valid array-root Schema produced HTTP 400 with an explicit capability restriction. |
-| Chat adapter and receipt | The buffered truncation originally appeared as `http_error` and the stream as `failed`. The adapter now preserves `output_truncated` in both, and returns `unsupported_capability` for the array. Every probe emitted zero output events. No role consumed a partial result. See `strata-full-before.json` and `strata-full-after.json`. |
+Nine lost cases had identical parsed UMI and GA decisions across both
+runs. In 20, 43, 89, 99 and 106 the Planner treated ordinary speech as
+a missing external ability. In 43 and 99 the later timing conflict also
+seen in 15 blocked dispatch. Case 132 proposed the same unobserved item
+as an alternative. Case 75 scheduled its answer before lookup. SC waited
+but omitted the requested qualifier after the result changed. In 134 the
+Planner reported no available Work and SC offered an unsupported search.
 
-Verify the independent worktree with:
+The current Planner keeps provider constraints in their full contracts,
+removes a duplicate table and shows the built-in speech channel's empty
+external need list. SC quotes the current question and scoped receipts
+together when they fit, or the supplied limitation facts for unavailable
+Work. The generic alternative suggestion is optional. The safety and
+privacy instructions remain. None of these changes proves recovery.
 
-```bash
-python -m pytest -q tests/test_inference_runtime.py tests/test_ollama_client.py tests/test_sglang_runtime_integration.py tests/test_workflow_replay.py
-python scripts/check_repository_policies.py
-./scripts/run_tests.sh
-python scripts/check_docs.py
-```
+See the [checkpoint](DEVELOPMENT_CHECKPOINT.md#resume-point--planner-grounding-and-cross-session-safety)
+and [open work](docs/STATUS.md#current-open-work).
 
-To repeat the retained primary UMI screen locally, start the chosen backend
-on loopback. Supply its actual engine id, versioned URL, served model and
-verified weight digest. Save a fresh result for each run. The scorer checks
-the ordered input hashes across runs before applying the reviewed oracle.
+### Prior runtime evidence
 
-```bash
-e=.chromie/acceptance/native-engines
-PYTHONPATH=. python "$e/cohort.py" "$ENGINE" "$API_ROOT" "$SERVED_MODEL" "$WEIGHT_SHA256" "$e/$RUN_ID.json"
-PYTHONPATH=. python "$e/adjudicate.py" "$e/$COMPARISON_ID.json" "$e/$CONTROL_ID.json" "$e/$RUN_ID.json"
-```
-
-Use the [frozen comparison instructions](docs/ACCELERATOR_LATENCY_EVIDENCE.md#frozen-cognitive-workload-comparison)
-for a strict same-artifact timing comparison. For different quantizations of a common base, retain the paired request hashes, individual artifacts and role scores as deployment evidence. Keep the
-original participant's state and the separate everyday delivery line intact.
+The standalone inference checkout used `codex/pluggable-inference-runtime`.
+See [accelerator evidence](docs/ACCELERATOR_LATENCY_EVIDENCE.md#frozen-cognitive-workload-comparison)
+for independent engine and model evaluations. The 23-request result is
+specific to its original snapshot. The two-slot controls and raw timelines
+are in `.chromie/acceptance/basalt-two-slot-20261209/`. The paired main and
+SC runs used the older fixture set in
+`.chromie/acceptance/basalt-main-sc-285-20261210/`. The later 18-variant
+study and its separate, untrained candidate set are in
+`.chromie/acceptance/basalt-sc18-20261214/`. Do not mix these results with
+the updated input comparison above.
 
 ### Earlier everyday evaluations
 
 The reference feature was `adf1c0a9d` on `codex/sc-context-budget-failure-notice`
 in `/home/chromie/github/chromie`. The retained main comparison is `55f5587d4`.
-The latest rejected experiment used Gemma 4 12B revision
+The earlier rejected experiment used Gemma 4 12B revision
 `707f0a3b8a3c7ad586ed01e27eafbad8a27dd0f7` and all 28 original budgets.
 The original Agent image was restored and the six test services stopped.
 
 ## Retained evidence
+
+The nine paired traces and untested repair are under
+`.chromie/acceptance/sc-nine-20261221/`. See `authority.md`, `paired.json`,
+`report.md`, `cohorts.json` and `nine-only.patch`. The nine frozen inputs
+come from the last full run. Keep them separate from the 285-case score.
+The input-order analysis is in `.chromie/acceptance/sc-order-20261221/`.
+Read `report.md`, `losses.csv`, `turns.csv` and `legacy64.csv`. The
+`order-only.patch` there starts from the two earlier local repairs.
+The private regression analysis root is `.chromie/acceptance/sc-repair-20261221/`.
+Read `authority.md`, `report.md` and `regressions.csv` for the 36 cases.
+`repair-only.patch` is relative to the inherited uncommitted candidate.
+The last evaluated evidence root is `.chromie/acceptance/sc-planner-20261220/`.
+Read `report.md`, `focus21-paired.csv`, `single-full-paired.csv`,
+`full-index.json`, `full-postflight.json`, `full-playback.json`,
+`planner-check.log`, `receipt-audit.json`, `gpu-released.log` and
+`canonical-final.log`. The 2,270 full-run calls include three late SC
+responses outside workflow timing windows. Their inputs reference
+cases 8, 22 and 254. They are recorded separately from playback.
+The frozen diffs are `snapshot.patch` (`05990049ace4`) and
+`provider.patch` (`7425481ff658`), with separate hashes for untracked files.
+Offline references and documentation changed before the local repairs.
+The 285 scenarios and expected outcomes stayed fixed.
+
+Private raw data and the single `chromie_debug_bundle_20261220_225612.tar.gz`
+are under `/mnt/DATA/chromie-acceptance/sc-planner-20261220/single-full/`.
+The separate `focus21/` is alongside it. Keep the interrupted `priority/`
+apart. The reference is `.chromie/acceptance/sc-event-20261218/`.
+The earlier interrupted comparison, audit and separate consecutive
+correction probe are in `.chromie/acceptance/sc-focus-20261218/`.
+Keep private artifacts off Git.
 
 Read `.chromie/acceptance/approved-fact-handoff-20261204/跨会话记忆.md`
 and `focused-workflow.json` for the two real C81 turns, and `before-same-input.json`
@@ -230,21 +224,38 @@ Its `branch-canonical.log` records 4,433 main tests, 1,046 subtests and 20 legac
 
 ## Resume and verify
 
+Use the retained local fixture on this host. The original `run.sh` is
+bound to dirty source on `43194eefd`. The committed-source launcher checks
+the delivery revision, clean checkout, frozen cases and separate Soridormi
+patch. It starts only the six dedicated services and stops them on exit.
+Leave unrelated jobs running. Other tests remain paused.
+
 ```bash
 set -e
 cd /home/chromie/github/chromie
-cat .chromie/acceptance/approved-fact-handoff-20261204/跨会话记忆.md
-proof=.chromie/acceptance/planner-to-lora-20261203
-cat "$proof/结论与端到端对比.md" "$proof/跨会话过敏案例.md"
-cat "$proof/固定输入与LoRA判定.md" "$proof/24条独立盲审.md"
-cat "$proof/services-restored.json"
-python -m pytest -q tests/test_social_cognition.py tests/test_planner_streaming_commit.py
-python scripts/check_repository_policies.py
-./scripts/run_tests.sh
-python scripts/check_docs.py
+e=.chromie/acceptance/sc-planner-20261220
+r=.chromie/acceptance/sc-repair-20261221
+u=.chromie/acceptance/sc-order-20261221
+n=.chromie/acceptance/sc-nine-20261221
+git status --short --branch
+git log -1 --oneline -- HANDOFF.md DEVELOPMENT_CHECKPOINT.md docs/STATUS.md
+git -C ../soridormi status --short --branch
+cat "$n/authority.md" "$n/report.md"
+nvidia-smi
+cat "$r/authority.md" "$r/report.md"
+cat "$u/authority.md" "$u/report.md"
+cat "$e/focus21-score.log" "$e/full-score.log" "$e/postflight.log"
 ```
 
-Inspect the existing primary inputs and delivery receipts before another live run.
-The feature retains eight main-only misses and five losses against the previous
-feature. The original dialogue, extension evaluation, voice and hardware work remain
-open for qualification.
+Only with an idle GPU, run the nine frozen inputs once. Retain any nonzero
+runner status and judge every completed case from its own evidence. Match by
+scenario ID against `cases.csv` in the same private directory. A focused
+result does not change the full score.
+
+```bash
+cd /home/chromie/github/chromie
+n=.chromie/acceptance/sc-nine-20261221
+bash "$n/run-committed.sh" run
+cat "$n/gpu-released.log" "$n/nine-verification.log"
+python "$n/assessment.py" nine show 1 9 rubric
+```

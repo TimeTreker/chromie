@@ -96,6 +96,13 @@ check_ws "Chromie TTS" 127.0.0.1 5000 tts
 check_http "Chromie Agent" http://127.0.0.1:8092/health
 if [ "${AGENT_LLM_PROVIDER:-ollama}" = "sglang" ]; then
   check_http "Chromie SGLang" http://127.0.0.1:30000/health
+elif [ "${AGENT_LLM_PROVIDER:-ollama}" = "basalt" ]; then
+  if [ "$(docker inspect --format '{{.State.Health.Status}}' chromie-llm)" = "healthy" ]; then
+    echo "[READY] Chromie Basalt"
+  else
+    echo "[DOWN ] Chromie Basalt"
+    FAILED=1
+  fi
 else
   check_http "Chromie Ollama" http://127.0.0.1:11434/api/tags
 fi

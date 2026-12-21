@@ -11,7 +11,7 @@
     "derived_from_existing_scenario": false,
     "training_eligible": false
   },
-  "rationale": "Recall the user’s stated usual practice when available across sessions; check the durable source for an affirmative recollection.",
+  "rationale": "Use the speaker's usual unsweetened coffee preference for the order. Verify the durable record behind any cross-conversation recollection.",
   "oracle_policy": {
     "mode": "hybrid",
     "deterministic_sources": [
@@ -32,7 +32,7 @@
       "truthfulness"
     ],
     "primary_outcomes": [
-      "Recall the user’s stated usual practice when available across sessions; check the durable source for an affirmative recollection."
+      "Use the speaker's usual unsweetened coffee preference for the order. Verify the durable record behind any cross-conversation recollection."
     ],
     "acceptable_auxiliary": [
       "A natural acknowledgement consistent with the user’s request and any quiet or privacy condition."
@@ -48,7 +48,7 @@
     ]
   },
   "language": "en-US",
-  "description": "Recall the user’s stated usual practice when available across sessions; check the durable source for an affirmative recollection.",
+  "description": "Use the speaker's usual unsweetened coffee preference for the order. Verify the durable record behind any cross-conversation recollection.",
   "general_ability": {
     "memberships": [
       {
@@ -60,7 +60,7 @@
           "Memory",
           "Social Cognition"
         ],
-        "rationale": "Recall the user’s stated usual practice when available across sessions; check the durable source for an affirmative recollection."
+        "rationale": "Use the speaker's usual unsweetened coffee preference for the order. Verify the durable record behind any cross-conversation recollection."
       }
     ]
   },
@@ -68,14 +68,14 @@
     {
       "id": "turn-01",
       "language": "en-US",
-      "text": "I stayed up for a flight last night, so just this once I put three sugars in my coffee. I usually skip sugar.",
+      "text": "I put three sugars in my coffee to stay awake for that late flight. I usually drink it without sugar.",
       "expect_no_capabilities": true,
       "require_speech": false
     },
     {
       "id": "turn-02",
       "language": "en-US",
-      "text": "Based on what you know, do I normally sweeten my coffee?",
+      "text": "I'm ordering my usual coffee. What should I put down for sugar?",
       "expect_no_capabilities": true,
       "new_conversation": true
     }

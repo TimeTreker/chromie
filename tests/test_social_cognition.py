@@ -483,7 +483,7 @@ def test_terminal_work_failure_result_need_cannot_choose_silence():
 @pytest.mark.parametrize("trigger", ["work_state", "evidence"])
 @pytest.mark.parametrize("prohibited", [False, True])
 def test_terminal_failure_silence_control_matches_native_agent_and_host_checks(trigger, prohibited):
-    from agent.app.social_cognition import validate_social_cognition_output
+    from agent.app.social_cognition import _social_work_delivery_notice, validate_social_cognition_output
     from shared.chromie_contracts.plan import SocialCommunicationNeed
     from shared.chromie_contracts.social_cognition import SocialCognitionOutput, SocialCognitionResolution
 
@@ -501,6 +501,7 @@ def test_terminal_failure_silence_control_matches_native_agent_and_host_checks(t
     raw = {"disposition": "silence", "activities": [], "need_outcomes": {need.need_id: "pending"},
            "reason_summary": "The failure remains recorded; obey the protective output control."}
     schema = social_cognition_response_schema(current, [])
+    assert (need.need_id in _social_work_delivery_notice(current)) == (trigger == "work_state" and not prohibited)
     assert Draft202012Validator(schema).is_valid(raw) is prohibited
     result = SocialCognitionResolution(
         **raw, request_id=current.request_id, snapshot_digest=current.snapshot_digest(), model_call_count=1,
@@ -663,6 +664,10 @@ def test_limitation_result_is_said_in_this_turn_not_left_pending(owner, facts):
 
     need = SocialCommunicationNeed(need_id="need:limit", owner=owner, kind="result",
                                    source_goal_ids=["goal:1"], reference_id="plan:1", facts=facts)
+    from agent.app.social_cognition import _social_output_notice
+    notice = _social_output_notice(request(communication_needs=[need]), counted=True, deep=False)
+    assert ("explicitly say it is private" in notice) == (owner == "planner")
+    assert ("Never suggest the person or someone else" in notice) == (owner == "planner")
     acknowledged = {"interaction_context": {"already_spoken": [{
         "text": "Okay.", "metadata": {"communicative_activity_ids": ["ack"], "addressed_need_ids": []}}]}}
     current = request(communication_needs=[need], context=acknowledged)
@@ -1802,6 +1807,25 @@ def test_decoder_enforces_the_existing_progress_kind_contract(stage, kind, schem
             SocialCommunicativeAct.model_validate(raw['activities'][0])
 
 
+def test_evidence_stage_requires_a_supplied_receipt_for_speech_and_wordless_acts():
+    current = request(trigger="evidence", evidence_refs=["receipt-1"])
+    catalog = [{"capability_id": "gesture", "input_schema": {"type": "object", "properties": {}}}]
+    schema = social_cognition_response_schema(current, catalog)
+    branches = schema["$defs"]["SocialCommunicativeAct"]["oneOf"]
+    stages = [branch for branch in branches
+              if branch["properties"]["truth_stage"].get("const") == "post_evidence"]
+    functions = set()
+    for branch in stages:
+        function = branch["properties"]["function"]
+        functions.update(function.get("enum") or [function.get("const")])
+        assert "evidence_refs" in branch["required"]
+        refs = Draft202012Validator(branch["properties"]["evidence_refs"])
+        assert refs.is_valid(["receipt-1"])
+        assert not refs.is_valid([])
+        assert not refs.is_valid(["unknown"])
+    assert "nonverbal" in functions and functions - {"nonverbal"}
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize('cancelled', [False, True])
 async def test_initial_social_failure_and_cancellation_are_retained_in_workflow(cancelled):
@@ -2375,6 +2399,128 @@ def test_native_question_need_requires_question_function_without_forcing_optiona
         Draft202012Validator(schema).validate({**valid, "activities": [act], "need_outcomes": {"question": "pending"}})
 
 
+@pytest.mark.parametrize("owner,relation", [("planner", "alternative"), ("runtime", "safe_adjustment")])
+def test_changed_scope_requires_asking_even_with_an_independent_answer(owner, relation):
+    from agent.app.social_cognition import social_cognition_prompt
+    from shared.chromie_contracts.social_cognition import SocialCommunicationNeed
+
+    answer = SocialCommunicationNeed(need_id="answer", owner="planner", kind="answer",
+        reference_id="plan:1", source_goal_ids=["goal:1"], delivery_phase="immediate")
+    confirmation = SocialCommunicationNeed(need_id="confirm", owner=owner, kind="confirmation",
+        reference_id="plan:1", source_goal_ids=["goal:1"], delivery_phase="pre_action",
+        facts={"plan_relation": relation})
+    current = request(communication_needs=[answer, confirmation])
+    schema = social_cognition_response_schema(current, [])
+    missing = response(function="respond", delivery_phase="immediate", addressed_need_ids=["answer"])
+    missing["need_outcomes"] = {"confirm": "covered", "answer": "covered"}
+    asked = response(function="ask", delivery_phase="pre_action", addressed_need_ids=["confirm"],
+                     text="I can turn but cannot lift it. Would you like me just to turn?")
+    asked["need_outcomes"] = {"confirm": "covered", "answer": "pending"}
+    for contract in (schema, {"$defs": schema["$defs"], "oneOf": schema["oneOf"]}):
+        validator = Draft202012Validator(contract)
+        assert not validator.is_valid(missing)
+        validator.validate(asked)
+    assert "specific proposed Work" in social_cognition_prompt(current, [], num_ctx=65536)
+
+
+@pytest.mark.parametrize("disposition", ["unavailable", "refused"])
+def test_single_planner_limitation_counts_only_distinct_messages(disposition):
+    from agent.app.social_cognition import _message_count_wire_schema
+    from shared.chromie_contracts.plan import SocialCommunicationNeed
+
+    need = SocialCommunicationNeed(
+        need_id="limit", owner="planner", kind="result", reference_id="plan:1",
+        source_goal_ids=["goal:1"], facts={"disposition": disposition},
+    )
+    current = request(trigger="work_state", communication_needs=[need])
+    validator = Draft202012Validator(_message_count_wire_schema(
+        social_cognition_response_schema(current, []), current,
+    ))
+    reply = response(function="respond", addressed_need_ids=["limit"], text="I cannot do that.")
+    reply.update(need_outcomes={"limit": "covered"}, message_count="one")
+    validator.validate(reply)
+    assert not validator.is_valid({**reply, "activities": reply["activities"] * 2})
+
+
+def test_limitation_binds_the_current_request_to_its_unresolved_effects_as_data():
+    from agent.app.social_cognition import _social_output_notice
+    from shared.chromie_contracts.plan import SocialCommunicationNeed
+
+    text = 'Can you reserve a table for "Lee" tomorrow?'
+    need = SocialCommunicationNeed(
+        need_id="limit", owner="planner", kind="result", reference_id="plan:1",
+        source_goal_ids=["goal:1"], facts={
+            "disposition": "unavailable", "step_ids": [], "unresolved": ["No booking provider."],
+            "coverage": "uncertain", "rationale": "No current way to book.", "metadata": {"private": True},
+        },
+    )
+    current = request(trigger="work_state", communication_needs=[need],
+                      source_turn={"turn_id": "source", "original_text": text})
+    notice = _social_output_notice(current, counted=True, deep=False)
+    supplied = [json.loads(line) for line in notice.splitlines() if line.startswith("{")]
+    expected = {"original_text": text, "disposition": "unavailable", "coverage": "uncertain",
+                "rationale": "No current way to book.", "unresolved": need.facts["unresolved"]}
+    assert supplied == [{**expected, "step_ids": []}]
+    del need.facts["step_ids"]
+    notice = _social_output_notice(current, counted=True, deep=False)
+    assert [json.loads(line) for line in notice.splitlines() if line.startswith("{")] == [expected]
+
+
+def test_evidence_answer_quotes_the_question_with_complete_current_receipts_only():
+    from agent.app.social_cognition import _planner_reply_focus, _social_output_notice
+    from shared.chromie_contracts.plan import SocialCommunicationNeed
+
+    text = "How long was the trip?"
+    need = SocialCommunicationNeed(need_id="answer", owner="planner", kind="answer",
+                                   reference_id="plan:1", source_goal_ids=["goal:1"])
+    receipt = {"evidence_id": "now", "status": "completed", "data": {"distance_m": 18, "duration_s": None}}
+    current = request(trigger="evidence", communication_needs=[need], evidence_refs=["now"],
+                      source_turn={"turn_id": "source", "original_text": text},
+                      context={"trusted_terminal_evidence": [
+                          {"evidence_id": "old", "data": {"duration_s": 60}}, receipt,
+                      ]})
+    notice = _social_output_notice(current, counted=True, deep=False)
+    assert [json.loads(line) for line in notice.splitlines() if line.startswith("{")] == [
+        {"original_text": text, "trusted_terminal_evidence": [receipt]}
+    ]
+    assert not _planner_reply_focus(current.model_copy(update={"evidence_refs": ["now", "missing"]}))
+    assert not _planner_reply_focus(current.model_copy(update={"source_turn": {"original_text": "x" * 2049}}))
+    need.facts["value_withheld"] = True
+    assert not _planner_reply_focus(current)
+
+
+def test_one_changed_scope_confirmation_binds_a_single_question():
+    from agent.app.social_cognition import _message_count_wire_schema, _proposal_notice
+    from shared.chromie_contracts.social_cognition import SocialCommunicationNeed
+
+    need = SocialCommunicationNeed(
+        need_id="confirm", owner="runtime", kind="confirmation",
+        reference_id="plan:1", source_goal_ids=["goal:1"], delivery_phase="pre_action",
+        facts={"plan_relation": "alternative", "provider_confirmation_steps": [
+            {"capability_id": "soridormi.turn_in_place", "args": {"direction": "left"},
+             "metadata": {"reason": "unrelated background"}},
+            {"capability_id": "soridormi.blink_eyes", "args": {"count": 2}},
+        ]},
+    )
+    current = request(trigger="work_state", communication_needs=[need])
+    canonical = social_cognition_response_schema(current, [])
+    wire = _message_count_wire_schema(canonical, current)
+    notice = _proposal_notice(current)
+    assert "soridormi.turn_in_place" in notice and "left" in notice
+    assert "soridormi.blink_eyes" in notice and '"count": 2' in notice
+    assert "unrelated background" not in notice
+    question = response(function="ask", delivery_phase="pre_action", addressed_need_ids=["confirm"],
+                        text="I cannot lift it. Do you still want me to turn left and blink twice?")
+    question.update(need_outcomes={"confirm": "covered"}, message_count="one")
+    validator = Draft202012Validator(wire)
+    validator.validate(question)
+    assert not validator.is_valid({**question, "activities": question["activities"] * 2})
+    ordinary = need.model_copy(update={"facts": {}})
+    assert _message_count_wire_schema(canonical, current.model_copy(
+        update={"communication_needs": [ordinary]},
+    )) is canonical
+
+
 def test_social_expression_cardinality_is_semantic_not_schema_policy() -> None:
     from agent.app.social_cognition import social_cognition_response_schema
     from shared.chromie_contracts.core_interpretation import CognitiveResponsibilityProposal
@@ -2797,6 +2943,46 @@ def _uncertain_fetch_request(*, uncertain=True, value_review=False):
     )
 
 
+@pytest.mark.asyncio
+async def test_pending_receipt_does_not_preempt_the_requested_answer_or_a_clarifying_question():
+    from agent.app.social_cognition import _social_reply_scope_notice
+
+    assert not _social_reply_scope_notice(_uncertain_fetch_request())
+    current = _uncertain_fetch_request(uncertain=False)
+    mixed = current.model_copy(update={
+        "responsibilities": [*current.responsibilities, current.responsibilities[0].model_copy(
+            update={"local_ref": "other", "outcome": "Thank the host."})],
+        "context": {**current.context, "pending_work_responsibility_refs": ["r1"]},
+    })
+    assert not _social_reply_scope_notice(mixed)
+    model = Model(response(text="我看看。", function="acknowledge", truth_stage="pre_evidence",
+                           progress_kind="think", source_goal_ids=[], source_responsibility_refs=["r1"]))
+    result = await SocialCognitionResolver(model, Catalog(), num_ctx=65536, num_predict=1024).resolve(current)
+    assert result.model_call_count == len(model.calls) == 1
+    assert model.calls[0][0].endswith("leave it out of the receipt.")
+    assert result.activities[0].truth_stage == "pre_evidence"
+
+
+def test_single_social_reply_and_handover_guidance_require_the_owning_need():
+    from agent.app.social_cognition import _social_reply_scope_notice
+    from shared.chromie_contracts.social_cognition import SocialCommunicationNeed
+
+    reply = SocialCommunicationNeed(need_id="hello", owner="runtime", reference_id="turn",
+                                    kind="answer", source_responsibility_refs=["r1"])
+    direct = request(trigger="interpretation", communication_needs=[reply])
+    assert "inside the same act" in _social_reply_scope_notice(direct)
+    assert not _social_reply_scope_notice(direct.model_copy(update={"trigger": "work_state"}))
+    delivery = reply.model_copy(update={"kind": "result", "facts": {
+        "result_kind": "resource_delivery_handover", "status": "completed", "handed_over": ["parcel"],
+    }})
+    done = request(trigger="evidence", evidence_refs=["receipt"], communication_needs=[delivery])
+    assert "Deliver it once" in _social_reply_scope_notice(done)
+    assert not _social_reply_scope_notice(done.model_copy(update={"evidence_refs": []}))
+    for changes in ({"status": "failed"}, {"handed_over": []}):
+        other = delivery.model_copy(update={"facts": {**delivery.facts, **changes}})
+        assert not _social_reply_scope_notice(done.model_copy(update={"communication_needs": [other]}))
+
+
 def _ingress_question(truth_stage="context_grounded"):
     from shared.chromie_contracts.social_cognition import SocialCognitionOutput
 
@@ -2876,6 +3062,25 @@ def test_ingress_task_question_needs_an_uncertainty_and_no_pending_value_judgmen
         validate_social_cognition_output(_ingress_question(), current, [])
     acts = social_cognition_response_schema(current, [])["$defs"]["SocialCommunicativeAct"]["oneOf"]
     assert not [act for act in acts if act["properties"]["function"].get("const") == "ask"]
+
+
+@pytest.mark.parametrize("field,kind,turn,act,expected", [
+    ("already_spoken", "input", "this", "ask", True),
+    ("pending_speech", "confirmation", "this", "ask", True),
+    ("already_spoken", "input", "earlier", "ask", False),
+    ("events", "input", "this", "ask", False),
+    ("already_spoken", "result", "this", "ask", False),
+    ("already_spoken", "input", "this", "acknowledge", False),
+])
+def test_question_reuse_guidance_is_scoped_to_pending_or_spoken_questions(field, kind, turn, act, expected):
+    from agent.app.social_cognition import _social_question_reuse_guard
+    from shared.chromie_contracts.plan import SocialCommunicationNeed
+
+    row = {"turn_id": turn, "speech_act": act, "metadata": {"communicative_activity_ids": ["act:1"]}}
+    need = SocialCommunicationNeed(need_id="n1", owner="planner", kind=kind, reference_id="plan:1")
+    current = request(source_turn={"turn_id": "this"}, communication_needs=[need],
+                      context={"interaction_context": {field: [row]}})
+    assert bool(_social_question_reuse_guard(current)) is expected
 
 
 @pytest.mark.parametrize("variant", ["meaning_question", "not_a_question", "other_input"])
@@ -3443,6 +3648,22 @@ def test_social_snapshot_shows_utc_bookkeeping_in_local_time() -> None:
     local = datetime.fromisoformat(utc).astimezone().isoformat(timespec="seconds")
     assert local in prompt
     assert not re.search(r"T\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|\+00:00)", prompt) or local.endswith("+00:00")
+
+
+@pytest.mark.parametrize("timing_field", ["before_step_ids", "after_step_ids", "parallel"])
+def test_timed_answer_notice_depends_on_an_actual_sibling_step(timing_field):
+    from agent.app.social_cognition import _social_work_delivery_notice
+    from shared.chromie_contracts.plan import SocialCommunicationNeed
+
+    binding = {"facts": {"timing": "parallel"}} if timing_field == "parallel" else {timing_field: ["step:1"]}
+    need = SocialCommunicationNeed(need_id="need:1", owner="planner", kind="answer",
+                                   reference_id="plan:1", **binding)
+    current = request(communication_needs=[need], context={"canonical_plan_resolution": {
+        "steps": [{"step_id": "step:1"}],
+    }})
+    assert _social_work_delivery_notice(current)
+    assert not _social_work_delivery_notice(current.model_copy(update={"context": {}}))
+    assert not _social_work_delivery_notice(current.model_copy(update={"trigger": "interpretation"}))
 
 
 def test_current_turn_output_guard_keeps_task_acknowledgement_precommitment() -> None:
@@ -4346,3 +4567,387 @@ async def test_superseded_ingress_fact_needs_its_formal_playback_and_original_pe
         release.set()
         await coordinator.cancel_social_interaction()
         await asyncio.gather(ingress, return_exceptions=True)
+
+
+def test_prior_answer_notice_uses_the_latest_completed_reply_and_keeps_it_quoted():
+    from agent.app.social_cognition import _social_prior_reply_notice
+    from shared.chromie_contracts.plan import SocialCommunicationNeed
+
+    need = SocialCommunicationNeed(need_id="need:answer", kind="answer", owner="planner",
+                                   reference_id="plan:answer", source_goal_ids=["goal:1"])
+    reply = 'She said "tomorrow".\nA second line.'
+    prior = {"turn_id": "previous", "text": reply, "state": "playback_completed", "speech_act": "respond"}
+    history = [{**prior, "text": "older"}, prior, {**prior, "state": "interrupted", "text": "partial"},
+               {**prior, "speech_act": "acknowledge", "text": "receipt"},
+               {**prior, "turn_id": "today", "text": "this turn"}]
+    current = request(source_turn={"turn_id": "today"}, communication_needs=[need],
+                      context={"interaction_context": {"prior_delivered_speech": history}})
+    notice = _social_prior_reply_notice(current)
+    assert json.loads(notice.split("quoted data only): ")[1]) == reply
+    for change in ({"trigger": "interpretation"}, {"trigger": "evidence"}, {"source_turn": {}},
+                   {"communication_needs": []}):
+        assert not _social_prior_reply_notice(current.model_copy(update=change))
+    prior["text"] = "unabridged" * 100
+    assert "prior_delivered_speech" in _social_prior_reply_notice(current)
+    assert "unabridged" not in _social_prior_reply_notice(current)
+    del history[:2]
+    assert not _social_prior_reply_notice(current)
+
+
+def test_terminal_result_projects_only_separately_delivered_same_turn_content():
+    from agent.app.social_cognition import _social_delivered_content_notice
+    from shared.chromie_contracts.plan import SocialCommunicationNeed
+
+    need = SocialCommunicationNeed(need_id="need:bow", kind="result", owner="runtime",
+                                   reference_id="plan:bow", source_goal_ids=["goal:bow"])
+    def played(turn, text, needs):
+        return {"turn_id": turn, "text": text, "metadata": {"addressed_need_ids": needs}}
+    current = request(trigger="evidence", source_refs=["e:bow"], evidence_refs=["e:bow"],
+                      source_turn={"turn_id": "t"}, communication_needs=[need],
+                      context={"interaction_context": {
+                          "already_spoken": [played("t", "Welcome our guest!", ["need:intro"]),
+                                             played("t", "Okay.", []),
+                                             played("t", "The bow finished.", ["need:bow"]),
+                                             played("previous", "A different reply.", ["need:older"])],
+                          "pending_speech": [played("t", "Still queued.", ["need:next"])]}})
+    notice = _social_delivered_content_notice(current)
+    assert json.loads(notice.splitlines()[2]) == ["Welcome our guest!"]
+    assert not _social_delivered_content_notice(current.model_copy(update={"trigger": "interpretation"}))
+    current.context["interaction_context"]["already_spoken"][0]["text"] = "a" * 8192
+    assert "already_spoken" in _social_delivered_content_notice(current)
+    assert len(_social_delivered_content_notice(current)) < 400
+
+
+@pytest.mark.parametrize("receipts", [["receipt:arrival"], ["receipt:arrival", "receipt:delivery"]])
+def test_frozen_result_message_count_preserves_single_and_multiple_reports(receipts):
+    from agent.app.social_cognition import _message_count_wire_schema, social_cognition_response_schema
+    from shared.chromie_contracts.plan import SocialCommunicationNeed
+
+    need = SocialCommunicationNeed(
+        need_id="need:arrival", kind="result", owner="runtime", reference_id="plan:arrival",
+        source_goal_ids=["goal:1"], facts={"status": "completed", "required_result_update": True},
+    )
+    current = request(trigger="evidence", source_refs=receipts, evidence_refs=receipts,
+                      communication_needs=[need], goal_ids=["goal:1"])
+    canonical = social_cognition_response_schema(current, [])
+    wire = _message_count_wire_schema(canonical, current)
+    act = {"activity_id": "reported", "function": "inform", "text": "I arrived.",
+           "truth_stage": "post_evidence", "addressed_need_ids": [need.need_id],
+           "source_goal_ids": ["goal:1"], "evidence_refs": receipts}
+    raw = {"disposition": "communicate", "reason_summary": "Report arrival.",
+           "need_outcomes": {need.need_id: "covered"}, "activities": [act]}
+    assert Draft202012Validator(canonical).is_valid(raw)
+    validator = Draft202012Validator(wire)
+    assert validator.is_valid({**raw, "message_count": "one"})
+    assert not validator.is_valid({**raw, "message_count": "several"})
+    pair = {**raw, "activities": [act, {**act, "activity_id": "details", "text": "The path is clear."}]}
+    assert validator.is_valid({**pair, "message_count": "several"})
+    assert not validator.is_valid({**pair, "message_count": "one"})
+    assert _message_count_wire_schema(canonical, current.model_copy(update={"trigger": "interpretation"})) is canonical
+    assert _message_count_wire_schema(canonical, current.model_copy(update={"evidence_refs": []})) is canonical
+    second = need.model_copy(update={"need_id": "need:other"})
+    assert _message_count_wire_schema(
+        canonical, current.model_copy(update={"communication_needs": [need, second]})
+    ) is canonical
+
+
+def test_completed_planner_answer_counts_messages_and_keeps_id_validation():
+    from agent.app.social_cognition import _message_count_wire_schema, social_cognition_response_schema
+    from shared.chromie_contracts.plan import SocialCommunicationNeed
+    from shared.chromie_contracts.social_cognition import SocialCognitionOutput
+
+    need = SocialCommunicationNeed(
+        need_id="need:reading", kind="answer", owner="planner", reference_id="plan:reading",
+        source_goal_ids=["goal:1"], facts={"disposition": "respond"},
+    )
+    current = request(trigger="evidence", source_refs=["reading"], evidence_refs=["reading"],
+                      communication_needs=[need], goal_ids=["goal:1"])
+    current.context["terminal_status"] = "completed"
+    canonical = social_cognition_response_schema(current, [])
+    wire = _message_count_wire_schema(canonical, current)
+    act = {"activity_id": "reading", "function": "respond", "text": "It is cool.",
+           "truth_stage": "post_evidence", "addressed_need_ids": [need.need_id],
+           "source_goal_ids": ["goal:1"], "evidence_refs": ["reading"]}
+    raw = {"disposition": "communicate", "reason_summary": "Report the reading.",
+           "need_outcomes": {need.need_id: "covered"}, "activities": [act]}
+    validator = Draft202012Validator(wire)
+    assert validator.is_valid({**raw, "message_count": "one"})
+    pair = {**raw, "activities": [act, {**act, "activity_id": "change", "text": "It is warming up."}]}
+    assert not validator.is_valid({**pair, "message_count": "one"})
+    assert validator.is_valid({**pair, "message_count": "several"})
+    with pytest.raises(ValueError, match="Activity IDs must be unique"):
+        SocialCognitionOutput.model_validate({**raw, "activities": [act, act]})
+    current.context["terminal_status"] = "failed"
+    assert _message_count_wire_schema(canonical, current) is canonical
+
+
+def test_single_planner_input_activity_count_keeps_distinct_questions_possible():
+    from agent.app.social_cognition import _message_count_wire_schema, social_cognition_response_schema
+    from shared.chromie_contracts.plan import SocialCommunicationNeed
+
+    need = SocialCommunicationNeed(need_id="need:object", kind="input", owner="planner",
+                                   reference_id="plan:fetch", source_goal_ids=["goal:1"])
+    current = request(trigger="work_state", communication_needs=[need], goal_ids=["goal:1"])
+    canonical = social_cognition_response_schema(current, [])
+    wire = _message_count_wire_schema(canonical, current)
+    questions = [{"activity_id": identity, "function": "ask", "text": text, "truth_stage": "context_grounded",
+                  "source_goal_ids": ["goal:1"], "addressed_need_ids": [need.need_id]}
+                 for identity, text in (("object", "Which object?"), ("location", "Which room is it in?"))]
+    raw = {"disposition": "communicate", "reason_summary": "Resolve missing input.",
+           "need_outcomes": {need.need_id: "covered"}, "activities": questions}
+    validator = Draft202012Validator(wire)
+    assert validator.is_valid({**raw, "message_count": "one", "activities": questions[:1]})
+    assert not validator.is_valid({**raw, "message_count": "one"})
+    assert validator.is_valid({**raw, "message_count": "several"})
+
+
+def test_single_planner_terminal_result_counts_only_its_bound_observation():
+    from agent.app.social_cognition import (
+        _message_count_wire_schema, _planner_result_observation_notice, social_cognition_response_schema,
+    )
+    from shared.chromie_contracts.plan import SocialCommunicationNeed
+
+    need = SocialCommunicationNeed(need_id="need:report", kind="result", owner="planner",
+                                   reference_id="plan:movement", source_goal_ids=["goal:1"])
+    current = request(trigger="evidence", evidence_refs=["receipt:current"], communication_needs=[need],
+                      source_refs=["receipt:current"], goal_ids=["goal:1"])
+    current.context.update(terminal_status="cancelled", trusted_terminal_evidence=[
+        {"evidence_id": "receipt:older", "status": "failed", "data": {"summary": "Unrelated cause."}},
+        {"evidence_id": "receipt:current", "status": "cancelled", "data": {"summary": "Motion was cancelled."}},
+    ])
+    canonical = social_cognition_response_schema(current, [])
+    assert _message_count_wire_schema(canonical, current) is not canonical
+    notice = _planner_result_observation_notice(current)
+    assert "Motion was cancelled." in notice
+    assert "Unrelated cause." not in notice
+    current.context["terminal_status"] = "completed"
+    assert _message_count_wire_schema(canonical, current) is canonical
+
+
+@pytest.mark.parametrize(("trigger", "kind", "owner"), [
+    ("interpretation", "answer", "runtime"), ("work_state", "answer", "planner"),
+    ("evidence", "answer", "planner"), ("evidence", "input", "planner"),
+])
+def test_reply_count_binds_the_chosen_length_without_dropping_independent_acts(trigger, kind, owner):
+    from agent.app.social_cognition import _message_count_wire_schema
+    from shared.chromie_contracts.plan import SocialCommunicationNeed
+
+    need = SocialCommunicationNeed(need_id="need:reply", owner=owner, kind=kind,
+                                   reference_id="turn:1", source_goal_ids=["goal:1"])
+    receipts = ["evidence:1"] if trigger == "evidence" else []
+    current = request(trigger=trigger, source_refs=receipts or ["turn:1"], evidence_refs=receipts,
+                      source_turn={"turn_id": "turn:1"}, communication_needs=[need])
+    canonical = social_cognition_response_schema(current, [])
+    wire = _message_count_wire_schema(canonical, current)
+    assert "message_count" not in canonical["properties"]
+    function = "ask" if kind == "input" else "respond"
+    value = response(function="acknowledge" if trigger == "interpretation" else function,
+                     addressed_need_ids=[need.need_id], evidence_refs=receipts)
+    value.update(need_outcomes={need.need_id: "covered"}, message_count="one")
+    validator = Draft202012Validator(wire)
+    validator.validate(value)
+    value["activities"].append({**value["activities"][0], "activity_id": "more", "text": "另外还有一条消息。"})
+    assert not validator.is_valid(value)
+    validator.validate({**value, "message_count": "several"})
+
+
+def test_ingress_answer_has_the_exact_speaker_quote_while_deciding_a_new_fact():
+    from agent.app.social_cognition import _social_output_notice
+    from shared.chromie_contracts.plan import SocialCommunicationNeed
+
+    need = SocialCommunicationNeed(need_id="n", owner="runtime", kind="answer", reference_id="turn:1")
+    original = 'I work for "Star".\nWhere do you work?'
+    current = _fact_turn().model_copy(update={
+        "communication_needs": [need], "source_turn": {"turn_id": "turn:1", "original_text": original},
+    })
+    notice = _social_output_notice(current, counted=True, deep=False)
+    assert notice.count(json.dumps(original, ensure_ascii=False)) == 1
+    later = current.model_copy(update={"trigger": "work_state"})
+    assert original.splitlines()[-1] not in _social_output_notice(later, counted=False, deep=False)
+
+
+def test_ingress_one_message_can_cover_several_needs_and_a_single_personal_fact():
+    from agent.app.social_cognition import _message_count_wire_schema, social_cognition_response_schema
+    from shared.chromie_contracts.plan import SocialCommunicationNeed
+
+    needs = [SocialCommunicationNeed(
+        need_id=f"answer:{index}", owner="runtime", kind="answer", reference_id="turn:1",
+    ) for index in range(3)]
+    current = _fact_turn().model_copy(update={"communication_needs": needs})
+    canonical = social_cognition_response_schema(current, [])
+    wire = _message_count_wire_schema(canonical, current)
+    for branch in wire["oneOf"]:
+        fields = list(branch["properties"])
+        assert fields.index("personal_fact") < fields.index("activities")
+    ids = [need.need_id for need in needs]
+    raw = response(function="acknowledge", addressed_need_ids=ids, source_responsibility_refs=["r1"],
+                   source_goal_ids=[], text="明白啦。")
+    raw.update(need_outcomes=dict.fromkeys(ids, "covered"), message_count="one", personal_fact={
+        "stated": True, "key": "workplace", "text": "The speaker works in Shanghai.",
+        "source_responsibility_refs": ["r1"],
+    })
+    validator = Draft202012Validator(wire)
+    validator.validate(raw)
+    raw["activities"].append({**raw["activities"][0], "activity_id": "second", "text": "还有一件事。"})
+    assert not validator.is_valid(raw)
+    validator.validate({**raw, "message_count": "several"})
+    del raw["need_outcomes"][ids[-1]]
+    assert not validator.is_valid({**raw, "message_count": "several"})
+    for trigger in ("work_state", "evidence"):
+        later = current.model_copy(update={"trigger": trigger})
+        schema = social_cognition_response_schema(later, [])
+        assert _message_count_wire_schema(schema, later) is schema
+
+
+@pytest.mark.parametrize("operation", ["none", "store", "correct", "withdraw"])
+def test_ingress_fact_choices_round_trip_without_weakening_source_checks(operation):
+    from agent.app.social_cognition import _fact_decision_schema, _restore_fact_decision
+    from shared.chromie_contracts.core_interpretation import CognitiveResponsibilityProposal
+    from shared.chromie_contracts.social_cognition import SocialPersonalFact
+
+    entry = dict(id="record:1", kind="fact", relation="self_fact", scope="profile", updated_ms=12,
+                 disclosure_scope="shared_with_audience", subject_refs=["person:1"],
+                 source_person_refs=["person:1"], audience_refs=["person:1"])
+    words = {
+        "store": "My cat's name is Sam.", "correct": "Please use my new name, Sam.",
+        "withdraw": "Please forget my name.", "none": "Do you remember my name?",
+    }[operation]
+    current = request(trigger="interpretation", source_turn={"turn_id": "turn:1", "original_text": words},
+                      responsibilities=[CognitiveResponsibilityProposal(local_ref="r1", outcome=words, confidence=1.0)],
+                      context={"session_memory": {"active_memory": {"entries": [entry]}}})
+    canonical = social_cognition_response_schema(current, [])
+    wire = _fact_decision_schema(canonical, current)
+    original = canonical["properties"]["personal_fact"]
+    validator = Draft202012Validator(wire["properties"]["personal_fact"])
+    fact = {"operation": operation}
+    if operation != "none":
+        fact.update(source_responsibility_refs=["r1"])
+    if operation == "store":
+        fact.update(key="cat_name", text=words)
+    if operation in {"correct", "withdraw"}:
+        fact.update(target_id=entry["id"], source_quote=words)
+        if operation == "correct":
+            fact.update(text="Sam")
+        assert not validator.is_valid({**fact, "target_id": "unrelated"})
+        assert not validator.is_valid({k: v for k, v in fact.items() if k != "source_quote"})
+    if operation == "withdraw":
+        assert not validator.is_valid({**fact, "text": "old"})
+    validator.validate(fact)
+    for branch in wire["oneOf"]:
+        decision = branch["properties"]["disposition"]["const"]
+        assert Draft202012Validator(branch["properties"]["personal_fact"]).is_valid(fact) == (
+            decision != "deliberate" or operation == "none")
+    _restore_fact_decision({"personal_fact": fact})
+    Draft202012Validator(original).validate(fact)
+    result = SocialPersonalFact.model_validate(fact)
+    assert result.stated == (operation in {"correct", "store"})
+    assert result.update == (operation if operation in {"withdraw", "correct"} else None)
+    result.validate_source(current)
+    if result.update == "correct":
+        rewritten = result.model_copy(update={"text": "The user's name is Sam."})
+        with pytest.raises(ValueError, match="exact current words"):
+            rewritten.validate_source(current)
+        for short in ("林", "小宁", "Jo"):
+            quote = f"以后请叫我{short}。"
+            change = dict(fact, text=short, source_quote=quote)
+            validator.validate({k: v for k, v in change.items() if k not in {"stated", "update"}}
+                               | {"operation": "correct"})
+            Draft202012Validator(original).validate(change)
+            turn = current.model_copy(update={"source_turn": {"original_text": quote}})
+            SocialPersonalFact.model_validate(change).validate_source(turn)
+            with pytest.raises(ValueError, match="exact current words"):
+                SocialPersonalFact.model_validate(dict(change, text=short + " ")).validate_source(turn)
+            with pytest.raises(ValueError):
+                SocialPersonalFact.model_validate(dict(change, text=""))
+    if operation == "store":
+        with pytest.raises(ValueError):
+            SocialPersonalFact.model_validate(dict(fact, text="Jo"))
+    if result.update:
+        with pytest.raises(ValueError, match="exact current words"):
+            result.validate_source(current.model_copy(update={"source_turn": {"original_text": "A different turn."}}))
+    entry["audience_refs"] = ["person:2"]
+    assert _fact_decision_schema(canonical, current) is canonical
+
+
+@pytest.mark.asyncio
+async def test_resolver_validates_fact_selection_before_restoring_the_original_dto():
+    from shared.chromie_contracts.core_interpretation import CognitiveResponsibilityProposal
+
+    words = "Please stop keeping that fact about my library card."
+    entry = dict(id="record:1", kind="fact", relation="self_fact", scope="profile", updated_ms=12,
+                 disclosure_scope="shared_with_audience", subject_refs=["person:1"],
+                 source_person_refs=["person:1"], audience_refs=["person:1"])
+    current = request(trigger="interpretation", source_turn={"turn_id": "turn:1", "original_text": words},
+                      responsibilities=[CognitiveResponsibilityProposal(local_ref="r1", outcome=words, confidence=1.0)],
+                      context={"work_decision_pending": True, "session_memory": {"active_memory": {"entries": [entry]}}})
+    raw = response(function="acknowledge", text="Understood.", truth_stage="pre_evidence",
+                   progress_kind="think", source_goal_ids=[], source_responsibility_refs=["r1"])
+    raw["personal_fact"] = {"operation": "withdraw", "target_id": "record:1", "source_quote": words,
+                            "source_responsibility_refs": ["r1"]}
+    model = Model(raw)
+    resolver = SocialCognitionResolver(model, Catalog(), num_ctx=65536)
+    result = await resolver.resolve(current)
+    assert len(model.calls) == result.model_call_count == 1
+    assert result.personal_fact.update == "withdraw" and result.personal_fact.stated is False
+    assert "operation" not in result.personal_fact.model_dump()
+    raw["personal_fact"]["text"] = "Do not retain old content."
+    with pytest.raises(ValueError, match="raw Schema rejected"):
+        await resolver.resolve(current)
+    assert len(model.calls) == 2
+
+
+def test_single_message_guidance_distinguishes_failed_work_and_joint_ingress_from_planner_proposals():
+    from agent.app.social_cognition import _social_output_notice
+    from shared.chromie_contracts.plan import SocialCommunicationNeed
+
+    result = SocialCommunicationNeed(
+        need_id="failed", kind="result", owner="runtime", reference_id="work:1", facts={"status": "failed"},
+    )
+    answer = SocialCommunicationNeed(need_id="answer", kind="answer", owner="runtime", reference_id="turn:1")
+    cases = [
+        ("work_state", [result], True),
+        ("work_state", [result.model_copy(update={"facts": {"status": "completed"}})], False),
+        ("interpretation", [answer, answer.model_copy(update={"need_id": "second"})], True),
+        ("interpretation", [answer], False),
+    ]
+    for trigger, needs, multiple in cases:
+        notice = _social_output_notice(request(trigger=trigger, communication_needs=needs), counted=False, deep=False)
+        assert ("Each message occurs exactly once" in notice) == multiple
+
+
+def test_work_reply_protects_withdrawn_content_only_with_a_projected_personal_event():
+    from agent.app.social_cognition import _social_output_notice
+    from shared.chromie_contracts.plan import SocialCommunicationNeed
+
+    answer = SocialCommunicationNeed(need_id="info", kind="answer", owner="planner", reference_id="plan:1")
+    note = {"kind": "note", "relation": "self_fact", "update_kind": "withdraw", "source_sids": ["s1"]}
+    for entry, protect in (
+        (note, True), ({**note, "relation": "other"}, False), ({**note, "kind": "fact"}, False),
+        ({"kind": "note", "relation": "self_fact", "text": "withdraw"}, False),
+        ({"kind": "fact", "relation": "self_fact", "update_kind": "correct"}, False),
+    ):
+        current = request(
+            trigger="work_state", communication_needs=[answer],
+            context={"session_id": "s1", "session_memory": {"active_memory": {"entries": [entry]}}},
+        )
+        notice = _social_output_notice(current, counted=False, deep=False)
+        assert ("A withdrawal note" in notice) is protect
+        if protect:
+            assert "without naming" in notice
+            current.context["session_id"] = "s2"
+            later = _social_output_notice(current, counted=False, deep=False)
+            assert "BOTH facts" in later
+
+
+def test_optional_help_guidance_preserves_action_and_memory_boundaries():
+    from agent.app.social_cognition import _social_output_notice
+    from shared.chromie_contracts.plan import SocialCommunicationNeed
+
+    answer = SocialCommunicationNeed(
+        need_id="info", kind="answer", owner="planner", reference_id="plan:1", facts={"role": "complete_response"},
+    )
+    for steps, sources, expected in (([], [], True), ([{"id": "move"}], [], False), ([], ["memory1"], False)):
+        need = answer.model_copy(update={"facts": {**answer.facts, "context_source_ids": sources}})
+        current = request(communication_needs=[need], context={"source_canonical_plan": {"steps": steps}})
+        notice = _social_output_notice(current, counted=True, deep=False)
+        assert ("Do not diagnose" in notice) == expected

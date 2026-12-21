@@ -339,6 +339,54 @@ class UserMeaningInterpreterPromptTests(unittest.TestCase):
             timeout_ms=800,
         )
 
+    def test_current_fact_guidance_preserves_the_protected_output_stop(self):
+        from shared.chromie_contracts.reflex import ReflexFilter
+        from tests.cognitive_runtime_test_support import admitted_core
+
+        text = "Turn around and then tell me the temperature."
+        _, source = admitted_core(text, sid="independent", language="en-US")
+        envelope = {"received_at": "2026-10-10T10:30:00Z"}
+        request = UserMeaningInterpretationRequest(text=text, turn_envelope=source)
+        render = self._interpreter().build_interpretation_user_prompt
+        prompt = render(request)
+        self.assertIn("independent current fact", prompt)
+        self.assertIn("timing relation in the later outcome", prompt)
+        self.assertIn(request.text, prompt)
+        clock_only = UserMeaningInterpretationRequest(text=text, context={"user_turn_envelope": envelope})
+        self.assertNotIn("independent current fact", render(clock_only))
+        _, quiet = admitted_core("别说话，点两下头。", sid="quiet", language="zh-CN")
+        quiet = type(quiet).model_validate({
+            **quiet.model_dump(), "admission": "reflex_and_admit",
+            "reflex": ReflexFilter().evaluate(quiet.normalized_input.text),
+        })
+        muted = UserMeaningInterpretationRequest(text=quiet.normalized_input.text, turn_envelope=quiet)
+        protected = render(muted)
+        self.assertIn("Protective control already applied", protected)
+        self.assertNotIn("independent current fact", protected)
+        self.assertIn(quiet.received_at.isoformat(), protected)
+
+    def test_admitted_source_and_token_spans_precede_background_as_one_block(self):
+        from tests.cognitive_runtime_test_support import admitted_core
+
+        text = "This one belongs to Kai. Mine is the smaller one. Remember that?"
+        _, source = admitted_core(text, sid="ownership", language="en-US")
+        request = UserMeaningInterpretationRequest(text=text, turn_envelope=source)
+        prompt = self._interpreter().build_interpretation_user_prompt(request)
+        self.assertEqual(prompt.count(text), 1)
+        self.assertTrue(prompt.startswith("Current Turn:\n"))
+        self.assertLess(prompt.index(text), prompt.index(source.received_at.isoformat()))
+        self.assertLess(prompt.index(source.received_at.isoformat()), prompt.index('"ref":"t0"'))
+        self.assertLess(prompt.index('"ref":"t0"'), prompt.index("Bounded Identity Context"))
+        self.assertLess(prompt.index("Recent accepted dialogue JSON"), prompt.index("Construct each Responsibility"))
+        active = request.model_copy(update={"context": {"session_memory": {"active_memory": {"entries": [
+            {"kind": "fact", "relation": "self_fact", "text": "My cup is blue.", "cognitive_roles": ["umi"]},
+        ]}}}})
+        prompt = self._interpreter().build_interpretation_user_prompt(active)
+        self.assertEqual(prompt.count(text), 1)
+        self.assertLess(prompt.index('"ref":"t0"'), prompt.index("Bounded Identity Context"))
+        self.assertLess(prompt.index("Recent accepted dialogue JSON"), prompt.index("A single change to one personal fact"))
+        self.assertLess(prompt.index("A single change to one personal fact"), prompt.index("Construct each Responsibility"))
+
     def test_primary_decoder_and_host_agree_on_source_span_order(self) -> None:
         text = "Give the box to Dad."
         request = UserMeaningInterpretationRequest(text=text)
@@ -450,6 +498,20 @@ class UserMeaningInterpreterPromptTests(unittest.TestCase):
 
 
 
+
+    def test_personal_change_guidance_requires_an_activated_fact_for_umi(self) -> None:
+        interpreter = self._interpreter()
+        for kind, roles, enabled in (("fact", ["umi"], True), ("fact", ["ga"], False), ("note", ["umi"], False)):
+            with self.subTest(kind=kind, roles=roles):
+                entry = {"kind": kind, "relation": "self_fact", "text": "A personal statement.",
+                         "cognitive_roles": roles}
+                request = UserMeaningInterpretationRequest(
+                    text="I changed my mind. Keep that private. What time is it?",
+                    context={"session_memory": {"active_memory": {"entries": [entry]}}},
+                )
+                prompt = interpreter.build_interpretation_user_prompt(request)
+                self.assertEqual("A single change to one personal fact" in prompt, enabled)
+                self.assertEqual("Keep any independent question or action" in prompt, enabled)
 
     def test_working_conversational_memory_resolves_followup_without_leaking_goal_identity(self) -> None:
         interpreter = self._interpreter()

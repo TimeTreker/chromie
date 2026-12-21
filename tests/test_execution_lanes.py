@@ -991,6 +991,14 @@ class PreparedLaneStartTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(effects, ["voice"] if optional else [])
                 self.assertEqual([row.reason_code for row in result.results if row.request_id.startswith("body")],
                     ["coordination_unsupported", "coordination_unsupported"])
+                for row in result.results:
+                    if row.request_id.startswith("body"):
+                        trace = next(t for t in result.traces if t.request_id == row.request_id)
+                        self.assertEqual(row.started_at, trace.started_at)
+                        self.assertEqual(row.finished_at, trace.finished_at)
+                        self.assertLessEqual(row.started_at, trace.events[0].timestamp)
+                        self.assertLessEqual(trace.events[0].timestamp, trace.events[-1].timestamp)
+                        self.assertLessEqual(trace.events[-1].timestamp, row.finished_at)
                 # A dropped decoration keeps its trust tuple, so acceptance code can tell it from failed
                 # required Work (live 2026-10-29: two greeting gestures read as failed body Work).
                 from scripts.interaction_text_mujoco_check import is_optional_social_decoration_result

@@ -426,9 +426,7 @@ def apply_cognitive_goal_state(
         for goal_id in item.target_goal_ids
     }
     if cancel_goal_ids:
-        snapshots = host.conversation_state.active_goal_snapshots(
-            limit=host.conversation_state.max_pending_tasks
-        )
+        snapshots = host.conversation_state.runtime_goal_snapshots()
         runtime_bound: list[str] = []
         for snapshot in snapshots:
             goal_id = str(snapshot.get("goal_id") or "").strip()

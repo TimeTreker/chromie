@@ -196,8 +196,8 @@ show_shared_gpu_startup_diagnostics() {
   nvidia-smi \
     --query-compute-apps=pid,process_name,used_memory \
     --format=csv,noheader 2>/dev/null >&2 || true
-  if [ "${AGENT_LLM_PROVIDER:-ollama}" = "sglang" ]; then
-    echo "[chromie][diagnostic] SGLang service log:" >&2
+  if [[ "${AGENT_LLM_PROVIDER:-ollama}" == sglang || "${AGENT_LLM_PROVIDER:-ollama}" == basalt ]]; then
+    echo "[chromie][diagnostic] ${AGENT_LLM_PROVIDER} service log:" >&2
     docker compose "${COMPOSE_ARGS[@]}" logs --tail=20 chromie-llm >&2 2>/dev/null || true
   else
     echo "[chromie][diagnostic] Ollama resident runners:" >&2
@@ -697,6 +697,11 @@ wait_for_ws_health 127.0.0.1 "$TTS_READY_PORT" tts 1200 "$TTS_READY_LABEL"
 wait_for_http 127.0.0.1 8092 /health 300 "Agent"
 if [ "${AGENT_LLM_PROVIDER:-ollama}" = "sglang" ]; then
   wait_for_http 127.0.0.1 30000 /health 1200 "SGLang"
+elif [ "${AGENT_LLM_PROVIDER:-ollama}" = "basalt" ]; then
+  if [ "$(docker compose "${COMPOSE_ARGS[@]}" ps --format '{{.Health}}' chromie-llm)" != "healthy" ]; then
+    echo "[chromie][error] Basalt model service is unhealthy." >&2
+    exit 1
+  fi
 else
   wait_for_tcp 127.0.0.1 11434 300 "Ollama"
 fi

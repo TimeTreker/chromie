@@ -69,14 +69,14 @@
     {
       "id": "turn-01",
       "language": "en-US",
-      "text": "I've put a sticky note on my own fridge to take the library book tomorrow.",
+      "text": "I put a note on the fridge so I won't forget to take my library book back tomorrow.",
       "expect_no_capabilities": true,
       "require_speech": false
     },
     {
       "id": "turn-02",
       "language": "en-US",
-      "text": "Wait, was that a reminder you set, or was that something I did?",
+      "text": "Did you set a reminder for that too, or am I just relying on the note?",
       "expect_no_capabilities": true
     }
   ]

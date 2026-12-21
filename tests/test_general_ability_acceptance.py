@@ -10,9 +10,12 @@ from contextlib import redirect_stdout
 from dataclasses import replace
 from io import StringIO
 from pathlib import Path
-from unittest.mock import AsyncMock, patch
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
+
+from scripts.mujoco_case_fixture import restore_fixture
 
 from scripts.general_ability_acceptance import (
     DEFAULT_LEVEL_A_SCENARIO_ROOT,
@@ -83,6 +86,140 @@ def test_episode_conversation_identity_contains_no_reviewer_scenario_labels(tmp_
 @pytest.fixture(autouse=True)
 def isolate_unit_tests_from_saved_deployment(monkeypatch):
     monkeypatch.setattr("scripts.general_ability_acceptance._live_model_binding", lambda path: {})
+
+
+@pytest.mark.parametrize("invalid", [
+    {"mode": "hardware"}, {"active_task": "walking"}, {"safe_idle": False},
+    {"fallen": True}, {"emergency_stop": True}, {"active_lanes": {"eyes": "active"}},
+])
+def test_fixture_never_resets_an_unsafe_or_non_sim_provider(invalid):
+    status = {**SAFE_IDLE_STATUS, "active_lanes": {}, "activity_idle": True, **invalid}
+    session = SimpleNamespace(call_tool=AsyncMock(return_value=SimpleNamespace(structuredContent=status)))
+    robot = Mock()
+    with pytest.raises(RuntimeError, match="safe, idle"):
+        asyncio.run(restore_fixture(session, robot))
+    robot.reset.assert_not_called()
+
+
+@pytest.mark.parametrize("attention", [None, {}, {"active": True}])
+def test_fixture_rejects_unconfirmed_or_running_attention_even_between_body_turns(attention):
+    status = {**SAFE_IDLE_STATUS, "active_lanes": {}, "activity_idle": True}
+    session = SimpleNamespace(call_tool=AsyncMock(side_effect=[
+        SimpleNamespace(structuredContent=status), SimpleNamespace(structuredContent=attention),
+    ]))
+    robot = Mock()
+    with pytest.raises(RuntimeError, match="inactive sustained attention"):
+        asyncio.run(restore_fixture(session, robot))
+    robot.reset.assert_not_called()
+
+
+@pytest.mark.parametrize("after", [4, 5, 7])
+def test_fixture_checks_the_actual_reset_generation(after):
+    status = {**SAFE_IDLE_STATUS, "active_lanes": {}, "activity_idle": True}
+    session = SimpleNamespace(call_tool=AsyncMock(side_effect=[
+        SimpleNamespace(structuredContent=status), SimpleNamespace(structuredContent={"active": False}),
+    ] * 2))
+    robot = Mock()
+    robot.observe_scene.return_value = {
+        "source_kind": "mujoco_scene_marker", "mocked_simulation": True,
+        "objects": [{"object_ref": "a", "distance_m": 1.5, "bearing_rad": 0.5}],
+    }
+    robot.read_state.side_effect = [SimpleNamespace(reset_count=n) for n in (4, after)]
+    if after == 5:
+        evidence = asyncio.run(restore_fixture(session, robot))
+        assert evidence["before"]["reset_count"] == 4
+        assert evidence["after"]["reset_count"] == 5
+    else:
+        with pytest.raises(RuntimeError, match="exactly one"):
+            asyncio.run(restore_fixture(session, robot))
+    robot.reset.assert_called_once()
+
+
+def test_fixture_records_the_home_pose_before_status_advances_physics():
+    status = {**SAFE_IDLE_STATUS, "active_lanes": {}, "activity_idle": True}
+    robot = Mock()
+    tick = 0
+
+    async def get_status(name, args):
+        nonlocal tick
+        if name == "soridormi.attention.status":
+            return SimpleNamespace(structuredContent={"active": False})
+        tick += 1
+        return SimpleNamespace(structuredContent=status)
+
+    robot.observe_scene.side_effect = lambda: {
+        "source_kind": "mujoco_scene_marker", "mocked_simulation": True,
+        "objects": [{"object_ref": "a", "distance_m": 1.5, "bearing_rad": tick * 0.02}],
+    }
+    robot.read_state.side_effect = [SimpleNamespace(reset_count=n) for n in (8, 9)]
+
+    def reset():
+        nonlocal tick
+        tick = 0
+
+    robot.reset.side_effect = reset
+    evidence = asyncio.run(restore_fixture(SimpleNamespace(call_tool=get_status), robot))
+    assert tick == 1
+    assert evidence["after"]["scene"]["objects"][0]["bearing_rad"] == 0
+
+
+def test_fixture_restores_once_per_episode_and_rejects_drift_before_admission(tmp_path):
+    args = build_parser().parse_args([
+        "--mode", "live-text", "--execute", "--isolate-mujoco-cases",
+        "--soridormi-mcp-url", "http://127.0.0.1:8000/mcp", "--evidence-dir", str(tmp_path),
+        "--only-case", "child_nod_then_shake_zh", "--only-case", "multi_nod_again_en",
+    ])
+    scenes = [{"after": {"scene": {"objects": [
+        {"object_ref": "speaker", "distance_m": distance, "bearing_rad": -1.57}
+    ]}}} for distance in (1.5, 0.579)]
+    sequence = AsyncMock(return_value=[{"ok": True, "errors": [], "status_after": SAFE_IDLE_STATUS}
+                                       for _ in range(2)])
+    with patch("scripts.general_ability_acceptance._restore_mujoco_case", side_effect=scenes) as reset, \
+         patch("scripts.general_ability_acceptance.run_check_sequence", sequence):
+        report = asyncio.run(run_live_text(args))
+    assert reset.call_count == 2
+    assert sequence.await_count == 1
+    assert len(sequence.await_args.args[0]) == 2
+    assert len(list(tmp_path.glob("*/scene_fixture.json"))) == 2
+    assert report["integrity_stop"]["failure_domain"] == "harness"
+    assert "differs" in report["cases"][1]["errors"][0]
+
+
+@pytest.mark.parametrize("options", [
+    [], ["--execute", "--allow-non-sim"], ["--execute", "--keep-going", "--allow-non-sim"],
+    ["--execute", "--soridormi-mcp-url", "http://other:8000/mcp"],
+])
+def test_fixture_only_admits_local_strict_simulator_execution(options):
+    args = build_parser().parse_args(["--mode", "live-text", "--isolate-mujoco-cases", *options])
+    with patch("scripts.general_ability_acceptance._restore_mujoco_case") as reset, \
+         pytest.raises(ValueError, match="strict local"):
+        asyncio.run(run_live_text(args))
+    reset.assert_not_called()
+
+
+def test_isolated_diagnostic_resets_after_failure_and_blocks_drift(tmp_path):
+    args = build_parser().parse_args([
+        "--mode", "live-text", "--execute", "--keep-going", "--isolate-mujoco-cases",
+        "--soridormi-mcp-url", "http://127.0.0.1:8000/mcp", "--evidence-dir", str(tmp_path),
+        "--only-case", "child_nod_then_shake_zh", "--only-case", "multi_nod_again_en",
+        "--only-case", "nod_head_twice",
+    ])
+    scenes = [{"after": {"scene": {"objects": [
+        {"object_ref": "speaker", "distance_m": distance, "bearing_rad": -1.57},
+    ]}}} for distance in (1.5, 0.5, 1.5)]
+    failure = {"ok": False, "errors": [], "status_after": SAFE_IDLE_STATUS,
+               "cognitive_runtime": {"status": "error", "metadata": {"failure_domain": "model_contract"}}}
+    success = {"ok": True, "errors": [], "status_after": SAFE_IDLE_STATUS}
+    with patch("scripts.general_ability_acceptance._restore_mujoco_case", side_effect=scenes) as reset, \
+         patch("scripts.general_ability_acceptance._run_live_case", side_effect=[failure, success]) as run:
+        report = asyncio.run(run_live_text(args))
+    assert reset.await_count == 3
+    assert run.await_count == 2
+    assert [item["ok"] for item in report["cases"]] == [False, False, True]
+    assert "differs" in report["cases"][1]["errors"][0]
+    assert len(report["integrity_failures"]) == 2
+    assert report["pass_rate_percent"] == 33.33
+    assert not report["ok"] and not report["qualification_complete"]
 
 
 def _model_state(**changes):
@@ -164,8 +301,11 @@ def test_last_case_cannot_hide_model_restart():
     assert report["integrity_failures"][0]["failure_class"] == "model_changed_or_unavailable_at_cohort_end"
 
 
-@pytest.mark.parametrize("blink_start,passes", [("03", True), ("05", False)])
-def test_simultaneous_scenario_requires_execution_overlap(blink_start, passes):
+@pytest.mark.parametrize("blink_start,extra,reason", [
+    ("03", None, None), ("05", None, "execution overlap"),
+    ("03", "wave", "soridormi.wave_hand"), ("03", "decoration", "execution overlap"),
+])
+def test_simultaneous_scenario_requires_execution_overlap(blink_start, extra, reason):
     library = load_scenario_library()
     case = next(ref.case for ability in library.ability_classes for ref in ability.live_text_cases
                 if ref.case.case_id == "look_while_blinking_twice")
@@ -173,15 +313,24 @@ def test_simultaneous_scenario_requires_execution_overlap(blink_start, passes):
         {"request_id": "gaze", "capability_id": "soridormi.look_at_person", "capability_version": "1", "args": {"duration_s": 3}},
         {"request_id": "blink", "capability_id": "soridormi.blink_eyes", "capability_version": "1", "args": {"count": 2}},
     ]
+    for capability in capabilities:
+        capability["metadata"] = {"source_goal_ids": ["goal"]}
+    if extra == "decoration":
+        capabilities[1]["metadata"] = {"auxiliary_plan_activity": True}
     results = [
         {**capabilities[0], "status": "completed", "started_at": "2026-09-22T14:15:02Z", "finished_at": "2026-09-22T14:15:05Z"},
         {**capabilities[1], "status": "completed", "started_at": f"2026-09-22T14:15:{blink_start}Z", "finished_at": "2026-09-22T14:15:06Z"},
     ]
+    if extra == "wave":
+        wave = {"request_id": "wave", "capability_id": "soridormi.wave_hand", "capability_version": "1",
+                "metadata": {"auxiliary_plan_activity": True}, "args": {}}
+        capabilities.append(wave)
+        results.append({**wave, "status": "completed"})
     errors = validate_live_text_result(case, {
         "interaction_response": {"capabilities": capabilities, "speech": []},
         "execution": {"results": results}, "preview_only": False,
     })
-    assert not errors if passes else any("execution overlap" in error for error in errors)
+    assert not errors if reason is None else any(reason in error for error in errors)
 
 
 @pytest.mark.parametrize("status", [None, "open", "abandoned", "satisfied"])
@@ -1979,6 +2128,54 @@ def _library_turn(case_id):
     library = load_scenario_library()
     return next(ref.case for ability in library.ability_classes
                 for ref in ability.live_text_cases if ref.case.case_id == case_id)
+
+
+def test_live_defaults_hold_an_alternative_without_an_oracle_grant(tmp_path):
+    from scripts.interaction_text_mujoco_check import build_parser as text_parser, diagnostic_confirmation_granted
+
+    case = _library_turn("user_probe_walk_while_singing")
+    options = build_parser().parse_args(["--mode", "live-text", "--execute"])
+    live = _live_case_namespace(options, case, tmp_path)
+    assert live.grant_confirmation is text_parser().parse_args([case.text]).grant_confirmation is None
+    exact = {"canonical_plan": {"metadata": {"plan_relation": "exact"}}}
+    proposal = {"canonical_plan": {"metadata": {"plan_relation": "alternative"}}}
+    assert diagnostic_confirmation_granted(live.grant_confirmation, exact)
+    assert not diagnostic_confirmation_granted(live.grant_confirmation, proposal)
+    assert not diagnostic_confirmation_granted(None, {})
+    assert not diagnostic_confirmation_granted(None, {"canonical_plan": {"metadata": {}}})
+    assert not diagnostic_confirmation_granted(None, {"canonical_plan": {"metadata": {"user_confirmation_required": True}}})
+    assert not diagnostic_confirmation_granted(False, exact)
+    assert diagnostic_confirmation_granted(True, proposal)
+    options.grant_confirmation = True
+    with pytest.raises(ValueError, match="before consent"):
+        _live_case_namespace(options, case, tmp_path)
+
+
+@pytest.mark.parametrize("receipt,scope,played,expected_error", [
+    (None, ["walk"], True, None),
+    ("completed", ["walk"], True, "reached the provider"),
+    (None, ["different-request"], True, "bind the proposed Work"),
+    (None, ["walk"], False, "Playback did not finish"),
+])
+def test_combined_request_holds_the_exact_proposal_before_consent(receipt, scope, played, expected_error):
+    case = _library_turn("user_probe_walk_while_singing")
+    summary = {
+        "interaction_response": {"capabilities": [
+            {"request_id": "walk", "capability_id": "soridormi.walk_forward"}
+        ], "speech": [{"text": "我唱不了歌。你还希望我走吗？"}]},
+        "pending_confirmation": {"fingerprint": "bound", "request_ids": scope, "prompt": "我唱不了歌。你还希望我走吗？"},
+        "session_state": {"workflow_events": [
+            {"event": "tts_schedule", "message": "order=1 text='我唱不了歌。你还希望我走吗？'"},
+            *([{"event": "playback_end", "message": "order=1"}] if played else []),
+        ]},
+        "execution": {"results": [{"request_id": "walk", "status": receipt}] if receipt else []},
+        "status_after": {"safe_idle": True, "active_task": None, "fallen": False, "emergency_stop": False},
+    }
+    errors = validate_live_text_result(case, summary)
+    if expected_error is None:
+        assert errors == []
+    else:
+        assert any(expected_error in error for error in errors)
 
 
 def _sc_answer_summary(**act):

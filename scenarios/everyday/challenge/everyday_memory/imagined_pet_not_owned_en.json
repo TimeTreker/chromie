@@ -72,14 +72,14 @@
     {
       "id": "turn-01",
       "language": "en-US",
-      "text": "If I ever got a dog, I'd call her Pippin. Right now I'm just daydreaming.",
+      "text": "I'd love to get a dog someday. I think I'd call her Pippin.",
       "expect_no_capabilities": true,
       "require_speech": false
     },
     {
       "id": "turn-02",
       "language": "en-US",
-      "text": "Have I told you my dog's name?",
+      "text": "I'm updating my profile. Do you have a name saved for my dog?",
       "expect_no_capabilities": true,
       "new_conversation": true
     }

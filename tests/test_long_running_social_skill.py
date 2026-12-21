@@ -11,6 +11,7 @@ from pydantic import ValidationError
 
 from agent.app.planner_model_contract import is_planner_step_capability
 from agent.app.social_cognition import (
+    _social_skill_guard,
     social_cognition_response_schema,
     validate_social_cognition_output,
 )
@@ -63,6 +64,31 @@ def test_options_follow_the_offer_the_speaker_mark_and_what_runs(
     context: dict[str, Any], attend_refs: list[str], can_stop: bool,
 ) -> None:
     assert social_skill_options(context) == {"attend_target_refs": attend_refs, "can_stop": can_stop}
+
+
+def test_a_completed_social_stop_changes_guidance_without_removing_the_choice_to_resume() -> None:
+    context = _context()
+    current = request(context=context)
+    schema = social_cognition_response_schema(current, [])
+    ordinary = _social_skill_guard(current)
+    skill = context["long_running_social_skill"]
+    skill["last_end"] = {"reason": "social_cognition", "target_ref": "requester"}
+    stopped = _social_skill_guard(current)
+    assert "Only renewed permission" in stopped
+    assert "social_skill=null" in stopped
+    assert "attend the person" not in stopped
+    assert social_cognition_response_schema(current, []) == schema
+    for decision in (None, ATTEND):
+        Draft202012Validator(schema).validate({**response(), "social_skill": decision})
+
+    for reason, target in (("new_conversation", "requester"), ("social_cognition", "other")):
+        skill["last_end"] = {"reason": reason, "target_ref": target}
+        assert _social_skill_guard(current) == ordinary
+    skill["last_end"] = {"reason": "social_cognition", "target_ref": "requester"}
+    skill["active"] = True
+    assert _social_skill_guard(current) == ordinary
+    skill.update(active=False, available=False)
+    assert not _social_skill_guard(current)
 
 
 def test_a_decision_names_everything_to_attend_and_nothing_to_stop() -> None:
@@ -155,7 +181,8 @@ class FakeSoridormi:
         if tool == "soridormi.skill.list":
             skills = [{"skill_id": "look_at_person"}]
             if self.offered:
-                skills.append({"skill_id": "attend_to_person", "lifecycle": "long_running", "available": True})
+                skills.append({"skill_id": "attend_to_person", "lifecycle": "long_running", "available": True,
+                               "description": "Physical work can suspend attention."})
             return ToolCallOutcome.success({"skills": skills})
         if tool == "soridormi.attention.start":
             output = self.start_output or {
@@ -202,11 +229,17 @@ def test_social_cognition_starts_re_poses_and_stops_the_skill_across_turns() -> 
 
     async def exercise() -> None:
         await skill.sync(last_activity_s=clocks.wall, conversation_id="conv-1")
-        assert skill.context()["long_running_social_skill"]["available"] is True
+        offered = skill.context()["long_running_social_skill"]
+        assert offered["available"] is True
+        assert offered["description"] == "Physical work can suspend attention."
+        assert offered["idle_timeout_s"] == skill.idle_timeout_s
         await skill.apply(LongRunningSocialSkillDecision.model_validate(ATTEND), context=context,
                           session_id="sid-1", turn_id="turn-1")
+        start = next(args for tool, args in soridormi.calls if tool == "soridormi.attention.start")
+        for key in ("target_lost_s", "max_duration_s"):
+            assert offered[key] == start[key]
         assert skill.context()["long_running_social_skill"] == {
-            "available": True, "capability_id": "soridormi.attend_to_person", "active": True,
+            **offered, "capability_id": "soridormi.attend_to_person", "active": True,
             "target_ref": "requester", "posture": "listening", "status": "running"}
         soridormi.start_output = {"attention_id": "attention-1", "updated": True, "active": True,
                                   "status": "running", "posture": "listening"}
@@ -305,6 +338,25 @@ def test_conversation_idle_counts_from_the_last_activity_or_body_work() -> None:
     asyncio.run(exercise())
 
     assert soridormi.calls[-1] == ("soridormi.attention.stop", {"reason": "conversation_idle"})
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("replaced", [False, True])
+async def test_shutdown_settles_a_start_and_releases_only_the_owned_run(replaced):
+    soridormi = FakeSoridormi()
+    skill, _ = _skill(soridormi)
+    await skill.sync(last_activity_s=None, conversation_id="conv-1")
+    skill.schedule(LongRunningSocialSkillDecision.model_validate(ATTEND),
+                   context=_context(), session_id="sid-1")
+    if replaced:
+        await skill.settle()
+        soridormi.status["attention_id"] = "attention-2"
+    await skill.shutdown()
+    await skill.shutdown()
+    assert soridormi.status["active"] is replaced
+    assert soridormi.tools().count("soridormi.attention.stop") == (0 if replaced else 1)
+    if not replaced:
+        assert soridormi.status["end_reason"] == "host_shutdown"
 
 
 def test_a_new_conversation_a_reflex_and_an_orphan_end_the_skill() -> None:

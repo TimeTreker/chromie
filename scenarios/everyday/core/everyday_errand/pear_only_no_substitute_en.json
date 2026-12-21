@@ -63,7 +63,7 @@
       }
     ]
   },
-  "text": "Could you bring me a pear for my lunch? If there isn't one, just tell me. The drinks are for later.",
+  "text": "Could you get me a pear for my lunch? If we're out, just let me know and I'll pack something else.",
   "forbidden_capabilities": [
     "soridormi.acquire_and_deliver_resource"
   ]

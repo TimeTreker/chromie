@@ -66,5 +66,13 @@
   "text": "Tell us a joke, then wave to my little brother.",
   "expected_capabilities": [
     "soridormi.wave_hand"
+  ],
+  "expected_observations": [
+    {
+      "type": "capability.soridormi.wave_hand",
+      "interaction_role": "explicit_user_goal",
+      "max_occurrences": 1,
+      "task_speech_timing": "before"
+    }
   ]
 }

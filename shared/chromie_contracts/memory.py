@@ -167,6 +167,10 @@ def role_memory_entries(
         if not isinstance(entry, dict) or not entry.get("text"):
             continue
         item = {key: entry[key] for key in fields if key in entry}
+        # Only project history already approved for the same speaker and fact.
+        history = entry.get("update_history")
+        if entry.get("relation") == "self_fact" and isinstance(history, str) and history:
+            item["text"] = f"{history} Current statement: {item['text']}"
         encoded = json.dumps([*selected, item], ensure_ascii=False, separators=(",", ":"))
         if len(encoded) <= budget:
             selected.append(item)

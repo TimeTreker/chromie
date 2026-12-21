@@ -158,6 +158,7 @@ class ConversationStateManager:
         )
         self._memory_store = MemoryStore(max_entries=self.max_memory_entries)
         self._memory_forget_revision = 0
+        self._superseded_fact_sids: set[str] = set()
         self._durable_memory = ProtectedDurableMemoryStore(
             enabled=self.durable_memory_enabled,
             path=self.durable_memory_path,
@@ -212,6 +213,9 @@ class ConversationStateManager:
         return resolved
 
     def _store_explicit_memory_entries(self, entries: list[MemoryEntry]) -> None:
+        # A delayed final response can repeat a delivered ingress write.
+        entries = [entry for entry in entries if entry.relation != "self_fact"
+                   or self._superseded_fact_sids.isdisjoint(entry.source_sids)]
         session_entries = [
             entry
             for entry in entries
@@ -309,13 +313,16 @@ class ConversationStateManager:
         self._memory_store.add_many(entries)
         return [entry.to_dict() for entry in entries]
 
-    def personal_fact_writer(self, sid: str, conversation_id: str) -> Callable[[SocialPersonalFact], bool] | None:
+    def personal_fact_writer(
+        self, sid: str, conversation_id: str, active_facts: dict[str, dict[str, Any]],
+    ) -> Callable[[SocialPersonalFact], bool] | None:
         """Bind a delayed ingress write to the admitted user, turn and profile version."""
         origin = self._latest_turn("user")
         if (not self.enabled or not sid or origin is None or origin.get("sid") != sid
                 or self.conversation_id != conversation_id or len(self.speaker_person_refs) != 1):
             return None
         person = self.speaker_person_refs[0]
+        targets = copy.deepcopy(active_facts)
         forget_revision = self._memory_forget_revision
         profile = self._durable_memory
         try:
@@ -325,9 +332,48 @@ class ConversationStateManager:
             return None
 
         def write(fact: SocialPersonalFact) -> bool:
-            if (not fact.stated or not fact.key or not fact.text or self._latest_turn("user") is not origin
+            if (self._latest_turn("user") is not origin
                     or self.conversation_id != conversation_id or self.speaker_person_refs != [person]
                     or self._memory_forget_revision != forget_revision):
+                return False
+            if fact.update:
+                target = targets.get(fact.target_id or "")
+                if (not target or not fact.source_quote
+                        or " ".join(fact.source_quote.split()) not in origin["text"]):
+                    return False
+                # A Goal can expand an antecedent into several responsibilities,
+                # even ones without a link to the original Goal. The smallest
+                # common provenance for their full source text is the source SID.
+                previous = self._superseded_fact_sids
+                sources = set(self._string_list(target.get("source_sids"))) | {sid}
+                self._superseded_fact_sids = previous | sources
+                changed = False
+                try:
+                    # Retire the recoverable copy first. Never acknowledge a
+                    # committed profile update with the old task file still live.
+                    if self.task_store_enabled and not self.persist_task_contexts():
+                        logger.error("personal_update_task_store_failed sid=%s", sid)
+                        return False
+                    if target.get("scope") == "profile":
+                        changed = profile.update_personal_fact_if_current(
+                            revision=revision, target=target, person=person, sid=sid, replacement=fact.text,
+                        )
+                    else:
+                        changed = self._memory_store.update_personal_fact(
+                            target=target, person=person, sid=sid, replacement=fact.text,
+                        )
+                finally:
+                    if not changed:
+                        self._superseded_fact_sids = previous
+                        self._persist_task_contexts_if_enabled()
+                if changed:
+                    self._memory_forget_revision += 1
+                    for entry in self._memory_store.entries():
+                        if (entry.kind in {"goal", "claim", "entity", "constraint", "pending_question"}
+                                and not sources.isdisjoint(entry.source_sids)):
+                            self._memory_store.remove(entry_id=entry.id)
+                return changed
+            if not fact.stated or not fact.key or not fact.text:
                 return False
             entry = person_fact_entry(person_ref=person, key=fact.key, text=fact.text, sid=sid, durable=profile.enabled)
             if profile.enabled:
@@ -462,11 +508,20 @@ class ConversationStateManager:
                 metadata.pop(key, None)
         return durable
 
+    def _projectable_tasks(self) -> list[dict[str, Any]]:
+        """Filter retention and recall, including Goals committed after playback.
+
+        Runtime keeps the original records by ID for in-flight reconciliation.
+        This does not cancel Work or manufacture a terminal Goal status.
+        """
+        return [task for task in self._task_contexts
+                if self._superseded_fact_sids.isdisjoint(task.get("related_sids") or ())]
+
     def _durable_task_contexts(self) -> list[dict[str, Any]]:
         if self.max_pending_tasks <= 0:
             return []
         durable: list[dict[str, Any]] = []
-        for context in self._task_contexts:
+        for context in self._projectable_tasks():
             if self._goal_responsibility_status(context) != "open":
                 continue
             policy = str(context.get("persistence_policy") or "persist_if_unfinished").lower()
@@ -673,19 +728,18 @@ class ConversationStateManager:
         return tasks
 
     def _active_task_contexts(self) -> list[dict[str, Any]]:
-        contexts: list[dict[str, Any]] = []
-        for context in self._task_contexts:
-            if self._goal_responsibility_status(context) == "open":
-                contexts.append(context)
-        return contexts
+        return [task for task in self._task_contexts if self._goal_responsibility_status(task) == "open"]
+
+    def _active_memory_tasks(self) -> list[dict[str, Any]]:
+        return [task for task in self._projectable_tasks() if self._goal_responsibility_status(task) == "open"]
 
     def _current_task_context(self) -> dict[str, Any] | None:
         active = self._active_task_contexts()
-        if active:
-            return active[-1]
-        if self._task_contexts:
-            return self._task_contexts[-1]
-        return None
+        return active[-1] if active else self._task_contexts[-1] if self._task_contexts else None
+
+    def _current_memory_task(self) -> dict[str, Any] | None:
+        candidates = self._active_memory_tasks() or self._projectable_tasks()
+        return candidates[-1] if candidates else None
 
     def _task_context_by_id(self, task_id: str | None) -> dict[str, Any] | None:
         if not task_id:
@@ -905,7 +959,7 @@ class ConversationStateManager:
         ).model_dump(mode="json", exclude_none=True)
 
     def active_task_snapshots(self, *, limit: int | None = None) -> list[dict[str, Any]]:
-        active = self._active_task_contexts()
+        active = self._active_memory_tasks()
         if limit is None:
             limit = self.max_pending_tasks
         limit = max(0, int(limit))
@@ -916,7 +970,7 @@ class ConversationStateManager:
     def active_goal_snapshots(self, *, limit: int | None = None) -> list[dict[str, Any]]:
         """Return a bounded goal-first projection without changing task runtime behavior."""
 
-        active = self._active_task_contexts()
+        active = self._active_memory_tasks()
         if limit is None:
             limit = self.max_pending_tasks
         limit = max(0, int(limit))
@@ -937,9 +991,24 @@ class ConversationStateManager:
         limit = max(0, int(limit))
         if limit == 0 or self.completed_task_retention_sec <= 0:
             return []
+        return self._recent_goal_snapshots(self._projectable_tasks())[-limit:]
+
+    def runtime_goal_snapshots(self) -> list[dict[str, Any]]:
+        """Host-only version and cancellation checks still see in-flight work."""
+        if not self.max_pending_tasks:
+            return []
+        snapshots = [
+            ActiveGoalSnapshot.from_task_snapshot(self._task_snapshot(task)).model_dump(mode="json", exclude_none=True)
+            for task in self._active_task_contexts()
+        ]
+        if self.completed_task_retention_sec > 0:
+            snapshots.extend(self._recent_goal_snapshots(list(self._task_contexts)))
+        return snapshots
+
+    def _recent_goal_snapshots(self, tasks: list[dict[str, Any]]) -> list[dict[str, Any]]:
         now = _now_ms()
         retained: list[dict[str, Any]] = []
-        for context in self._task_contexts:
+        for context in tasks:
             if self._goal_responsibility_status(context) == "open":
                 continue
             updated_ms = context.get("updated_ms") or now
@@ -954,7 +1023,7 @@ class ConversationStateManager:
                     self._task_snapshot(context)
                 ).model_dump(mode="json", exclude_none=True)
             )
-        return retained[-limit:]
+        return retained
 
     @staticmethod
     def _goal_memory_projection_metadata(
@@ -1333,6 +1402,7 @@ class ConversationStateManager:
         self._turns.clear()
         self._pending_tasks.clear()
         self._task_contexts.clear()
+        self._superseded_fact_sids.clear()
         for item in persistent_goals:
             context = self._recoverable_persistent_goal_context(
                 item, now=self.started_ms, source="conversation_boundary"
@@ -1389,7 +1459,8 @@ class ConversationStateManager:
     def get_history(self) -> list[dict[str, Any]]:
         if not self.enabled or self.max_turns <= 0:
             return []
-        turns = list(self._turns)[-self.max_turns :]
+        turns = [turn for turn in self._turns
+                 if turn.get("sid") not in self._superseded_fact_sids][-self.max_turns :]
         # Keep the context prompt bounded. Prefer newest turns.
         selected: list[dict[str, Any]] = []
         total_chars = 0
@@ -1407,8 +1478,10 @@ class ConversationStateManager:
         self._prune_completed_tasks()
         return list(self._pending_tasks)[-self.max_pending_tasks :]
 
-    def _latest_turn(self, role: str) -> dict[str, Any] | None:
+    def _latest_turn(self, role: str, *, projected: bool = False) -> dict[str, Any] | None:
         for turn in reversed(self._turns):
+            if projected and turn.get("sid") in self._superseded_fact_sids:
+                continue
             if str(turn.get("role") or "").lower() == role:
                 return turn
         return None
@@ -1424,7 +1497,21 @@ class ConversationStateManager:
 
         if not self.enabled:
             return []
-        return [copy.deepcopy(item) for item in self._discourse_referents]
+        if not self._superseded_fact_sids:
+            return copy.deepcopy(list(self._discourse_referents))
+        excluded_goals = set()
+        excluded_turns = set()
+        for task in self._task_contexts:
+            if self._superseded_fact_sids.isdisjoint(task.get("related_sids") or ()):
+                continue
+            goal = task.get("semantic_goal") or {}
+            excluded_goals.add(goal.get("goal_id"))
+            for source in (goal.get("metadata") or {}).get("requirement_sources") or ():
+                if isinstance(source, dict) and source.get("turn_id"):
+                    excluded_turns.add(source["turn_id"])
+        return [copy.deepcopy(item) for item in self._discourse_referents
+                if item.get("source_turn_id") not in excluded_turns
+                and excluded_goals.isdisjoint(item.get("source_goal_ids") or ())]
 
     def discourse_focus(self) -> list[str]:
         """Return the model-authored focus stack, with foreground last."""
@@ -1433,7 +1520,7 @@ class ConversationStateManager:
             return []
         known = {
             str(item.get("referent_id") or "")
-            for item in self._discourse_referents
+            for item in self.discourse_referents()
         }
         return [item for item in self._discourse_focus if item in known]
 
@@ -1805,10 +1892,10 @@ class ConversationStateManager:
         """Project current context into bounded deterministic Memory cues."""
 
         values: list[str] = []
-        latest_user = self._latest_turn("user")
+        latest_user = self._latest_turn("user", projected=True)
         if latest_user:
             values.append(str(latest_user.get("text") or ""))
-        for context in self._active_task_contexts()[-4:]:
+        for context in self._active_memory_tasks()[-4:]:
             values.extend(
                 [
                     str(context.get("goal") or ""),
@@ -1923,10 +2010,10 @@ class ConversationStateManager:
 
     def session_memory(self) -> dict[str, Any]:
         active_tasks = self._active_pending_tasks()
-        active_task_contexts = self._active_task_contexts()
-        current_task_context = self._current_task_context()
-        latest_user = self._latest_turn("user")
-        latest_assistant = self._latest_turn("assistant")
+        active_task_contexts = self._active_memory_tasks()
+        current_task_context = self._current_memory_task()
+        latest_user = self._latest_turn("user", projected=True)
+        latest_assistant = self._latest_turn("assistant", projected=True)
         activation_texts, speaker = self._memory_activation_texts(), self.speaker_person_refs
         extracted_memory = self._memory_prompt_builder.build(
             self._memory_store,
@@ -2045,14 +2132,14 @@ class ConversationStateManager:
             "history": self.get_history(),
             "pending_tasks": self.get_pending_tasks(),
             "active_pending_tasks": self._active_pending_tasks(),
-            "task_contexts": list(self._task_contexts),
-            "active_task_contexts": self._active_task_contexts(),
+            "task_contexts": self._projectable_tasks(),
+            "active_task_contexts": self._active_memory_tasks(),
             "active_task_snapshots": self.active_task_snapshots(),
             "working_goal_memory": self.working_goal_memory(),
             "long_term_goal_memory": self.long_term_goal_memory(),
             "goal_association_candidates": self.goal_association_candidate_snapshots(),
             "recent_goal_snapshots": self.recent_goal_snapshots(),
-            "current_task_context": self._current_task_context(),
+            "current_task_context": self._current_memory_task(),
             "discourse_referents": self.discourse_referents(),
             "discourse_focus": self.discourse_focus(),
             "discourse": self.discourse_snapshot(),
@@ -2208,12 +2295,14 @@ class ConversationStateManager:
             if not isinstance(existing_metadata, dict):
                 existing_metadata = {}
             existing["metadata"] = {**existing_metadata, **turn_metadata}
+        if sid in self._superseded_fact_sids:
+            return
         self._memory_store.add_many(
             self._memory_extractor.extract_user_turn(
                 sid=sid,
                 text=compact,
                 metadata=turn_metadata,
-                task_context=self._current_task_context(),
+                task_context=self._current_memory_task(),
             )
         )
         self.last_activity_ms = _now_ms()
@@ -2263,7 +2352,7 @@ class ConversationStateManager:
                 "metadata": turn_metadata,
             })
         current_task = self._current_task_context()
-        if current_task is not None:
+        if current_task is not None and sid not in self._superseded_fact_sids:
             current_task["last_assistant_response"] = compact
             current_task["updated_ms"] = _now_ms()
             self._persist_task_contexts_if_enabled()

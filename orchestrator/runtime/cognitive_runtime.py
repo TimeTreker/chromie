@@ -35,7 +35,9 @@ from shared.chromie_contracts.semantic_artifact import (
     merge_semantic_artifact_lineage,
     semantic_artifact_ref,
 )
-from shared.chromie_contracts.social_cognition import SocialCognitionRequest, SocialCognitionResolution, SocialPersonalFact, answer_awaited
+from shared.chromie_contracts.social_cognition import (
+    SocialCognitionRequest, SocialCognitionResolution, SocialPersonalFact, active_personal_facts, answer_awaited,
+)
 from shared.chromie_contracts.reflex import CancellationDirective
 from shared.chromie_contracts.plan import (
     communication_need_id,
@@ -384,7 +386,9 @@ class GoalDrivenRuntimeCoordinator:
         interaction_ledger: Any | None = None,
         workflow_stage_sink: Callable[..., None] | None = None,
         social_task_tracker: Callable[[str | None, asyncio.Task[Any]], None] | None = None,
-        personal_fact_writer: Callable[[str, str], Callable[[SocialPersonalFact], bool] | None] | None = None,
+        personal_fact_writer: Callable[
+            [str, str, dict[str, dict[str, Any]]], Callable[[SocialPersonalFact], bool] | None
+        ] | None = None,
     ) -> None:
         self.agent_client = agent_client
         self.adapter = adapter
@@ -692,6 +696,12 @@ class GoalDrivenRuntimeCoordinator:
                         raise RuntimeError(
                             f"social_interaction_delivery_failed: status={execution.status} speech_delivered={delivered}"
                         )
+                    pending = self._ingress_fact
+                    if (pending and pending.task is asyncio.current_task() and pending.fact and pending.fact.update
+                            and pending.request_id == request.request_id and not pending.replacement_id
+                            and response.speech):
+                        pending.played = True
+                        self._commit_ingress_fact(pending)
                 except asyncio.CancelledError:
                     cancelled = True
                     raise
@@ -703,7 +713,7 @@ class GoalDrivenRuntimeCoordinator:
         task = asyncio.create_task(run(), name="social-interpretation:" + turn_id)
         self._social_turns[key] = (request.request_id, task, turn_id, sid, required)
         if request.trigger == "interpretation" and self.personal_fact_writer:
-            writer = self.personal_fact_writer(sid, conversation)
+            writer = self.personal_fact_writer(sid, conversation, active_personal_facts(request))
             if writer is not None:
                 older = self._ingress_fact
                 if older is not None and older.replacement_id and not older.task.done():
@@ -854,7 +864,7 @@ class GoalDrivenRuntimeCoordinator:
         current = snapshot_is_current()
         pending = self._ingress_fact
         if pending is not None and pending.task is asyncio.current_task() and pending.request_id == request.request_id:
-            if result.personal_fact is not None and result.personal_fact.stated:
+            if result.personal_fact is not None and (result.personal_fact.stated or result.personal_fact.update):
                 pending.fact = result.personal_fact
                 self._commit_ingress_fact(pending)
             else:

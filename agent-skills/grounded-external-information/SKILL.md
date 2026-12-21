@@ -21,6 +21,8 @@ This Agent Skill does not resolve references by itself, call a provider, registe
    authors no wording. Social Cognition words the answer with only relevant supported
    facts and calibrated uncertainty, citing the Evidence on its Communicative Activity.
 
+An index identifies candidate records. A pending read has no terminal result. An empty or incomplete result supports only the facts the provider actually established. A failed read gives no negative observation.
+
 ## Boundaries
 
 - Old evidence cannot resolve a current pronoun or overwrite a current Goal binding.

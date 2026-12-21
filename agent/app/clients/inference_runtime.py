@@ -31,6 +31,46 @@ def _failure(reason: str, message: str) -> InferenceError:
                           architecture_attribution="not_evaluated", retryable=False)
 
 
+def _check_response_schema(schema: dict[str, Any]) -> None:
+    """Validate large unions without rechecking identical Draft 2020-12 shapes."""
+    if not isinstance(schema.get("oneOf"), list) or schema.get("$schema") not in (
+        None, Draft202012Validator.META_SCHEMA["$id"],
+    ):
+        Draft202012Validator.check_schema(schema)
+        return
+
+    # The standard metaschema checks each of these child positions with the
+    # same recursive #meta rule. Validate the container with valid placeholders
+    # and each distinct child shape once. Literal instance data stays opaque.
+    shapes: dict[str, Any] = {}
+    pending: list[Any] = [schema]
+    while pending:
+        node = pending.pop()
+        shape = node
+        if isinstance(node, dict):
+            shape = node.copy()
+            for key in ("properties", "$defs"):
+                children = node.get(key)
+                if isinstance(children, dict):
+                    shape[key] = dict.fromkeys(children, True)
+                    pending.extend(children.values())
+            for key in ("oneOf", "anyOf", "allOf", "prefixItems"):
+                children = node.get(key)
+                if isinstance(children, list):
+                    shape[key] = [True] * len(children)
+                    pending.extend(children)
+            if "items" in node:
+                shape["items"] = True
+                pending.append(node["items"])
+        shapes.setdefault(json.dumps(shape, separators=(",", ":")), shape)
+
+    try:
+        Draft202012Validator.check_schema({"$defs": {str(index): item for index, item in enumerate(shapes.values())}})
+    except SchemaError:
+        # Report the location in the original request.
+        Draft202012Validator.check_schema(schema)
+
+
 class RequestAdmission:
     """One pool per deployed endpoint. Highest waiting compute rank first, FIFO for ties."""
 
@@ -104,14 +144,7 @@ class InferenceRuntime:
             if needed and not supported:
                 raise _failure("unsupported_capability", f"{self.spec.backend.name} does not support {name}")
 
-        if isinstance(request.response_format, dict):
-            try:
-                Draft202012Validator.check_schema(request.response_format)
-            except SchemaError as exc:
-                raise _failure("invalid_schema", "Invalid JSON Schema: " + exc.message) from exc
-            if request.require_native_schema:
-                self.backend.check_native_schema(request.response_format)
-        elif request.require_native_schema:
+        if request.require_native_schema and not isinstance(request.response_format, dict):
             raise _failure("invalid_request", "Native schema enforcement requires a JSON Schema")
 
     async def execute(self, request: InferenceRequest) -> AsyncGenerator[InferenceEvent, None]:
@@ -174,6 +207,15 @@ class InferenceRuntime:
             async with asyncio.timeout_at(deadline):
                 if loop.time() >= deadline:
                     raise TimeoutError
+                if isinstance(request.response_format, dict):
+                    # Large role schemas can take seconds to check. Other requests must
+                    # still receive their output, cancellations and timeout receipts.
+                    try:
+                        await asyncio.to_thread(_check_response_schema, request.response_format)
+                    except SchemaError as exc:
+                        raise _failure("invalid_schema", "Invalid JSON Schema: " + exc.message) from exc
+                    if request.require_native_schema:
+                        await asyncio.to_thread(self.backend.check_native_schema, request.response_format)
                 if self.admission:
                     await self.admission.acquire(compute_rank(self.compute_class))
                     acquired = True

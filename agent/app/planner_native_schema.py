@@ -353,6 +353,9 @@ def native_communication_parallel_contract(schema: dict[str, Any], capabilities:
             if item.get("can_run_parallel") is True and item.get("parallel_metadata_declared") is True}
     definitions = schema.setdefault("$defs", {})
     shared: dict[str, str] = {}
+    # Each position refers to a slot retained by this request's activities
+    # schema. Many positions offer exactly the same Work and timing choices.
+    selected_slots: dict[tuple[int, bool, str | None, str | None, bool, bool, bool], dict | None] = {}
 
     def share(value: dict[str, Any]) -> dict[str, Any]:
         identity = json.dumps(value, sort_keys=True, separators=(",", ":"))
@@ -362,9 +365,45 @@ def native_communication_parallel_contract(schema: dict[str, Any], capabilities:
             shared[identity] = name
         return {"$ref": f"#/$defs/{shared[identity]}"}
 
+    first_work_slots: dict[tuple[str, ...], tuple[Any, Any, bool]] = {}
+
+    def split_first_work(slot: dict[str, Any]) -> tuple[Any, Any, bool]:
+        choices = slot.get("oneOf", [slot])
+        refs = tuple(choice["$ref"] for choice in choices)
+        if refs not in first_work_slots:
+            nonwork, first_work = [], []
+            changed = False
+            for ref, choice in zip(refs, choices):
+                activity = definitions[ref.rsplit("/", 1)[-1]]
+                props = activity["properties"]
+                if props["role"]["enum"] != ["capability"]:
+                    nonwork.append(choice)
+                    continue
+                deps = props["depends_on"]
+                if deps.get("maxItems") == 0:
+                    first_work.append(choice)
+                    continue
+                changed = True
+                if not deps.get("minItems", 0):
+                    first_work.append(share({**activity, "properties": {
+                        **props, "depends_on": {**deps, "maxItems": 0},
+                    }}))
+
+            def alternatives(members: list[dict[str, Any]]) -> dict[str, Any] | None:
+                if len(members) > 1:
+                    return share({"oneOf": members})
+                return members[0] if members else None
+
+            first_work_slots[refs] = alternatives(nonwork), alternatives(first_work), changed
+        return first_work_slots[refs]
+
     def select(slot: dict[str, Any], *, parallel: bool, need_timing: str | None,
                stage: str | None, can_wait: bool, need_only: bool = False,
                work_only: bool = False) -> dict[str, Any] | None:
+        key = (id(slot), parallel, need_timing, stage, can_wait, need_only, work_only)
+        if key in selected_slots:
+            # Later decoder passes may narrow an individual position.
+            return copy.deepcopy(selected_slots[key])
         choices = []
         for branch in slot.get("oneOf", [slot]):
             props = branch.get("properties", {})
@@ -407,7 +446,9 @@ def native_communication_parallel_contract(schema: dict[str, Any], capabilities:
                     continue
                 variant = branch
             choices.append(share(variant))
-        return ({"oneOf": choices} if len(choices) > 1 else choices[0]) if choices else None
+        result = ({"oneOf": choices} if len(choices) > 1 else choices[0]) if choices else None
+        selected_slots[key] = result
+        return result
 
     for state in schema.get("oneOf", []):
         activities = state.get("properties", {}).get("activities", {})
@@ -433,9 +474,26 @@ def native_communication_parallel_contract(schema: dict[str, Any], capabilities:
         variants = []
         stages: tuple[str | None, ...] = ("acquire_information", "achieve_effect") if split_stage else (None,)
         def add_variant(selected: list[dict[str, Any] | None]) -> None:
-            if all(selected):
-                variants.append({"type": "array", "minItems": count, "maxItems": count,
-                                 "prefixItems": selected, "items": False})
+            if any(slot is None for slot in selected):
+                return
+            array = {"type": "array", "minItems": count, "maxItems": count, "items": False}
+            # Only earlier executable Work can be a predecessor. Partition by
+            # the first Capability, so a leading speech Need cannot supply one.
+            prefix: list[Any] = []
+            first_options = []
+            changed = False
+            for index, slot in enumerate(selected):
+                nonwork, first_work, narrowed = split_first_work(slot)
+                changed |= narrowed
+                if first_work:
+                    first_options.append([*prefix, first_work, *selected[index + 1:]])
+                if not nonwork:
+                    break
+                prefix.append(nonwork)
+            else:
+                first_options.append(prefix)
+            for slots in first_options if changed else [selected]:
+                variants.append({**array, "prefixItems": slots})
 
         for stage in stages:
             add_variant([select(slot, parallel=False, need_timing="ordered_with_work",

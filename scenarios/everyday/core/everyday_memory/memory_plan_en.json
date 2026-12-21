@@ -65,21 +65,21 @@
   "turns": [
     {
       "id": "turn-01",
-      "text": "I have a piano lesson at five tomorrow.",
+      "text": "I've got a piano lesson at five tomorrow.",
       "language": "en-US",
       "expect_no_capabilities": true,
       "require_speech": true
     },
     {
       "id": "turn-02",
-      "text": "Can you tell me a joke?",
+      "text": "Tell me a joke while I pack my bag.",
       "language": "en-US",
       "expect_no_capabilities": true,
       "require_speech": true
     },
     {
       "id": "turn-03",
-      "text": "What do I have at five again?",
+      "text": "Hang on, a friend wants to meet tomorrow at five. What have I already got on then?",
       "language": "en-US",
       "expect_no_capabilities": true,
       "require_speech": true,

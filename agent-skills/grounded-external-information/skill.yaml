@@ -2,11 +2,11 @@ schema_version: "1.0"
 agent_skill_id: chromie.grounded-external-information
 version: 1.0.0
 title: Grounded External Information
-description: Select only for provider-neutral Goals that require facts from an actually accessible outside information source, including weather, places, restaurants, web research, news, and how-to retrieval. Do not select for deterministic trusted local reads such as Chromie's local clock, direct visual or auditory observation of Chromie's immediate environment, or merely because a Goal needs fresh runtime evidence. Preserve exact bindings, evidence freshness, typed failure interpretation, and grounded delivery when an outside source is actually required.
+description: Select for Goals requiring an accessible outside information source such as weather, places, news or research. Do not select for the local clock, direct visual or auditory observation, or freshness alone. A memory index supplies no facts or reference bindings. Only exact, fresh, completed evidence can be reused. Otherwise a matching fresh source is needed and gaps remain unavailable.
 authority: agent_method_only
 execution_authority: none
 owner_approved: true
-content_digest: sha256:8c59e297ba38874166b95c19f013caf519d7a411235ab95151f14de65e6e1e8c
+content_digest: sha256:9889f16876559a400a562a269be6a851e46b533c2673b173aa861a4557bea36f
 extends: []
 required_capabilities: []
 optional_capabilities:

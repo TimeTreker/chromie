@@ -74,14 +74,14 @@
     {
       "id": "turn-01",
       "language": "zh-CN",
-      "text": "师傅说先打工作室的座机，我去取琴前要跟他约时间。如果他正上课，就给他发条短信。",
+      "text": "我得跟师傅约个时间去取琴。他说平时打工作室的座机就行，上课的时候发短信。",
       "expect_no_capabilities": true,
       "require_speech": false
     },
     {
       "id": "turn-02",
       "language": "zh-CN",
-      "text": "他在上课，我现在该怎么联系才不会打断他？",
+      "text": "刚想打过去，想起来他这会儿在上课。那我怎么联系他来着？",
       "expect_no_capabilities": true
     }
   ]

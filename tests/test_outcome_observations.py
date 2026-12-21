@@ -524,6 +524,17 @@ class OutcomeObservationTests(unittest.TestCase):
             ["speech.output", "capability.chromie.weather.lookup"],
         )
 
+    def test_unplayed_response_has_no_delivery_evidence(self) -> None:
+        text = "Goal-driven runtime did not produce an executable interaction."
+        summary = {"interaction_response": {"speech": [{"id": "notice", "text": text}]}}
+        self.assertEqual(collect_observations(summary)[0]["status"], "planned")
+        summary["execution"] = {"results": [{"request_id": "notice", "status": "failed"}]}
+        self.assertEqual(collect_observations(summary)[0]["status"], "planned")
+        summary["execution"]["results"][0]["status"] = "completed"
+        self.assertEqual(collect_observations(summary)[0]["status"], "completed")
+        summary["session_state"] = {"scheduled_tts": 0, "played_tts": 0, "workflow_events": []}
+        self.assertEqual(collect_observations(summary)[0]["status"], "planned")
+
     def test_scheduled_but_unplayed_tts_is_not_observed(self) -> None:
         summary = {"interaction_response": {"capabilities": [], "speech": []}}
         summary["session_state"] = {
@@ -566,14 +577,14 @@ def test_observation_order_uses_playback_onset_and_correlated_receipt(wave_start
 
 
 def test_reused_tts_order_does_not_deliver_a_later_unplayed_utterance():
-    from scripts.outcome_observations import _completed_tts_playback
+    from scripts.outcome_observations import completed_tts_playback
     summary = {'session_state': {'workflow_events': [
         {'event': 'tts_schedule', 'elapsed_ms': 1, 'message': "order=0 generation=0 text='Acknowledged.'"},
         {'event': 'playback_start', 'elapsed_ms': 2, 'message': 'order=0 generation=0'},
         {'event': 'playback_end', 'elapsed_ms': 3, 'message': 'order=0'},
         {'event': 'tts_schedule', 'elapsed_ms': 4, 'message': "order=0 generation=0 text='Unplayed reply.'"},
     ]}}
-    assert [x['text'] for x in _completed_tts_playback(summary)] == ['Acknowledged.']
+    assert [x['text'] for x in completed_tts_playback(summary)] == ['Acknowledged.']
 
 
 def test_one_played_chunk_does_not_prove_the_whole_speech_was_delivered():
@@ -592,14 +603,14 @@ def test_one_played_chunk_does_not_prove_the_whole_speech_was_delivered():
 
 @pytest.mark.parametrize('event', ['playback_stream_incomplete', 'playback_aborted_by_interrupt', 'playback_skip_empty'])
 def test_failed_playback_cannot_be_proved_by_a_later_end_event(event):
-    from scripts.outcome_observations import _completed_tts_playback
+    from scripts.outcome_observations import completed_tts_playback
     summary = {'session_state': {'workflow_events': [
         {'event': 'tts_schedule', 'elapsed_ms': 1, 'message': "order=0 generation=0 text='Incomplete.'"},
         {'event': 'playback_start', 'elapsed_ms': 2, 'message': 'order=0 generation=0'},
         {'event': event, 'elapsed_ms': 3, 'message': 'order=0 generation=0'},
         {'event': 'playback_end', 'elapsed_ms': 4, 'message': 'order=0'},
     ]}}
-    assert _completed_tts_playback(summary) == []
+    assert completed_tts_playback(summary) == []
 
 
 def test_identical_delivered_utterances_keep_their_separate_speech_metadata():
@@ -617,3 +628,44 @@ def test_identical_delivered_utterances_keep_their_separate_speech_metadata():
     observed = collect_observations(summary)
     assert [(x['status'], x['metadata']) for x in observed] == [
         ('completed', {'act': 'first'}), ('completed', {'act': 'second'})]
+
+
+@pytest.mark.parametrize("start,end,expected", [
+    (1, 2, "after"),     # The acknowledgment alone preceded the action.
+    (2, 4, "overlaps"),  # Only the setup overlaps.
+    (4, 5, None),        # The action fits entirely in a pause.
+    (5, 6, "overlaps"),  # The punchline is still playing.
+    (6, 7, "before"),    # The entire reply finished at action start.
+])
+def test_action_timing_uses_the_played_chunks_of_the_requested_reply(start, end, expected):
+    events = []
+    for order, (text, onset, finish) in enumerate([
+        ("One moment.", 0, 1), ("Setup.", 3, 4), ("Punchline!", 5, 6), ("Finished.", 7, 8),
+    ]):
+        events.extend([
+            {"event": "tts_schedule", "message": f"order={order} text={text!r}"},
+            {"event": "playback_start", "message": f"order={order}", "elapsed_ms": onset * 1000},
+            {"event": "playback_end", "message": f"order={order}", "elapsed_ms": finish * 1000},
+        ])
+    motion = {"capability_id": "test.motion", "capability_version": "1", "request_id": "motion"}
+    summary = {
+        "session_state": {"started_at_utc": "2026-11-11T00:00:00Z", "workflow_events": events},
+        "interaction_response": {"capabilities": [motion], "speech": [
+            {"id": "ack", "text": "One moment.", "metadata": {"speech_act": "acknowledge"}},
+            {"id": "reply", "text": "Setup. Punchline!",
+             "metadata": {"speech_act": "respond", "addressed_need_ids": ["need:reply"]}},
+        ]},
+        "execution": {"results": [{**motion, "status": "completed",
+                                   "started_at": f"2026-11-11T00:00:0{start}Z",
+                                   "finished_at": f"2026-11-11T00:00:0{end}Z"}]},
+    }
+    for relation in ("before", "after", "overlaps"):
+        check = [{"type": "capability.test.motion", "task_speech_timing": relation}]
+        assert bool(validate_expected_observations(collect_observations(summary), check)) == (relation != expected)
+    for event in ("playback_start", "playback_end"):
+        summary["session_state"]["workflow_events"] = [
+            item for item in events if not (item["event"] == event and item["message"] == "order=2")
+        ]
+        for relation in ("before", "after", "overlaps"):
+            check = [{"type": "capability.test.motion", "task_speech_timing": relation}]
+            assert validate_expected_observations(collect_observations(summary), check)

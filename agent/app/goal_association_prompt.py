@@ -211,14 +211,19 @@ def association_dialogue_projection(history: Any) -> list[dict[str, Any]]:
     return projected
 
 
+def accepted_dialogue(request: CognitiveWorkRequest) -> list[dict[str, Any]]:
+    return association_dialogue_projection(request.history or request.context.get("history") or [])
+
+
 def build_association_prompt(
     request: CognitiveWorkRequest, candidate_goals: list[dict[str, Any]],
 ) -> str:
     """UMI owns current meaning; GA only associates it with retained Goal history."""
     confirmation = request.context.get("pending_confirmation_scope")
-    pending_question = ""
+    dialogue = accepted_dialogue(request)
+    decision_cue = ""
     if isinstance(confirmation, dict) and confirmation.get("goal_ids") and confirmation.get("proposal"):
-        pending_question = (
+        decision_cue = (
             "\nThe following proposal is awaiting this person's decision. Interpret the present reply "
             "against this specific proposal. Explicit agreement to the proposed work is confirm; "
             "declining or withdrawing the request is reject. A different request, a question, "
@@ -226,6 +231,16 @@ def build_association_prompt(
             "actual meaning and target Goal IDs. Pending proposal JSON:\n"
             + required_json({"goal_ids": confirmation["goal_ids"], "proposal": confirmation["proposal"]},
                             None, label="Pending confirmation")
+        )
+    elif dialogue and not confirmation and any(
+        goal.get("responsibility_status", "open") == "open" for goal in candidate_goals
+    ):
+        decision_cue = (
+            "\nStart reason_summary with what this turn does to the retained Goal. "
+            "If the work is independent, write associations=[] and put every current ref in new_goals. "
+            "A new task can cite related history without superseding it. Only an actual operation "
+            "on an open Goal belongs in associations. Use the most specific relationship for that operation. "
+            "A change needs the exact current sources. Leave unused lists empty."
         )
     return (
         "Compare every accepted current UMI Responsibility with the supplied retained Goal "
@@ -270,9 +285,9 @@ def build_association_prompt(
         + "\nUMI semantic uncertainty JSON:\n" + bounded_json([item.model_dump(mode="json") for item in request.meaning_uncertainties], 1600)
         + "\nScoped discourse referents JSON:\n" + bounded_json(discourse_referents(request), 1400)
         + "\nAccepted dialogue JSON:\n"
-        + bounded_json(association_dialogue_projection(request.history or request.context.get("history") or []), 1400)
+        + bounded_json(dialogue, 1400)
         + "\n" + immutable_source_turn_prompt(request)
-        + pending_question
+        + decision_cue
     )
 
 

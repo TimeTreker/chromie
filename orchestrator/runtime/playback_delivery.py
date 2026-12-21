@@ -422,7 +422,7 @@ class PlaybackDeliveryLifecycle:
     async def wait_for_speech_completion(
         self, session_id: str | None, scheduled: dict[str, Any], *, timeout_s: float = 30.0,
     ) -> bool:
-        """Qualify one exact delivery attempt after its scheduling/start receipt."""
+        """Wait for the exact attempt, allowing each ordered chunk time to finish."""
         events = self.turn_speech_events.get(str(session_id or ""), [])
         event = next((item for item in reversed(events)
             if item.get("event_id") == scheduled.get("speech_event_id")), None)
@@ -442,9 +442,13 @@ class PlaybackDeliveryLifecycle:
             key = self.key(generation, order, playback_session_id)
             if key not in self.playback_released_keys:
                 self.create_playback_release_waiter(generation=generation, order=order, session_id=playback_session_id)
-        await asyncio.gather(*(self.wait_for_playback_release(
-            generation=generation, order=order, session_id=playback_session_id, timeout_s=timeout_s,
-        ) for order in orders))
+        # Output is serialized. A later chunk cannot finish until earlier ones
+        # release the speaker. Start its stall timeout when its turn arrives.
+        for order in orders:
+            if not await self.wait_for_playback_release(
+                generation=generation, order=order, session_id=playback_session_id, timeout_s=timeout_s,
+            ):
+                break
         return event.get("delivery_attempt_id") == attempt_id and event.get("status") == "playback_completed"
 
     def _update_speech_order(

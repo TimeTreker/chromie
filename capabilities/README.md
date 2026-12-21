@@ -9,6 +9,21 @@ agent identities, tool schemas, side-effect classes, confirmation requirements,
 safety monitors, fallbacks, parallelism policy, and transport metadata used by
 Planner-authored WorkDAG validation and deterministic DAGEngine execution.
 
+## Live skill contracts
+
+Soridormi owns each named action, its parameter types, preconditions,
+speed adjustments and safety limits. The live catalog carries declared
+constraints, completion evidence, scheduling and usage limits to the Planner.
+Social Cognition receives the full descriptions and constraints only for
+eligible auxiliary expressions. The Host publishes the available social
+attention offer with its own duration and idle limits. Neither surface
+grants permission to act or proves execution. The Runtime enforces safety.
+
+Local weather metadata distinguishes current readings, daily fields and
+day-part forecasts. A missing measurement gives no observation. The
+Planner establishes the answer Need, Social Cognition authors wording
+and the Host verifies playback.
+
 ## Soridormi snapshot
 
 [`soridormi.json`](soridormi.json) is generated from Soridormi's authoritative

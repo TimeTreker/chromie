@@ -25,7 +25,7 @@ _ComposeLoader.add_constructor("!override", _override)
 
 ROOT = Path(__file__).resolve().parents[1]
 LAPTOP_COMPOSE = ROOT / "docker-compose.sglang-rtx4090-laptop.yml"
-RTX5090_COMPOSE = ROOT / "docker-compose.sglang.yml"
+RTX5090_COMPOSE = ROOT / "docker-compose.basalt.yml"
 LAPTOP_PROFILE = ROOT / "env" / "profiles" / "rtx4090_laptop.env"
 
 
@@ -89,9 +89,13 @@ def test_laptop_sglang_capacity_covers_current_single_request_planner_contract()
     assert _value_after(command, "--cuda-graph-backend-prefill") == "breakable"
 
 
-def test_rtx5090_sglang_admits_the_same_three_way_post_gi_fanout() -> None:
-    command = _service(RTX5090_COMPOSE)["command"]
-    assert _value_after(command, "--max-running-requests") == "3"
+def test_rtx5090_runs_one_basalt_service_with_two_slots() -> None:
+    services = yaml.load(RTX5090_COMPOSE.read_text(), Loader=_ComposeLoader)["services"]
+    assert set(services) == {"chromie-llm"}
+    service = services["chromie-llm"]
+    assert "exec /basalt/bin/basalt serve" in service["command"][0]
+    assert "--max-running 2 " in service["command"][0]
+    assert "--allowed-host chromie-llm " in service["command"][0]
 
 
 def test_laptop_sglang_enables_priority_and_preemption_without_new_semantic_owner() -> None:

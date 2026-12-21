@@ -1909,7 +1909,9 @@ class CapabilityRuntime:
         message: str,
         scope: CancellationScope = "none",
     ) -> tuple[CapabilityResult, CapabilityTrace]:
-        finished_at = datetime.now(timezone.utc)
+        # Pre-dispatch cancellation has no provider execution interval. Use
+        # the same instant for the decision, its trace and terminal evidence.
+        decided_at = datetime.now(timezone.utc)
         trace = CapabilityTrace(
             interaction_id=interaction_id,
             request_id=request.request_id,
@@ -1917,9 +1919,10 @@ class CapabilityRuntime:
             provider_id=definition.provider_id,
             status="cancelled",
             events=[
-                CapabilityTraceEvent(type="validated"),
+                CapabilityTraceEvent(type="validated", timestamp=decided_at),
                 CapabilityTraceEvent(
                     type="cancelled",
+                    timestamp=decided_at,
                     message=message,
                     data={
                         "reason_code": reason_code,
@@ -1927,7 +1930,8 @@ class CapabilityRuntime:
                     },
                 ),
             ],
-            finished_at=finished_at,
+            started_at=decided_at,
+            finished_at=decided_at,
         )
         result = CapabilityResult(
             request_id=request.request_id,
@@ -1939,7 +1943,7 @@ class CapabilityRuntime:
             message=message,
             trace_id=trace.trace_id,
             started_at=trace.started_at,
-            finished_at=finished_at,
+            finished_at=decided_at,
         )
         return CapabilityRuntime._bind_result_authority(request, result), trace
 

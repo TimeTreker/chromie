@@ -11,6 +11,7 @@ import time
 from collections import deque
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Deque, Iterable, Literal, cast
 
@@ -242,6 +243,8 @@ class MemoryEntry:
     source_sids: list[str] = field(default_factory=list)
     created_ms: float = field(default_factory=now_ms)
     updated_ms: float = field(default_factory=now_ms)
+    update_kind: Literal["correct", "withdraw"] | None = None
+    update_history: list[dict[str, Any]] = field(default_factory=list)
     expires_ms: float | None = None
     persistence_policy: str = "ephemeral"
     consent_basis: str | None = None
@@ -287,6 +290,17 @@ class MemoryEntry:
                 "structured relational Memory requires at least one subject_ref"
             )
         self.disclosure_scope = cast(MemoryDisclosureScope, disclosure_scope)
+        if self.update_history:
+            # Only locally stored event types and instants can survive reload.
+            self.update_history = [
+                {"kind": event["kind"], "at_ms": event["at_ms"]}
+                for event in self.update_history[-8:]
+                if isinstance(event, dict) and event.get("kind") in ("correct", "withdraw", "replace")
+                and type(event.get("at_ms")) in (int, float) and 0 < event["at_ms"] < 253402214400000
+            ]
+        if self.update_kind and not self.update_history:
+            # Older profiles knew only the most recent operation.
+            self.record_update(self.update_kind)
         if not self.id:
             semantic_identity = "|".join(
                 [
@@ -324,8 +338,14 @@ class MemoryEntry:
             self.source_turn_ids = self.source_turn_ids[-8:]
         self.updated_ms = now_ms()
 
+    def record_update(self, kind: Literal["correct", "withdraw", "replace"]) -> None:
+        """Keep the change to this record separate from its replaceable value."""
+        self.update_history = [*self.update_history[-7:], {"kind": kind, "at_ms": self.updated_ms}]
+
     def to_dict(self) -> dict[str, Any]:
         return {
+            **({"update_kind": self.update_kind} if self.update_kind else {}),
+            **({"update_history": copy.deepcopy(self.update_history)} if self.update_history else {}),
             "id": self.id,
             "scope": self.scope,
             "kind": self.kind,
@@ -366,6 +386,24 @@ class MemoryEntry:
             "confidence": self.confidence,
             "cognitive_roles": list(self.cognitive_roles or []),
         }
+        if self.update_history:
+            labels = {"correct": "The speaker corrected this fact", "withdraw": "The speaker withdrew this fact",
+                      "replace": "The recorded value was replaced"}
+            events = []
+            for event in self.update_history:
+                instant = datetime.fromtimestamp(event["at_ms"] / 1000, timezone.utc).astimezone().isoformat()
+                events.append(f"{labels[event['kind']]} at {instant}.")
+            history = " ".join(events)
+            if self.update_kind:
+                payload["update_kind"] = self.update_kind
+                payload["text"] = history + (
+                    " Its contents are no longer retained." if self.update_kind == "withdraw"
+                    else f" Current statement: {self.text}"
+                )
+            else:
+                # A keyed store replaces the value, but is not evidence that
+                # the speaker explicitly corrected a previous statement.
+                payload["update_history"] = history
         if self.relation:
             payload["relation"] = self.relation
         if self.subject_refs:
@@ -412,6 +450,32 @@ class MemoryStore:
             self._entries = deque(retained, maxlen=self.max_entries)
         return removed
 
+    def update_personal_fact(
+        self, *, target: dict[str, Any], person: str, sid: str, replacement: str | None,
+    ) -> bool:
+        """Update one version in place. Even an old model-generated key can reveal the value."""
+        matches = [entry for entry in self.entries() if entry.id == target.get("id")]
+        if len(matches) != 1:
+            return False
+        entry = matches[0]
+        if (not _own_fact(entry) or entry.subject_refs != [person] or entry.kind != "fact"
+                or entry.scope != target.get("scope") or entry.updated_ms != target.get("updated_ms")
+                or entry.update_kind == "withdraw" or entry.key != target.get("key")
+                or entry.source_sids != target.get("source_sids")
+                or entry.to_prompt_dict()["text"] != target.get("text")):
+            return False
+        entry.update_kind = "withdraw" if replacement is None else "correct"
+        entry.updated_ms = now_ms()
+        entry.record_update(entry.update_kind)
+        entry.source_sids = [sid]
+        entry.source_turn_ids = []
+        entry.source_ref_ids = []
+        entry.key = None
+        entry.text = replacement if replacement is not None else "The speaker withdrew a personal fact."
+        if replacement is None:
+            entry.kind = "note"
+        return True
+
     def add(self, entry: MemoryEntry) -> None:
         if not entry.text:
             return
@@ -420,11 +484,20 @@ class MemoryStore:
                 if (
                     existing.scope == entry.scope
                     and existing.kind == entry.kind
-                    and existing.key == entry.key
+                    and (existing.key == entry.key or (
+                        existing.update_kind == "correct" and existing.id == entry.id
+                        and _own_fact(existing) and _own_fact(entry)
+                    ))
                     and (SELF_FACT_RELATION not in (existing.relation, entry.relation)
                          or (existing.relation == entry.relation and existing.subject_refs == entry.subject_refs
                              and existing.audience_refs == entry.audience_refs))
                 ):
+                    if _own_fact(entry) and entry.kind == "fact":
+                        entry.update_history = list(existing.update_history)
+                        if existing.text != entry.text:
+                            entry.record_update("replace")
+                        else:
+                            entry.update_kind = existing.update_kind
                     entry.id = existing.id
                     entry.created_ms = existing.created_ms
                     entry.source_sids = [*existing.source_sids, *entry.source_sids][-8:]
@@ -433,6 +506,13 @@ class MemoryStore:
                     return
         for existing in self._entries:
             if existing.id == entry.id:
+                if (existing.update_kind == "withdraw" and entry.kind == "fact" and entry.key
+                        and _own_fact(existing) and _own_fact(entry)
+                        and existing.subject_refs == entry.subject_refs):
+                    # Attribute identities repeat when the speaker volunteers a
+                    # new value after withdrawal. Keep the dated event intact.
+                    entry.id = _memory_id(entry.scope, entry.kind, f"{entry.id}|{entry.created_ms}")
+                    continue
                 existing.confidence = max(existing.confidence, entry.confidence)
                 existing.merge_source(
                     sid=entry.source_sids[-1] if entry.source_sids else None,
@@ -610,6 +690,8 @@ class ProtectedDurableMemoryStore:
                     source_sids=[str(v) for v in item.get("source_sids") or []],
                     created_ms=float(item.get("created_ms") or now_ms()),
                     updated_ms=float(item.get("updated_ms") or now_ms()),
+                    update_kind=item.get("update_kind") if item.get("update_kind") in ("correct", "withdraw") else None,
+                    update_history=item["update_history"] if isinstance(item.get("update_history"), list) else [],
                     expires_ms=(
                         float(item["expires_ms"])
                         if item.get("expires_ms") is not None
@@ -660,6 +742,26 @@ class ProtectedDurableMemoryStore:
             return False
         with self._locked_profile():
             return self._disk_stamp == revision and bool(self._add_locked([entry]))
+
+    def update_personal_fact_if_current(
+        self, *, revision: tuple[int, int, int] | None, target: dict[str, Any],
+        person: str, sid: str, replacement: str | None,
+    ) -> bool:
+        if not self.enabled or revision is None:
+            return False
+        with self._locked_profile():
+            if self._disk_stamp != revision:
+                return False
+            before = copy.deepcopy(self.store.entries())
+            if not self.store.update_personal_fact(target=target, person=person, sid=sid, replacement=replacement):
+                return False
+            try:
+                self.persist()
+            except (OSError, ValueError, TypeError):
+                self.store.replace(before)
+                self._disk_stamp = None
+                raise
+            return True
 
     def _add_locked(self, entries: list[MemoryEntry]) -> int:
         accepted = 0

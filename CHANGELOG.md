@@ -5,6 +5,63 @@ remains available in Git history.
 
 ## Unreleased
 
+- Restore source-first interpretation across input paths while retaining
+  profile guidance before responsibility construction. Bind the Planner's
+  ability match to the providers available for its
+  timing choice. Use verified read scope for same-Goal method discovery.
+  Remove redundant scheduling data from the assignment, expose ordinary
+  speech's empty external need list and pair SC questions with current
+  evidence or limitation facts. The SC checkpoint precedes the pending
+  nine-case simulator comparison.
+
+- Retain dated personal-fact changes and content-free withdrawals.
+  Carry provider preconditions, execution limits and scheduling facts
+  into planning and eligible social expressions. Scope weather measurements
+  and method disclosure. Refresh reviewed offline requests. The combined
+  simulator revision regressed from 211 to 195 strict passes out of 285.
+
+- Preserve independent action and live information requests, distinguish
+  personal updates from no change and constrain single-purpose replies.
+  Bind corrections to the exact new value while preserving pending receipts.
+  The SC simulator passed both checks on 198/285 updated cases. Twenty-one
+  integrity failures remain open.
+
+- Constrain Basalt Goal Association requests and distinguish dialogue,
+  grounded answers and pending receipts. The SC simulator diagnostic
+  passed both checks in 182 of 285 cases, with 29 blocking failures.
+- Separate concurrent effects for consent, scope the question to proposed
+  actions and count messages when reporting an evidence-backed answer.
+  Support full diagnostic scoring with independent MuJoCo scene checks.
+
+- Restore independent MuJoCo scenes, release sustained attention at shutdown
+  and preserve concurrent requested actions without an extra reply. Count
+  messages across completed action receipts and timestamp pre-dispatch refusals consistently.
+
+- Read both assigned outcomes before timing a spoken response against Work. Verify complete task playback, order and overlap against the matching provider receipt.
+
+- Preserve the requested motion during a speech stop, validate Planner ability fit, and ground single failure or cancellation reports in the current receipt. Social Cognition keeps a delivered clarification and gives each optional expression a distinct purpose.
+- Preserve the requested timing between spoken content and provider work. Reconcile a terminal report with its execution receipt and bind single-message output to one communicative act.
+
+### Run all RTX 5090 cognitive roles on Basalt
+
+- Share a single Gemma 4 12B FP8 deployment with two inference slots. Speech playback can overlap planning. The five matched simulator cases include a completed water delivery and a correctly asked clarification.
+
+### Keep concurrent cognitive requests responsive on Basalt
+
+- Reuse identical activity choices within each Planner request. Diagnostic bundles now bound both Agent HTTP reads and retain their errors when an unresponsive Agent still accepts connections.
+- Allow the primary Planner to offer a grounded subset of a combined action. Social Cognition binds the changed scope to a spoken question, and Runtime holds that Work for the person's answer. The simulator scenarios check the scope and whether motion started before consent.
+- Time each queued speech chunk when it can play, while preserving interruption and timeout checks.
+- Require delivery evidence before counting proposed speech as played in simulator acceptance.
+- Let a requested gesture carry its own acknowledgement. Separately requested words keep their place alongside the movement in the primary Planner's timeline. Social Cognition binds speech to the planned action and cites a supplied receipt for every expression it labels as based on an observed result.
+- Check estimated Basalt context overflows against the serving tokenizer and deployed model limit before declining a request.
+
+- Validate large Planner schemas within the request deadline without blocking other roles.
+  Encode empty choices, all-object unions and bounded positional literal lists for Basalt while retaining the role’s validation. Gemma now assigns the joke and wave to their correct responsibilities in both frozen request replays.
+  Preserve mandatory members in bounded source lists and distinguish an existing same-turn
+  question from a second communicative act. The focused and aggregate Chinese clarification
+  cases now ask once and await the answer.
+- Close fixed Planner activity tuples, constrain the first executable dependency and require an accepted loaded ability for executable Work. Ground mixed speech and movement in the requested order and carry completed same-turn playback into a new terminal Social Cognition update.
+
 ### Retain an ingress personal fact after same-turn formal playback
 
 - Join the originating fact proposal to the verified replacement reply for the same

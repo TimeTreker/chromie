@@ -111,6 +111,18 @@ The Memory owner rechecks the admitted turn, conversation, speaker and profile v
 before committing. A later turn, deletion, interruption or unsuccessful playback
 cannot revive the proposal. This path uses the already running ingress call.
 A spoken acknowledgement alone cannot establish that a later conversation can retrieve it.
+
+After a validated correction or withdrawal, Host excludes the original fact's
+source turns and the update turn from projected history and Goal memory.
+It rewrites the recoverable task file before committing the profile update.
+A failed write or a stale proposal leaves the previous projection in effect.
+A Goal may repeat the old fact in its own description, criteria or evidence
+without referencing the original Goal. Since a Goal carries its entire source
+turn, all Goals sharing those turn identifiers are excluded from recall, even
+when association finishes after playback. Unrelated turns remain recoverable.
+In-flight status, version checks and cancellation still use the Host's original
+records. No Goal is marked fulfilled or cancelled by this filtering.
+The [Memory owner](MEMORY_EXTRACTION.md) retains the update event for the speaker.
 User Meaning Interpretation remains WHAT-only and never hands planning to a separate
 deep-thinking agent. The one Planner consumes the bounded
 Goal/Situation/Memory/Evidence/current-Work authorities.

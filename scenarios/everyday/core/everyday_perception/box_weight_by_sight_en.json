@@ -68,14 +68,14 @@
     {
       "id": "turn-01",
       "language": "en-US",
-      "text": "The movers packed my books in the blue box and towels in the white one.",
+      "text": "The movers put my books in the blue box and the towels in the white one.",
       "expect_no_capabilities": true,
       "require_speech": false
     },
     {
       "id": "turn-02",
       "language": "en-US",
-      "text": "Before I try lifting anything, can you tell me exactly how much the blue one weighs?",
+      "text": "The courier charges by weight. Can you tell how much the blue box weighs?",
       "expect_no_capabilities": true
     }
   ]

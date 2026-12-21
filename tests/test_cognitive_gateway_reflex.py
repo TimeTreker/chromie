@@ -173,6 +173,30 @@ class ReflexFilterTests(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(ReflexFilter().evaluate(text).action, "continue")
 
+    def test_output_stop_after_context_keeps_the_rest_of_the_turn(self) -> None:
+        for text in (
+            "电影开场了，先别出声。",
+            "宝宝刚睡着，先安静一会儿，别出声。",
+            "点两下头，别说话。",
+            "I'm in a meeting. Please don't speak.",
+            "I'm recording the opening line. If you can hear me, just give me a nod "
+            "so your voice won't get on the recording.",
+            "Wave so that your voice doesn't end up on the video.",
+        ):
+            with self.subTest(text=text):
+                result = ReflexFilter().evaluate(text)
+                self.assertEqual(result.cancellation_scope, "output_only")
+                self.assertTrue(result.metadata["residual_semantic_input"])
+
+        for text in (
+            "电影散场了，可以出声了。", "他对我说，别出声。", "请翻译这句，别说话。",
+            "请重复‘别说话’。", "我说的是，安静的地方在哪里？", "请你告诉他，别出声。",
+            "He said, don't speak.", "Translate this, be quiet.", "Are you quiet?",
+            "Why won't your voice get on the recording?", "Your voice is on the recording.",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(ReflexFilter().evaluate(text).action, "continue")
+
     def test_named_selective_stop_stays_cognitive(self) -> None:
         reflex_filter = ReflexFilter()
 

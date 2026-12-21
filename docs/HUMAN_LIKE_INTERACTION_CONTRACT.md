@@ -312,6 +312,10 @@ condition, negation and coordination relation intact. Planner decomposes it into
 Activities and resolves parameters against the full Capability contracts. GA never
 resegments accepted meaning. Missing execution details are Planner gaps, not UMI
 uncertainty.
+When only part of a combined action is feasible, the Planner can offer the
+feasible part through the existing alternative-plan confirmation. For a request
+to walk while singing without a singing provider, SC explains that limit and asks
+whether to walk alone. The robot stays still until the person accepts that proposal.
 SC communicates the actual state reported by these owners through speech and eligible
 Social Attention. Runtime admission and execution safety remain independent.
 

@@ -19,6 +19,21 @@ from benchmarks.datasets.fast_planner_daily_life.qualification import (
 from shared.chromie_contracts.plan import CanonicalPlan
 
 
+def test_captured_planner_reply_preserves_missing_scope_during_replay() -> None:
+    schema = {
+        "required": ["plan_relation"],
+        "properties": {"responsibility_decisions": {"properties": {"r1": {}}}},
+    }
+    raw = '{ "responsibility_decisions": {} }'
+
+    async def replay(*, adapt_fixture: bool) -> str:
+        model = qualification.ReplayModel(raw, adapt_fixture=adapt_fixture)
+        return "".join([chunk async for chunk in model.generate_stream("", response_format=schema)])
+
+    assert asyncio.run(replay(adapt_fixture=False)) == raw
+    assert json.loads(asyncio.run(replay(adapt_fixture=True)))["plan_relation"] == "exact"
+
+
 @pytest.mark.parametrize(
     "runtime_variant", ["streaming_advance", "canonical_primary", "canonical_reentry"]
 )

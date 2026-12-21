@@ -230,6 +230,8 @@ def _counted(payload):
     Each work, clarify or unavailable decision also states whether the needed abilities
     fit (2026-10-23), false exactly for unavailable.
     """
+    if isinstance(payload, dict) and "activities" in payload:
+        payload = {"plan_relation": "exact", **payload}
     if isinstance(payload, dict) and isinstance(payload.get("responsibility_decisions"), dict):
         payload = {**payload, "responsibility_decisions": {
             ref: ({"needed_abilities_fit": item["decision"] != "unavailable", **item}

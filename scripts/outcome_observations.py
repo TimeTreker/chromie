@@ -3,7 +3,7 @@ from __future__ import annotations
 import ast
 import json
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -36,7 +36,7 @@ _TTS_GENERATION_RE = re.compile(r"\bgeneration=(\d+)\b")
 _TTS_TEXT_RE = re.compile(r"\btext=(.+)$")
 
 
-def _completed_tts_playback(summary: dict[str, Any]) -> list[dict[str, Any]]:
+def completed_tts_playback(summary: dict[str, Any]) -> list[dict[str, Any]]:
     """Return exact speech which the retained Host workflow says was played.
 
     Detached result re-entry can schedule speech after the initial interaction
@@ -89,7 +89,9 @@ def _completed_tts_playback(summary: dict[str, Any]) -> list[dict[str, Any]]:
         if event == "playback_end":
             # Older retained logs may have only the completion event. Never
             # substitute scheduling time for an observed delivery boundary.
-            if not entry["started"]:
+            if entry["started"]:
+                entry["end_elapsed_ms"] = item.get("elapsed_ms")
+            else:
                 entry["elapsed_ms"] = item.get("elapsed_ms")
             delivered.append({key: value for key, value in entry.items() if key != "started"})
             pending.remove(entry)
@@ -98,6 +100,26 @@ def _completed_tts_playback(summary: dict[str, Any]) -> list[dict[str, Any]]:
         }:
             pending.remove(entry)
     return delivered
+
+
+def _playback_intervals(session: dict[str, Any], chunks: list[dict[str, Any]]) -> list[dict[str, str]]:
+    """Keep each played chunk separate. Pauses between chunks are silent."""
+    intervals = []
+    try:
+        origin = datetime.fromisoformat(str(session.get("started_at_utc") or "").replace("Z", "+00:00"))
+        if origin.utcoffset() is None:
+            return []
+        previous_end = origin
+        for chunk in chunks:
+            start = origin + timedelta(milliseconds=chunk.get("elapsed_ms"))
+            end = origin + timedelta(milliseconds=chunk.get("end_elapsed_ms"))
+            if start < previous_end or end <= start:
+                return []
+            intervals.append({"started_at": start.isoformat(), "finished_at": end.isoformat()})
+            previous_end = end
+    except (ValueError, TypeError, OverflowError):
+        return []
+    return intervals
 
 
 def _receipt_elapsed_ms(summary: dict[str, Any], receipt: dict[str, Any]) -> float | None:
@@ -285,7 +307,9 @@ def collect_observations(
             "args": {key: skill_state[key] for key in ("target_ref", "posture") if key in skill_state},
         })
 
-    delivered_tts = _completed_tts_playback(summary)
+    delivered_tts = completed_tts_playback(summary)
+    session = summary.get("session_state") or {}
+    has_playback_record = any(key in session for key in ("workflow_events", "scheduled_tts", "played_tts"))
     matched_delivery_indices: set[int] = set()
     capability_count = len(response.get("capabilities") or [])
     for planned_sequence, speech in enumerate(response.get("speech") or []):
@@ -333,13 +357,13 @@ def collect_observations(
                 "domain": "speech",
                 "status": "completed"
                 if matching_deliveries or (
-                    not any(item.get("event") == "tts_schedule"
-                            for item in (summary.get("session_state") or {}).get("workflow_events", []))
-                    and (speech_id in execution_by_request or not execution_by_request)
+                    not has_playback_record
+                    and execution_by_request.get(speech_id, {}).get("status") == "completed"
                 ) else "planned",
                 "interaction_role": "task_response",
                 "text": text,
                 "metadata": metadata,
+                "playback_intervals": _playback_intervals(session, [item for _, item in matching_deliveries]),
                 "planned_sequence": planned_sequence,
                 **(
                     {"_chronology_elapsed_ms": delivery_elapsed_ms}
@@ -501,6 +525,34 @@ def _execution_intervals_overlap(left: dict[str, Any], right: dict[str, Any]) ->
     return bool(first and second and max(first[0], second[0]) < min(first[1], second[1]))
 
 
+def _task_speech_matches(
+    actual: list[dict[str, Any]], action: dict[str, Any], relation: str,
+) -> bool:
+    """Compare the requested reply with a completed action, excluding acknowledgments and updates."""
+    motion = _completed_interval(action)
+    replies = [
+        item for item in actual
+        if item.get("type") == "speech.output"
+        and item.get("metadata", {}).get("speech_act") == "respond"
+        and item["metadata"].get("addressed_need_ids")
+    ]
+    if not motion or not replies or any(
+        reply.get("status") != "completed" or not reply.get("playback_intervals") for reply in replies
+    ):
+        return False
+    chunks = [
+        (datetime.fromisoformat(chunk["started_at"]), datetime.fromisoformat(chunk["finished_at"]))
+        for reply in replies for chunk in reply["playback_intervals"]
+    ]
+    if relation == "before":
+        return all(end <= motion[0] for _, end in chunks)
+    if relation == "after":
+        return all(start >= motion[1] for start, _ in chunks)
+    return relation == "overlaps" and any(
+        max(start, motion[0]) < min(end, motion[1]) for start, end in chunks
+    )
+
+
 def validate_expected_observations(
     actual: list[dict[str, Any]],
     expected: list[dict[str, Any]],
@@ -510,6 +562,9 @@ def validate_expected_observations(
     errors: list[str] = []
     for item in expected:
         matches = [observation for observation in actual if observation_matches(observation, item)]
+        relation = item.get("task_speech_timing")
+        if relation is not None:
+            matches = [action for action in matches if _task_speech_matches(actual, action, relation)]
         overlap = item.get("overlaps")
         if overlap is not None:
             if not isinstance(overlap, dict) or not overlap:
@@ -521,6 +576,8 @@ def validate_expected_observations(
         minimum = int(item.get("min_occurrences", 1))
         maximum = item.get("max_occurrences")
         label = item.get("type") or item.get("domain") or item
+        if relation is not None:
+            label = f"{label} with completed task speech playback {relation} the action"
         if overlap is not None:
             label = f"{label} with completed execution overlap {overlap}"
         if len(matches) < minimum:

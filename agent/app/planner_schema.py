@@ -2457,9 +2457,9 @@ def fast_advance_response_schema(
                 # clarification/limitation available, never executable leakage.
                 activity_items["oneOf"] = [branch for branch in activity_items.get("oneOf", [])
                     if branch.get("$ref") != "#/$defs/FastPlannerCapabilityActivity"]
-    # Decide every Responsibility, then its local Work, before the redundant aggregate.
+    # Choose the proposed scope before assessing its fit and assigning local Work.
     properties = schema["properties"]
-    first = [name for name in ("responsibility_decisions", "activities") if name in properties]
+    first = ("plan_relation", "responsibility_decisions", "activities")
     schema["properties"] = {
         **{name: properties[name] for name in first},
         **{key: value for key, value in properties.items() if key not in first},
@@ -2626,6 +2626,7 @@ def fast_streaming_advance_response_schema(
     situation_source_refs: list[str] | None = None,
     fact_sources: PlannerFactSources | None = None,
     trusted_target_ref: str = "",
+    suppress_new_communicative: bool = False,
 ) -> dict[str, Any]:
     """One complete Work result; independent SC owns communication latency."""
     schema = fast_advance_response_schema(
@@ -2633,9 +2634,14 @@ def fast_streaming_advance_response_schema(
         meaning_uncertainties=meaning_uncertainties, source_token_refs=source_token_refs,
         original_user_text=original_user_text, situation_source_refs=situation_source_refs,
         trusted_target_ref=trusted_target_ref, fact_sources=fact_sources,
+        suppress_new_communicative=suppress_new_communicative,
     )
     compiled = _ollama_streaming_schema(schema, retain_value_constraints=True)
     compiled["title"] = "FastPlannerWorkAdvanceOutput"
+    # Basalt emits optional properties after the required ones. The new primary
+    # generation must choose its scope before the Work decision. Persisted
+    # advances with no scope field still have their original exact meaning.
+    compiled["required"].append("plan_relation")
     # Share grounded provenance before multiplying decision/count states.
     share_planner_source_contracts(compiled)
     # Streaming Fast is the latency-critical provisional Work pass. One
@@ -2648,12 +2654,17 @@ def fast_streaming_advance_response_schema(
         retained_bound = int(activities.get("maxItems", 24))
         fast_bound = max(1, len(responsibility_refs)) * 5
         activities["maxItems"] = min(retained_bound, fast_bound)
+        # One assignment may combine effects. Let the same Planner summarize
+        # them before native decoding commits to an exact Activity count.
+        after = _AFTER_ACTIVITIES
+        if capabilities and len(responsibility_refs) == 1 and not suppress_new_communicative:
+            after = after - {"reason_summary"}
         compiled["properties"] = {
             **{name: value for name, value in compiled["properties"].items() if name != "activities"
-               and name not in _AFTER_ACTIVITIES},
+               and name not in after},
             "activity_count": {"type": "integer", "minimum": 0, "maximum": activities["maxItems"]},
             "activities": activities,
-            **{name: value for name, value in compiled["properties"].items() if name in _AFTER_ACTIVITIES},
+            **{name: value for name, value in compiled["properties"].items() if name in after},
         }
         compiled["required"] = [*compiled.get("required", []), "activity_count"]
     # Native decoders do not enforce the conditional allOf contract. Keep that
@@ -2664,6 +2675,8 @@ def fast_streaming_advance_response_schema(
         state.pop("allOf", None)
         properties = state["properties"]
         properties["disposition"] = {"type": "string", "enum": [disposition]}
+        if disposition not in {"execute", "mixed"}:
+            properties["plan_relation"] = {"type": "string", "const": "exact"}
         if disposition in {"execute", "mixed", "respond"}:
             properties["coverage"] = {"type": "string", "enum": ["complete"]}
             # Every Work state carries at least one Activity (limitations are decisions).
@@ -2703,6 +2716,21 @@ def fast_streaming_advance_response_schema(
         variant for state in states for variant in _response_decision_states(state)
     ])
     native_communication_parallel_contract(compiled, capabilities or [])
+    if suppress_new_communicative:
+        # The model can close a completed motor Activity before declaring the
+        # list length. A count argument belongs to its provider invocation.
+        for state in [compiled, *compiled["oneOf"]]:
+            fields = state["properties"]
+            count = fields.pop("activity_count")
+            ordered = {}
+            for name, value in fields.items():
+                ordered[name] = value
+                if name == "activities":
+                    ordered["activity_count"] = count
+            state["properties"] = ordered
+            required = state["required"]
+            required.remove("activity_count")
+            required.insert(required.index("activities") + 1, "activity_count")
     _responsibility_refs_first(compiled)
     return compiled
 
@@ -2802,6 +2830,10 @@ def _exact_activity_count_states(states: list[dict[str, Any]]) -> list[dict[str,
                     if shared is None:
                         continue
                     ordered["activities"] = {**ordered["activities"], "items": shared}
+                if placement:
+                    # All positions are in prefixItems. An open item schema is
+                    # unreachable here, but Basalt can apply it to position zero.
+                    ordered["activities"]["items"] = False
                 exact.append({**state, "properties": ordered,
                               "required": required if "activity_count" in required else [*required, "activity_count"]})
     return exact
@@ -2931,6 +2963,29 @@ _DECISION_ROLES = {"work": {"capability", "complete_response"}, "answer": {"comp
                    "clarify": {"clarification"}, "unavailable": set()}
 
 
+def _mixed_decision_branches(contract: dict[str, Any]) -> list[dict[str, Any]]:
+    """Partition by the first change of disposition without multiplying Activity states."""
+    choices = contract["properties"]
+    variants = []
+    for first in _STATE_DECISION.values():
+        for pivot in range(1, len(choices)):
+            fields = {}
+            for index, (ref, choice) in enumerate(choices.items()):
+                if index > pivot:
+                    fields[ref] = choice
+                    continue
+                kept = [
+                    branch for branch in choice.get("oneOf", [choice])
+                    if (branch["properties"]["decision"]["enum"][0] in first) == (index < pivot)
+                ]
+                if not kept:
+                    break
+                fields[ref] = kept[0] if len(kept) == 1 else {"oneOf": kept}
+            else:
+                variants.append({**contract, "properties": fields})
+    return variants
+
+
 def _mixed_limitation_states(state: dict[str, Any], responsibility_refs: list[str]) -> list[dict[str, Any]]:
     """A mixed decision is made before Activities, which then serve only what it decided.
 
@@ -2938,7 +2993,7 @@ def _mixed_limitation_states(state: dict[str, Any], responsibility_refs: list[st
     offered only for the Responsibility whose decision it realizes; with three, one
     state per set of ``unavailable`` Responsibilities keeps Activities off them. Live
     2026-10-12 (wave + coffee): coffee was decided unavailable, then given a
-    clarification, and Host rejected the whole turn. Two decisions are mixed only when
+    clarification, and Host rejected the whole turn. Decisions are mixed only when
     their dispositions differ (live 2026-10-27: "I have a headache. Can I take some of
     grandpa's pills?" decided answer and answer_from_perception, both respond, under
     mixed; Host rejected the turn). Larger turns keep one mixed state and Host keeps
@@ -2981,6 +3036,18 @@ def _mixed_limitation_states(state: dict[str, Any], responsibility_refs: list[st
         else:
             stage = copy.deepcopy(state)
             stage["properties"]["responsibility_decisions"]["properties"] = decided
+            # Without a fixed limitation the remaining alternatives include
+            # uniform answers, Work or clarification. Keep just the disjoint
+            # mixed combinations while sharing the Activity/count contracts.
+            if not any(assignment.values()):
+                contract = stage["properties"]["responsibility_decisions"]
+                contract["oneOf"] = _mixed_decision_branches(contract)
+                if not contract["oneOf"]:
+                    continue
+            # A mixed answer and limitation can have speech but no proposed
+            # Work. Such a decision has no executable alternative to confirm.
+            if "work" not in _state_decisions(stage["properties"]):
+                stage["properties"]["plan_relation"] = {"type": "string", "const": "exact"}
             items = stage["properties"]["activities"]["items"]
             kept_items = []
             for item in items.get("oneOf", [items]):

@@ -8,6 +8,48 @@ from orchestrator.runtime.playback_delivery import PlaybackDeliveryLifecycle
 
 
 class PlaybackDeliveryLifecycleTests(unittest.IsolatedAsyncioTestCase):
+    async def test_later_chunks_wait_for_their_turn_before_their_timeout_starts(self) -> None:
+        lifecycle = PlaybackDeliveryLifecycle()
+        orders = [0, 1, 2]
+        event = lifecycle.register_turn_speech_event(
+            session_id="story", generation=0, orders=orders, normalized_text="A short story.",
+            stage="interpretation", purpose="answer",
+        )
+        receipt = {"generation": 0, "orders": orders, "speech_event_id": event["event_id"]}
+        waiting = []
+        entered = [asyncio.Event() for _ in orders]
+        original_wait = lifecycle.wait_for_playback_release
+
+        async def observe_wait(**kwargs):
+            order = kwargs["order"]
+            waiting.append(order)
+            entered[order].set()
+            return await original_wait(**kwargs)
+
+        with mock.patch.object(lifecycle, "wait_for_playback_release", side_effect=observe_wait):
+            delivery = asyncio.create_task(lifecycle.wait_for_speech_completion("story", receipt, timeout_s=1))
+            for order in orders:
+                await asyncio.wait_for(entered[order].wait(), timeout=1)
+                self.assertEqual(waiting, orders[:order + 1])
+                lifecycle.complete_turn_speech_order(
+                    generation=0, order=order, session_id="story", completed=True, reason="playback_end",
+                )
+                lifecycle.resolve_playback_release_waiter(
+                    generation=0, order=order, session_id="story", reason="playback_end",
+                )
+            self.assertTrue(await delivery)
+
+    async def test_missing_final_chunk_does_not_qualify_playback(self) -> None:
+        lifecycle = PlaybackDeliveryLifecycle()
+        event = lifecycle.register_turn_speech_event(
+            session_id="story", generation=0, orders=[0, 1], normalized_text="A short story.",
+            stage="interpretation", purpose="answer",
+        )
+        lifecycle.complete_turn_speech_order(generation=0, order=0, session_id="story", completed=True, reason="playback_end")
+        lifecycle.resolve_playback_release_waiter(generation=0, order=0, session_id="story", reason="playback_end")
+        receipt = {"generation": 0, "orders": [0, 1], "speech_event_id": event["event_id"]}
+        self.assertFalse(await lifecycle.wait_for_speech_completion("story", receipt, timeout_s=0.001))
+
     async def test_speech_is_delivered_only_after_playback_completes(self) -> None:
         lifecycle = PlaybackDeliveryLifecycle()
         lifecycle.create_playback_start_waiter(

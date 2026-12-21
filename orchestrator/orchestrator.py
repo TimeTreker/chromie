@@ -412,10 +412,7 @@ class VoiceAssistant:
             self.interaction_runtime
         )
         self.cognitive_gateway = CognitiveGateway()
-        self.interaction_runtime.runtime.goal_state_provider = lambda: [
-            *self.conversation_state.active_goal_snapshots(),
-            *self.conversation_state.recent_goal_snapshots(),
-        ]
+        self.interaction_runtime.runtime.goal_state_provider = self.conversation_state.runtime_goal_snapshots
         self.cognitive_runtime = GoalDrivenRuntimeCoordinator(
             agent_client=self.agent_client,
             adapter=CanonicalPlanRuntimeAdapter(
@@ -1397,6 +1394,7 @@ class VoiceAssistant:
         failure_stage: str | None = None,
         failure_class: str | None = None,
         failure_error: str | None = None,
+        execution_status: str | None = None,
     ) -> InteractionResponse:
         return cognitive_outcome_host.cognitive_core_exception_safe_response(
             self,
@@ -1405,6 +1403,7 @@ class VoiceAssistant:
             failure_stage=failure_stage,
             failure_class=failure_class,
             failure_error=failure_error,
+            execution_status=execution_status,
         )
 
     @staticmethod

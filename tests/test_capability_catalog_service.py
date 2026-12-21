@@ -218,6 +218,40 @@ def _registry_with_planning_tool() -> CapabilityRegistry:
 
 
 class CapabilityCatalogServiceTests(unittest.IsolatedAsyncioTestCase):
+    async def test_permissions_and_limits_survive_planner_and_social_projections(self) -> None:
+        from agent.app.planner_context import auxiliary_social_capability_payloads, fast_capability_payload
+        from agent.app.planner_prompt import (
+            fast_advance_semantic_capability_projection,
+            fast_advance_streaming_capability_prompt_projection,
+        )
+
+        detail = "Bounded orientation. " * 10 + "The target can become unavailable."
+        limits = {"preconditions": ["stable_balance"], "fallback": "hold",
+                  "locomotion_envelope": {"max_abs_head_yaw_rad_during_locomotion": 0.18}}
+        offer = {
+            "skill_id": "orient", "description": detail, "when_not_to_use": "No continuous tracking.",
+            "when_to_use": detail,
+            "parameters_schema": {"type": "object", "properties": {}},
+            "can_run_parallel": True, "resource_claims": ["body.head_pose"],
+            "exclusive_group": "orientation", "execution_constraints": limits,
+            "metadata": {"behavior_domains": ["social_attention", "orientation"]},
+            "notes": "provider-internal information",
+        }
+        catalog = CapabilityCatalog(_registry(), live_invoker=_SequenceInvoker([{"skills": [offer]}]))
+        item = await catalog.get_capability("soridormi.orient")
+        assert item is not None
+        payload = [fast_capability_payload(item)]
+        streamed, = fast_advance_streaming_capability_prompt_projection(payload)
+        returning, = fast_advance_semantic_capability_projection(payload)
+        social, = auxiliary_social_capability_payloads([item])
+        for entry in (streamed, returning, social):
+            self.assertEqual(entry["description"], detail)
+            self.assertEqual(entry["execution_constraints"], limits)
+            self.assertEqual(entry["exclusive_group"], "orientation")
+            self.assertEqual(entry.get("hints", entry)["when_not_to_use"], offer["when_not_to_use"])
+            self.assertEqual(str(entry).count(detail), 1)
+            self.assertNotIn("provider-internal", str(entry))
+
 
     async def test_concurrent_readers_wait_for_complete_provider_snapshot(self) -> None:
         for fail in (False, True):
@@ -651,6 +685,23 @@ class CapabilityCatalogServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("tool", weather.tags)
         self.assertEqual(weather.prompt_tier, "common")
         self.assertEqual(weather.hints.get("tool_name"), "weather")
+        from agent.app.planner_context import fast_capability_payload
+        from agent.app.planner_prompt import (
+            fast_advance_semantic_capability_projection,
+            fast_advance_streaming_capability_prompt_projection,
+        )
+
+        for project in (fast_advance_streaming_capability_prompt_projection,
+                        fast_advance_semantic_capability_projection):
+            entry, = project([fast_capability_payload(weather)])
+            fields = entry.get("hints", entry)["semantic_scope"]["measurements_by_scope"]
+            self.assertIn("wind_speed_kmh", fields["current"])
+            self.assertNotIn("wind_speed_kmh", fields["period"])
+            self.assertIn("precipitation_probability_max", fields["period"])
+            self.assertNotIn("humidity", str(fields))
+            schema = registry.get_tool(weather.capability_id).output_schema["properties"]
+            self.assertLessEqual(set(fields["current"] + fields["day"]), set(schema))
+            self.assertLessEqual(set(fields["period"]), set(schema["forecast_period"]["properties"]))
         self.assertTrue(weather.idempotent)
         self.assertTrue(weather.side_effect_free)
 

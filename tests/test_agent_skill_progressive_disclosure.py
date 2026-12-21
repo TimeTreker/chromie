@@ -6,6 +6,8 @@ import unittest
 from agent.app.agent_skills.disclosure import (
     AgentSkillDisclosureService,
     AgentSkillProgressiveDisclosureCoordinator,
+    without_caller_disclosure,
+    build_agent_skill_selection_request,
 )
 from agent.app.agent_skills.loader import AgentSkillRegistry
 from shared.chromie_contracts.agent_skill import AgentSkillProjectionName
@@ -31,6 +33,12 @@ class PlannerDisclosureTopologyTests(unittest.TestCase):
             text="Will it rain?",
             language="en-US",
         )
+        request.context["agent_skill_disclosure"] = {"projections": [{"content": "caller text"}]}
+        request.context["recent_goal_snapshots"] = [{"goal_id": "old", "description": "old task"}]
+        self.assertNotIn("agent_skill_disclosure", without_caller_disclosure(request).context)
+        self.assertIn("agent_skill_disclosure", request.context)
+        selection = build_agent_skill_selection_request(request, agent_role="fast_planner")
+        self.assertEqual(selection.goals, ())
 
         prepared, disclosure = asyncio.run(
             coordinator.prepare_agent_request(request, "fast_planner")

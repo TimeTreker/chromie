@@ -363,7 +363,12 @@ They are requirements, not new runtime modules, managers, DTOs, or execution sta
   of the same Planner role, not another semantic owner (owner amendment 2026-10-10).
   The Planner has no deeper pass. A Responsibility the Planner cannot fulfil now
   is an honest `unavailable` outcome naming what is missing, beside its siblings' Work; a
-  structurally invalid Plan fails closed. Need-first search may load any contract the
+  structurally invalid Plan fails closed. When the person asks for effects together
+  and only a useful subset is available, the Planner can propose that subset as
+  an alternative. Social Cognition explains the unavailable effect and asks
+  whether to perform the proposed remainder. Runtime holds all proposed Work
+  until the person accepts its exact scope. Refusal or expiry releases no Work.
+  Need-first search may load any contract the
   Planner did not see, including one the Goal applicability filter hid, so a composition
   such as a forecast read before a conditional action stays one Planner decision.
   Comparing, reusing, cancelling,

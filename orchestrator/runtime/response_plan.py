@@ -311,7 +311,9 @@ def build_social_interaction_response(
     memory_updates: list[dict[str, Any]] = [{"type": "memory_entry", "value": {
         "kind": "preference", "scope": "session", "text": item.text, "confidence": 0.9,
     }} for item in result.preference_memory_candidates]
-    if result.personal_fact is not None and result.personal_fact.stated:
+    # Updates require the original speaker, active record version and playback
+    # receipt. They cannot also travel through unversioned response metadata.
+    if result.personal_fact is not None and result.personal_fact.stated and not result.personal_fact.update:
         memory_updates.append({"type": "personal_fact", "key": result.personal_fact.key,
                                "text": result.personal_fact.text})
     return InteractionResponse(

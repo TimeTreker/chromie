@@ -253,8 +253,8 @@ extract_llm_call_evidence \
 
 ps -ef > "$WORK/processes.txt" 2>&1 || true
 ss -ltnp > "$WORK/listening_ports.txt" 2>&1 || true
-curl -fsS http://127.0.0.1:8092/health > "$WORK/agent_health.json" 2>/dev/null || true
-curl -fsS http://127.0.0.1:8092/openapi.json > "$WORK/openapi.json" 2>/dev/null || true
+curl -fsS --max-time 5 http://127.0.0.1:8092/health > "$WORK/agent_health.json" 2>"$WORK/agent_health.stderr" || true
+curl -fsS --max-time 5 http://127.0.0.1:8092/openapi.json > "$WORK/openapi.json" 2>"$WORK/openapi.stderr" || true
 
 {
   for file in \

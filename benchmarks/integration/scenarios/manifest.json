@@ -1,18 +1,18 @@
 {
   "schema_version": 1,
-  "frozen_on": "2026-11-12",
+  "frozen_on": "2026-12-20",
   "author_model": "gpt-6-astra",
   "reference_kind": "assistant-authored and contract-reviewed, not independent ground truth",
   "independent_review": false,
   "model_ability_evaluated": false,
   "case_sha256": {
     "workflow-cancellation.json": "950bef44e92950ff59e020ef8f7909048060404a7fa944c8ca22474e73258e85",
-    "workflow-conditional-dry.json": "f82d9ed5cc16339547aeb95adf9ef06f8b1282181f0c4d245090273b3df0e2d2",
-    "workflow-conditional-rain.json": "3c63a834482ec8b8af2923c12a576f7fc9ff86ba5af3df58bb352922f50d4bf9",
+    "workflow-conditional-dry.json": "9da49a88abe447e0542bec6fba77aec9f98014ea699e2505116fd33c5f2a650d",
+    "workflow-conditional-rain.json": "175c2d1168be2b07e842a810bbdf01a2678f1837ac7d4c207e91615e7c5bd9e8",
     "workflow-delayed.json": "322960330cf3c25a0b484dc654ed17590f528719555586ac656a794eb0ae6c15",
     "workflow-normal.json": "286ad1a9e0ba4d4f5e8fd5a71356a2af56d3e09bcd1db8788bad101a6e71048f"
   },
-  "freeze_revision": 53,
-  "freeze_note": "Request-only freeze53 after native greeting/dance baseline: expose the existing no-present-Work respond guard in native Schema; preserve explicit canonical future conditions. Add one generic primary output-format clarification: no ability is [], whereas closest_loaded=none is a real unmet ability. No user-phrase routing, model/budget/transport change, reference-output/input/provider/target/split change or additional semantic call. All 6000 Schema-only authoring captures retained; deterministic guide substitution is checked against exact old messages and then requires a new strict current-source replay. Native two-case probes and pinned XGrammar prove focused output/grammar behavior only, not full native, physical or release qualification. Freeze52 and both failed native cohorts remain retained locally.",
+  "freeze_revision": 54,
+  "freeze_note": "Evidence re-entry now includes the declared exclusive group, execution constraints, scope mismatch policy and completion evidence. Only request facts for available new Work changed. Each addition was checked against the existing catalog and the Planner projection. User inputs, Goals, model replies, provider data, assertions and splits remain unchanged. This offline reference does not measure model ability.",
   "migration": "Work-only contracts and separate SC fixtures; unchanged expectations, complete request recapture."
 }

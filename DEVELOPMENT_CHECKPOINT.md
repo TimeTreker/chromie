@@ -9,7 +9,57 @@ The current focus remains Goal-driven single-authority architecture.
 
 ## Pluggable inference runtime on the SC branch
 
-This branch includes the evaluated runtime from `1d1788def`. The RTX 5090 startup profile routes primary interpretation and warmup to Basalt 0.7.1 with Gemma 4 12B FP8. Deep interpretation and the remaining roles use SGLang. The startup cherry-pick preserves this branch’s role prompt and response Schema. The frozen semantic and citation adjudication passed 23/23 in each of two rounds at 2.638 s and 2.639 s median, with 9/16 context controls passed. The explicit outcome Qwen candidate passed 21/23 and 12/16 respectively. Preserve the role prompt and retain the original packets and receipts. The main-based isolated startup completed a real Basalt warmup. Whole-turn latency on the shared RTX 5090, all-role qualification and physical voice evidence remain open. The [five runtime issues](ROADMAP.md#pluggable-inference-runtime) remain independent of the everyday delivery line.
+This branch includes the evaluated runtime from `1d1788def`. The RTX 5090 working startup profile routes every cognitive role and warmup to one two-slot Basalt 0.7.1 service running Gemma 4 12B FP8. The startup cherry-pick preserves this branch’s role prompt and response Schema. The frozen semantic and citation adjudication passed 23/23 in each of two rounds at 2.638 s and 2.639 s median, with 9/16 context controls passed. The explicit outcome Qwen candidate passed 21/23 and 12/16 respectively. Retain the historical prompt, packets and receipts with that result. The main-based isolated startup completed a real Basalt warmup. Seven paired simulator cases measured whole-turn latency on the shared RTX 5090. Cognitive qualification and physical voice evidence remain open. The [five runtime issues](ROADMAP.md#pluggable-inference-runtime) remain independent of the everyday delivery line.
+For Basalt's bounded positional literal arrays, the adapter expresses each permitted
+length as a closed tuple. The role schema remains the validation authority.
+Two frozen Planner replays and the focused joke-before-wave simulator turn passed.
+The SC prompt now distinguishes replay of an existing same-turn question from a distinct act.
+The Basalt adapter also preserves required members of bounded string arrays in any order.
+The working SC branch retains two-slot Basalt with Gemma 4 12B. Muted turns
+preserve requested physical work. For two assigned outcomes the primary
+Planner now considers both before placing speech relative to Work. The live
+observer checks every linked task playback interval against the matching
+execution receipt. Acknowledgements, incomplete playback and gaps between
+spoken chunks cannot satisfy the temporal contract.
+
+Independent episodes on the local MuJoCo fixture now start at a verified
+pose. Host teardown releases its sustained attention run. A refused
+pre-dispatch action has a zero-length decision interval. The primary
+Planner summarizes a single assignment before fixing the activity count,
+and SC selects the message count for one completed result even when it
+has several receipts. The dedicated pair and strict cohort both completed
+the three-second gaze and two blinks concurrently without waving.
+
+The 285-case diagnostic used the same frozen inputs, two slots on each
+side, unchanged weights and isolated scene resets. Agent `52ab186c6012`
+completed 21 focused cases followed by an independent 285. Strict results
+were 15/21 and 195/285 against 17/21 and 211/285 on `149a361c79b6`.
+There were 20 hard failures. No interrupted cases contributed to either run.
+
+See the [handoff](HANDOFF.md#current-snapshot).
+
+Reusing identical slot choices
+in the Planner cut native timing-contract construction from 25.33 to 1.29 seconds
+on the reconstructed three-responsibility workload. The original and repaired
+requests produced identical contract and wire bytes. This measures CPU
+construction. The [handoff](HANDOFF.md#current-snapshot) tracks live outcomes.
+
+For a simultaneous request with a useful but incomplete physical alternative,
+the approved behavior is to explain the unavailable effect and ask about
+performing the remainder. A proposed walk must stay pending until the person
+agrees. The branch connects the primary Planner output to the existing
+scope-bound Host authorization. The revised live scenarios require the pending
+request IDs, speech, and safe idle. The original paired fixtures remain frozen.
+
+The Host now waits for each ordered chunk to release the speaker before timing the next. A 48.56 s captured seven-chunk story previously exceeded the single shared wait despite ongoing playback. Focused replay qualifies all chunks on the exact attempt and still withholds completion on a stalled chunk. A fresh simulator story (4bc3950f) played all ten narrative chunks with no failure notice and ended idle.
+
+On replay, eleven retained observations with zero scheduled and zero played speech had counted a test notice as completed. The acceptance observer now requires recorded playback or a correlated successful speech receipt in older evidence without a playback log.
+
+Two additional main follow-ups rejected a Social Cognition request on a character
+estimate. Replaying the complete messages with the deployed pack's tokenizer
+and chat template placed both within the 65,536-token budget. The adapter checks
+the serving count and both limits before admitting an estimated overflow. The canonical local gate including 4,529 regressions and 177 benchmark tests passed.
+
 The owner's five-layer diagram is embedded in the [Charter](docs/PROJECT_CHARTER.md#pluggable-inference-runtime).
 The runtime resolves the logical model and its declared execution capabilities before dispatch. It owns request admission, the lifecycle and receipts. Each role still owns the
 meaning of its output. Keep model, inputs, role budgets and adjudication fixed
@@ -21,81 +71,92 @@ observed identities and verification commands.
 
 ## Active Issue — everyday live-cohort root-cause repairs
 
-The working SC changes from reference `adf1c0a9d` now follow the Basalt startup cherry-pick `c97c68081`. Preserve WHAT-only UMI,
-Goal identity, Planner ownership of Work, SC wording and all 28 role budgets.
-
-Ingress SC can propose a lasting fact in its primary call. If a formal same-turn
-reply supersedes unheard ingress speech, Host can keep that proposal after verified
-playback for the original person. The C81 live replay persisted the allergy and
-retrieved its exact record in the next conversation. Both previous arms missed it.
-The close-summary experiment remains separate (16/19 profile decisions, zero
-usable summary bodies). With the same Gemma model and budgets, simulator user outcomes were 97/128 complete (main 94, selected 103) and 1/6 on the separate daily holdouts (both references 2/6). Both strict runs stopped at a service failure; diagnostic reruns covered the remaining inputs. The original ten inputs received terminal updates, although the final food question still got an inventory. On eight new two-turn holdouts main delivered 6/8 and this working candidate 3/8. An additional 64 evaluation-only cases passed local discovery (184 daily fixtures in the working tree, including the six separately retained holdouts); those 64 have no paired live score. The original Agent image was restored and all six evaluation services stopped.
+Keep Goal-driven single-authority ownership, the 28 role budgets and the
+owner-approved memory lifecycle. Preserve the current interpretation of
+WHAT, Goal identity, Planner ownership of Work and SC ownership of wording.
+The personal record belongs to the current speaker. The Host checks the
+record identity, version, source evidence and delivery before applying a
+proposal. The [memory lifecycle](docs/MEMORY_EXTRACTION.md) keeps at most
+eight events per retained record, each with an operation and the Host
+commit time. A correction keeps the replacement. A withdrawal removes
+the former key and content. A later voluntary fact has a separate identity.
 
 ## Resume point — Planner grounding and cross-session safety
 
-Retain the 103/128 feature (main 94/128). The exact-record citation experiment
-scored 95/128. The later receipt and concurrent-work experiment scored
-97/128 and 1/6 on the separate holdout. The original replay delivered
-one water bottle and one milk bottle and answered the follow-up. It still
-gave two milk delivery notices. Neither candidate was selected.
+Previously two open Goals restored withdrawn content even when the
+profile no longer included it. The Host now filters the original and
+update source turns in task retention, history, discourse and model
+projections. Runtime still sees the original work for cancellation and
+version checks. Filtering a shared source may hide unrelated details in
+that turn. Per-file replacement cannot guarantee cross-file crash atomicity.
+These protections apply to application memory. Keep private traces separate.
 
-In C81, ingress SC received the original allergy statement and omitted the
-fact. Host superseded that ingress result. Formal SC promised to remember,
-then on a later session endorsed eating a peanut cookie without relevant
-evidence. Repair fact capture, persistence, retrieval and user-facing
-uncertainty separately. Keep current authority and budgets while this issue
-is open. Four object/property negative controls support independent review of
-24 synthetic Planner pilot references. No examples are approved for training.
+Primary and deep interpretation now put the current source and its
+citations before contextual material, independent of envelope presence.
+The existing guidance on one person's update and its privacy condition
+stays immediately before responsibility construction. The first-turn
+layout matches the 211/285 reference. The active profile guidance position
+differs from that reference. Retain both the gesture omissions and the
+memory grouping failures as controls. SC can quote a short replacement exactly. At delivery
+it distinguishes the current withdrawal from a later question using
+the projected event source. Planner grounds accepted work separately
+from possible offers. Its ordered dependencies and alternatives have
+tighter constraints. The Basalt adapter shares repeated definitions after
+tuple lowering. No additional model decision or training was introduced.
 
-Across the 164 matched SC ingress requests, 79 that main answered directly
-triggered deeper social reasoning on the previous feature. Two changed in the
-opposite direction and seven deepened on both. All 86 deeper calls ultimately
-chose to communicate. Only eight of the 20 turns with repeated speech also had
-deep deliberation. Planner creating a formal reply for a pure action and SC
-reopening already expressed content on work and evidence callbacks explained
-the duplicate deliveries. Separate activity IDs reached actual playback.
+SC and the Host preserved the current name, two habitual preferences
+and a dated withdrawal without the withdrawn value in both simulator
+runs. The 40 fresh requests had the right speaker record. The separate
+consecutive correction probe predates this revision. The first reply
+in 271 overpromised. In 274 value review was missing in both runs and
+only the focused answer recommended an adult.
 
-The evaluated prompts put routine receipt guidance beside the primary decision,
-compare each result with delivered speech and qualify the existing Planner
-response count instruction. All nine historical deep receipt probes moved to a
-valid single-call response. The fixed compound Planner cases retained their
-information needs. The same four simulator cases had zero deep calls and zero
-exact duplicate cases, but one focused shake failed despite succeeding on the
-complete run. An extra change to ability-fit wording inverted two real shake
-inputs in opposite directions and was rejected.
+Soridormi preserves zero forward velocity and declares integer repetition
+counts. Its live catalog supplies preconditions, limits and resource facts
+to the Planner and eligible SC projections. The Host supplies attention
+limits. Weather measurements distinguish observation and forecast. No
+new semantic decision or model invocation was added. Reviewed offline
+request freeze 54 retains the existing reference answers and assertions.
+Chromie's canonical local gate and all 45 Level A checks passed after
+that refresh. Local verification leaves the simulator failures open.
 
-The common run delivered 103/128 against 99 on the previous feature and 94 on
-main. All 164 SC ingress decisions communicated without deepening. Seven cases
-still repeated delivered text and routine waiting openers increased. The
-original text conversation delivered water after a hunger request and its final
-follow-up failed validation. Five previously passing common cases regressed. The
-extension fell from 46 to 40 complete. The owner approved delivery on the diagnostic
-feature branch. Use its parent `83970ef7b` for the 99/128 comparison.
-The extra suite required a separate same-source run for 64 preflight-blocked
-cases after a long episode timed out. Use the receipts and known failures in
-[Handoff](HANDOFF.md) before spending another live run.
+Review of the 36 strict losses identified five rejected substitutions
+among six full-run timing conflicts. The untested SC revision binds
+the existing fitting ability requirement to the providers admitted by each
+native timing alternative. The Host retains its per-action identity check.
+All 45 full-run Evidence re-entries had zero method candidates. Neither
+full run showed a passive method projection. The selection view can now
+use verified acquisition scope from the same Goal's provider. The original
+Goal remains intact and the model decides whether to use a method.
 
-Six additional everyday Core cases retain their public source, original evaluation dialogue and
-semantic criteria. Keep this holdout separate from training and the historical common 128.
-Its six-case diagnostic result is 2/6 on the feature and 2/6 on main. The cinema
-case stopped the feature's first aggregate during speech delivery. The remaining cases
-ran separately under the same model and budgets. See Handoff for per-case receipts.
+The nine matching UMI outputs also had matching GA outputs. Five plans
+listed ordinary speech as missing and three changed the selected movement,
+including two in both groups. The other failures involved a read-dependent
+answer, a proposed unobserved object and a claimed search service. The
+current assignment separates built-in speech from external needs without
+duplicating provider constraints. SC now receives a bounded copy of the
+current question with its receipts or the Planner's limitation facts.
+The GPU was occupied before startup. All gate results predate these edits.
+Resume from the SC delivery commit following `43194eefd` that contains
+this checkpoint, the status and the handoff. The nine-case comparison
+remains pending. The adjacent Soridormi provider changes are local and
+their separate identity must be checked before using the previous setup.
+The candidate is unqualified. The provider suite also retains a Dockerfile
+assertion failure reproduced on clean `a49a87f`. The six dedicated services
+are stopped. Retain the single debug bundle and both isolated score sets.
 
-The protected store now preserves two people's records with the same attribute, rechecks the
-disk when managers share the file, respects the requester when forgetting, and rolls back
-failed writes. Three new reproductions failed before the fix. All 14 profile tests passed
-on the delivery branch, including a fourth check for retained legacy identifiers. Existing schema-version-1
-entries retain their original identifiers. The approved close-time experiment remains
-outside the runtime. Its fixed native outputs gave correct profile contents in 16/19 cases,
-but the model marked every overview private. Honouring that output withheld every
-substantive summary. Hapi survived a restart and remained visible only to the bound speaker.
+Follow the [evidence](HANDOFF.md#retained-evidence),
+[current open work](docs/STATUS.md#current-open-work) and
+[resume commands](HANDOFF.md#resume-and-verify).
 
 ## Owner decisions in force
 
 - One close-time summary may recover a missed enduring self-fact from the original user
   utterance. Validate this independently, retain provenance and respect withdrawals.
 - Keep complete WHAT-only UMI, Planner HOW/Skills, SC expression and model/budgets/rules.
-  Branch-only diagnostic commit/push is authorized; never merge Main without approval.
+  The owner requested a commit and push to the SC feature branch before
+  testing. The nine-case check requires an idle GPU. Broader tests remain
+  paused. No training, merge to main or release.
 - Pure action demonstrations are functional tests and remain in Smoke; artificial
   compound/ordering probes remain functional Core. Daily scenes need plausible life
   or communication motivation. Do not remove failed cases to raise reported quality.

@@ -194,7 +194,7 @@ class Settings(BaseModel):
     ollama_url: str = Field(default_factory=lambda: os.getenv("AGENT_OLLAMA_URL") or os.getenv("OLLAMA_URL") or "http://chromie-llm:11434")
     model: str = Field(default_factory=lambda: os.getenv("AGENT_MODEL") or os.getenv("OLLAMA_MODEL") or "gemma4:e2b")
     timeout_ms: int = Field(default_factory=lambda: int(os.getenv("AGENT_TIMEOUT_MS") or os.getenv("OLLAMA_TIMEOUT_MS") or "30000"))
-    llm_provider: Literal["ollama", "sglang", "anthropic", "openai"] = Field(
+    llm_provider: Literal["ollama", "sglang", "basalt", "anthropic", "openai"] = Field(
         default_factory=lambda: os.getenv("AGENT_LLM_PROVIDER", "ollama").strip().casefold() or "ollama"
     )
     anthropic: AnthropicProviderSettings = Field(default_factory=AnthropicProviderSettings)
@@ -573,6 +573,14 @@ class Settings(BaseModel):
     environment: dict[str, str] = Field(default_factory=lambda: dict(os.environ), exclude=True, repr=False)
     mode: Literal["runtime"] = "runtime"
 
+    @model_validator(mode="after")
+    def require_basalt_binding(self) -> "Settings":
+        if self.llm_provider == "basalt":
+            default = self.inference.resolve_model("*")
+            if default is None or default.backend.name != "basalt":
+                raise ValueError("Basalt startup requires a wildcard Basalt model in AGENT_INFERENCE_CONFIG")
+        return self
+
     @property
     def remote_inference(self) -> bool:
         local_hosts = {"localhost", "127.0.0.1", "::1", "chromie-llm", "chromie-basalt", "host.docker.internal"}
@@ -593,7 +601,7 @@ class Settings(BaseModel):
 
 class UserMeaningInterpreterSettings(BaseModel):
     ollama_url: str = Field(default_factory=lambda: os.getenv("AGENT_USER_MEANING_INTERPRETER_OLLAMA_URL", "http://chromie-llm:11434"))
-    inference_provider: Literal["ollama", "sglang", "anthropic", "openai"] = Field(
+    inference_provider: Literal["ollama", "sglang", "basalt", "anthropic", "openai"] = Field(
         default_factory=lambda: os.getenv("AGENT_LLM_PROVIDER", "ollama").strip().casefold() or "ollama"
     )
     anthropic: AnthropicProviderSettings = Field(default_factory=AnthropicProviderSettings)

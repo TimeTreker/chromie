@@ -16,7 +16,7 @@ from ...clients.model_client_factory import warm_model_client
 from ...inference_compute import user_meaning_interpreter_compute_class
 from ...settings import agent_service_settings
 
-from shared.chromie_contracts.memory import role_memory_context
+from shared.chromie_contracts.memory import role_memory_context, role_memory_entries
 
 from shared.chromie_contracts.user_turn import user_turn_source_span_schema, user_turn_source_tokens
 
@@ -549,7 +549,10 @@ def _applied_output_stop(request: UserMeaningInterpretationRequest) -> str:
         "Protective control already applied (trusted Host fact, not a request): "
         f"{json.dumps(control, separators=(',', ':'))}. Chromie has already gone quiet as asked: the "
         "deterministic control fulfils the request to stop talking or be quiet, so no Responsibility restates it. "
-        "Interpret only what else the expression asks; zero Responsibilities is valid.\n\n"
+        "Interpret what remains after the output stop. If nothing else is requested, zero Responsibilities "
+        "is valid. For each remaining requested effect, decide who must act on it: if choosing or executing "
+        "Work is needed, request planner with that Responsibility ref. Keeping speech off does not fulfill "
+        "a separate task. An explanation of why silence is wanted is context, not a task.\n\n"
     )
 
 
@@ -641,13 +644,37 @@ class UserMeaningInterpreter:
             "Planner owns time conversion and activation planning.\n"
             if clock is not None else ""
         )
+        # Count independent requests on the admitted source. A timestamp alone
+        # supplies timing context, and a fulfilled output stop is never a task.
+        applied_stop = _applied_output_stop(request)
+        personal_change = (
+            "A single change to one personal fact is ONE outcome. Keep the person's explanation, "
+            "restatement or privacy boundary together with that change in one Responsibility, "
+            "citing the whole request. Preserve whether the person corrects a value, withdraws it "
+            "or only asks about it. Do not infer a change to their life. Keep any independent "
+            "question or action as its own outcome.\n\n"
+            if not applied_stop and any(
+                entry.get("kind") == "fact" and entry.get("relation") == "self_fact"
+                for entry in role_memory_entries(request.context, role="umi")
+            ) else ""
+        )
+        current_fact = (
+            "When grounding time, distinguish an action's own duration or finish notification from a "
+            "separate question about the world now. Keep the former together. For an independent current "
+            "fact AND an action write TWO responsibilities, even if ordered. Each is useful on its own. "
+            "Include the timing relation in the later outcome. Example: '先鞠躬，再告诉我现在室温多少。' "
+            "→ r1 鞠躬。r2 鞠躬之后告知当前室温。Background alone never creates a request.\n\n"
+            if request.turn_envelope is not None and not applied_stop else ""
+        )
+        # Keep the source and its citations first on every input path.
+        # The envelope supplies evidence without changing the section order.
         return (
             "Current Turn:\n"
             "IMMUTABLE SOURCE TURN JSON (exact Gateway wording; read-only; "
             "User Meaning Interpretation owns current-turn WHAT):\n"
             f"{json.dumps(_user_meaning_interpretation_source_turn_provenance(request), ensure_ascii=False, separators=(',', ':'))}\n"
             f"language_hint={request.language or 'auto'}\n\n"
-            f"{_applied_output_stop(request)}"
+            f"{applied_stop}"
             f"{clock_context}"
             "Authoritative source tokens (each Responsibility.source_evidence names the first "
             "and last token of the words it depends on):\n"
@@ -681,6 +708,7 @@ class UserMeaningInterpreter:
             "omitted details from bounded context before interpretation. Preserve the complete resolved "
             "WHAT without canonical Goal/referent identity; GA owns association. Context alone never "
             "authorizes a new effect: the current expression must accept, select, request or modify it.\n\n"
+            f"{personal_change}"
             "Construct each Responsibility as a complete human outcome, including any condition or "
             "before/after/while relation to another requested effect. Name that other effect in the "
             "outcome itself: splitting a sentence must not sever its relations. List position, source "
@@ -688,6 +716,7 @@ class UserMeaningInterpreter:
             "Preserve all requested effects without duplicating them or adding order the person did "
             "not request. A complete compound outcome is valid; Planner owns Activity decomposition. "
             "Do not emit bindings or execution steps.\n\n"
+            f"{current_fact}"
             "Apply the system meaning-and-cognitive-orchestration contract to this "
             "authoritative turn and bounded human-meaning Context. Return one complete "
             "schema-valid JSON decision only."

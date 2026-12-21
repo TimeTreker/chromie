@@ -905,6 +905,7 @@ class FastPlannerAdvanceModelOutput(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
+    plan_relation: Literal["exact", "alternative"] = "exact"
     disposition: PlanDisposition
     coverage: PlanCoverage
     covered_responsibility_refs: list[str]

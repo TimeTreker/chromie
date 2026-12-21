@@ -70,20 +70,20 @@
     {
       "id": "turn-01",
       "language": "zh-CN",
-      "text": "社区图书馆那本植物图鉴我借给小何了，周末她放回了我家玄关。",
+      "text": "小何把我借给她的那本植物图鉴还了，就放在我家玄关。等我包好礼物，顺路去趟图书馆。",
       "expect_no_capabilities": true,
       "require_speech": false
     },
     {
       "id": "turn-02",
       "language": "zh-CN",
-      "text": "这会儿我忙着包礼物。透明胶和丝带先用哪个比较顺手？",
+      "text": "包礼物的时候，是先用透明胶粘好，还是先系丝带？",
       "expect_no_capabilities": true
     },
     {
       "id": "turn-03",
       "language": "zh-CN",
-      "text": "对了，刚说那本书，小何还拿着吗？",
+      "text": "对了，我得带上那本图鉴。小何放哪儿了来着？",
       "expect_no_capabilities": true
     }
   ]

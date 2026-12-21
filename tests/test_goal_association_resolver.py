@@ -1529,6 +1529,56 @@ class GoalAssociationOnlyContractTests(unittest.TestCase):
         }
         assert not Draft202012Validator(wire).is_valid(duplicate)
 
+    def test_basalt_decodes_exclusive_owners_and_unique_open_targets(self):
+        from agent.app.clients.openai_client import _basalt_wire_schema
+
+        retained = active_goal("goal-old", "Compare routes.")
+        schema = ga_schema.goal_association_response_schema(
+            GoalAssociationModelOutput, [retained], [], responsibility_refs=["r1"], has_dialogue=True,
+        )
+        original = copy.deepcopy(schema)
+        wire = _basalt_wire_schema(schema)
+        assert schema == original
+        assert next(iter(wire["properties"])) == "reason_summary"
+        # Test what remains visible when the decoder cannot enforce allOf/contains.
+        validator = Draft202012Validator({"$defs": wire["$defs"], "oneOf": wire["oneOf"]})
+        association = {"relationship": "reference", "source_responsibility_refs": ["r1"],
+                       "target_goal_ids": ["goal-old"], "confidence": 1.0}
+        new = {"source_responsibility_refs": ["r1"], "related_goal_ids": ["goal-old"],
+               "supersedes_goal_ids": []}
+        row = {"associations": [association], "new_goals": [], "referent_updates": [],
+               "resolved_references": [], "cognitive_requests": [], "confidence": 1.0,
+               "reason_summary": "A follow-up question."}
+        validator.validate(row)
+        validator.validate({**row, "associations": [], "new_goals": [new]})
+        assert not validator.is_valid({**row, "new_goals": [new]})
+        assert not validator.is_valid({**row, "associations": []})
+        branches = wire["$defs"]["GoalAssociationModelAssociation"]["anyOf"]
+        assert all(b["properties"]["target_goal_ids"]["maxItems"] == 1 for b in branches)
+        assert not validator.is_valid({**row, "associations": [{**association, "relationship": "modify"}]})
+        assert not validator.is_valid({**row, "associations": [], "new_goals": [
+            {**new, "supersedes_goal_ids": ["goal-old"]}]})
+
+    def test_pending_scope_keeps_the_proposal_as_the_final_decision_context(self):
+        retained = active_goal("goal-old", "Carry the parcel and call reception.")
+        req = request("Just the parcel.", active_goals=[retained])
+        assert "Start reason_summary" not in ga_prompt.build_association_prompt(req, [retained])
+        assert next(iter(self._schema(candidates=[retained])["properties"])) == "associations"
+        req.context["history"] = [{"role": "assistant", "text": "Shall I carry the parcel?"}]
+        prompt = ga_prompt.build_association_prompt(req, [retained])
+        assert "Start reason_summary" in prompt
+        req.context["pending_confirmation_scope"] = {
+            "goal_ids": ["goal-old"], "proposal": "Carry only the parcel?",
+        }
+        prompt = ga_prompt.build_association_prompt(req, [retained])
+        assert "Start reason_summary" not in prompt
+        assert "Carry only the parcel?" in prompt
+        schema = ga_schema.goal_association_response_schema(
+            GoalAssociationModelOutput, [retained], [], responsibility_refs=["r1"], has_dialogue=True,
+            pending_confirmation=True,
+        )
+        assert next(iter(schema["properties"])) == "associations"
+
     def test_terminal_goal_is_history_not_mutable_association_target(self):
         terminal = active_goal("goal-done", "Finished task")
         terminal["responsibility_status"] = "satisfied"

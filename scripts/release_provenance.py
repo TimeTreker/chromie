@@ -168,7 +168,7 @@ def _inference_provider(env: dict[str, str]) -> str:
 
 
 def project_image_names(env: dict[str, str]) -> tuple[str, ...]:
-    if _inference_provider(env) == "sglang":
+    if _inference_provider(env) in {"basalt", "sglang"}:
         return (*PROJECT_IMAGE_NAMES, SGLANG_IMAGE_NAME)
     return PROJECT_IMAGE_NAMES
 
@@ -176,7 +176,7 @@ def project_image_names(env: dict[str, str]) -> tuple[str, ...]:
 def declared_images(root: Path, env: dict[str, str]) -> list[str]:
     tag = required_env(env, "CHROMIE_IMAGE_TAG")
     images = [f"{name}:{tag}" for name in project_image_names(env)]
-    if _inference_provider(env) != "sglang":
+    if _inference_provider(env) not in {"basalt", "sglang"}:
         images.append(required_env(env, "OLLAMA_IMAGE"))
     images.append(env.get("PYTHON_IMAGE", "python:3.12.10-slim-bookworm"))
     for dockerfile, arg, key in BASE_IMAGE_ARGS:
@@ -279,6 +279,20 @@ def ollama_models(url: str, expected: list[str]) -> list[dict[str, Any]]:
     return result
 
 
+def basalt_model_lock_errors(env: dict[str, str], lock: dict[str, Any]) -> list[str]:
+    try:
+        config = json.loads(env.get("AGENT_INFERENCE_CONFIG") or "{}")
+        models = config["models"]
+        if config["backends"][models["*"]["backend"]]["type"] != "basalt":
+            return ["Basalt profile needs a default Basalt binding"]
+        names = {binding["model"] for binding in models.values()
+                 if config["backends"][binding["backend"]]["type"] == "basalt"}
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return ["Invalid AGENT_INFERENCE_CONFIG for Basalt model lock check"]
+    missing = names - set(lock.get("basalt", {}).get("served_models", {}))
+    return [f"Basalt models absent from release/model-lock.json: {sorted(missing)}"] if missing else []
+
+
 def model_lock_errors(root: Path, env: dict[str, str] | None = None) -> list[str]:
     errors: list[str] = []
     path = root / "release" / "model-lock.json"
@@ -311,6 +325,8 @@ def model_lock_errors(root: Path, env: dict[str, str] | None = None) -> list[str
                 role_models.update(
                     merged[key] for key in OLLAMA_ROLE_MODEL_KEYS if merged.get(key)
                 )
+            elif provider == "basalt":
+                errors.extend(basalt_model_lock_errors(values, lock))
             elif provider == "sglang":
                 served = lock.get("sglang", {}).get("candidate_served_models", {})
                 configured = {
@@ -372,6 +388,8 @@ def model_lock_errors(root: Path, env: dict[str, str] | None = None) -> list[str
                 "running Ollama model(s) are absent from release/model-lock.json role_models: "
                 + ", ".join(unlocked)
             )
+    elif inference_provider == "basalt":
+        errors.extend(basalt_model_lock_errors(common, lock))
     elif inference_provider == "sglang":
         served = lock.get("sglang", {}).get("candidate_served_models", {})
         if not isinstance(served, dict) or not served:

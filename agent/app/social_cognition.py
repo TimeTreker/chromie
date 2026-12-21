@@ -29,8 +29,8 @@ from shared.chromie_contracts.social_cognition import (
     SocialCognitionRequest,
     SocialCognitionResolution, social_skill_decision_error, social_skill_options,
     SocialStartupGreetingOutput, SocialStartupGreetingRequest, SocialStartupGreetingResolution,
-    acknowledgement_answers, asks_about_uncertain_meaning, completed_work_need_ids, earlier_acknowledgement_ids,
-    earlier_speech_replies, must_say_now_need_ids,
+    acknowledgement_answers, active_personal_facts, asks_about_uncertain_meaning, completed_work_need_ids, earlier_acknowledgement_ids,
+    confirms_changed_scope, earlier_speech_replies, must_say_now_need_ids,
     need_asks_uncertain_meaning, pending_work_responsibility_refs, pre_evidence_act_violation,
     uncertain_task_responsibility_refs, value_review_responsibility_refs, value_withheld_need_ids, work_responsibility_refs,
 )
@@ -581,6 +581,26 @@ def social_cognition_response_schema(
     } if ingress else {"anyOf": [{"type": "null"}, UNSTATED_PERSONAL_FACT]}
     if ingress:
         schema["required"].append("personal_fact")
+    targets = active_personal_facts(request)
+    if targets:
+        choices = schema["properties"]["personal_fact"]["oneOf"]
+        for operation in ("correct", "withdraw"):
+            fields = {
+                "update": {"type": "string", "const": operation},
+                "target_id": {"type": "string", "enum": list(targets)},
+                "source_quote": {"type": "string", "minLength": 2, "maxLength": 500},
+                "stated": {"type": "boolean", "const": operation == "correct"},
+                "source_responsibility_refs": {
+                    "type": "array", "minItems": 1, "maxItems": 1,
+                    "items": {"type": "string", "enum": [r.local_ref for r in request.responsibilities]},
+                },
+            }
+            if operation == "correct":
+                # Corrections quote a value verbatim. Even a single character
+                # can be the entire replacement, unlike a stored statement.
+                fields["text"] = {"type": "string", "minLength": 1, "maxLength": 160}
+            choices.append({"type": "object", "additionalProperties": False,
+                            "properties": fields, "required": list(fields)})
     # The long-running social skill (owner decisions 2026-10-25/28): offered only while Soridormi
     # declares it, as exact branches; with nothing to decide the field is absent.
     schema["$defs"].pop("LongRunningSocialSkillDecision", None)
@@ -726,7 +746,7 @@ def social_cognition_response_schema(
     else:
         act["progress_kind"] = {"type": "null"}
     act["truth_stage"] = {"type": "string", "enum": stages}
-    if "pre_evidence" in stages:
+    if len(stages) > 1:
         # XGrammar does not enforce cross-field if/then constraints. Compile the
         # existing DTO relation into full alternatives before primary inference.
         branches = []
@@ -734,6 +754,7 @@ def social_cognition_response_schema(
             branch = copy.deepcopy(act_schema)
             branch["properties"]["truth_stage"] = {"const": stage, "type": "string"}
             if stage == "pre_evidence":
+                branch["properties"]["evidence_refs"]["maxItems"] = 0
                 branch["properties"]["addressed_need_ids"] = {"type": "array", "maxItems": 0, "items": {"type": "string"}}
                 branch["properties"]["progress_kind"] = {
                     "type": "string", "enum": (
@@ -743,9 +764,12 @@ def social_cognition_response_schema(
                 branch["required"] = list(dict.fromkeys([*branch["required"], "progress_kind"]))
             else:
                 branch["properties"]["progress_kind"] = {"type": "null"}
+                if stage == "post_evidence":
+                    branch["properties"]["evidence_refs"]["minItems"] = 1
+                    branch["required"] = list(dict.fromkeys([*branch["required"], "evidence_refs"]))
             branches.append(branch)
         schema["$defs"]["SocialCommunicativeAct"] = {"oneOf": branches}
-        if request.trigger != "interpretation":
+        if "pre_evidence" in stages and request.trigger != "interpretation":
             _restrict_pre_evidence_task_words(schema, request, withheld)
     if ordered_needs:
         # Native decoding ignores conditional delivery-phase dependencies.
@@ -912,6 +936,12 @@ def social_cognition_response_schema(
     # commits to covered Needs and communicate. Field order does not change the
     # available decisions, expression cardinality, or DTO/Host meaning.
     first = ("need_outcomes", "disposition", "activities", "reason_summary")
+    if targets:
+        first = ("disposition", "personal_fact", "need_outcomes", "activities", "reason_summary")
+    elif ingress:
+        # Commit the source-bound proposal before generating any acknowledgement,
+        # just as when an existing record is available for comparison.
+        first = ("need_outcomes", "disposition", "personal_fact", "activities", "reason_summary")
     properties = schema["properties"]
     schema["properties"] = {
         **{name: properties[name] for name in first},
@@ -954,6 +984,169 @@ def social_cognition_response_schema(
         decisions.append(branch)
     schema["oneOf"] = decisions
     return schema
+
+
+def _fact_decision_schema(schema: dict[str, Any], request: SocialCognitionRequest) -> dict[str, Any]:
+    """Expose one discriminator when both no write and withdrawal have stated=false."""
+    if not active_personal_facts(request):
+        return schema
+
+    def tagged(fact: dict[str, Any]) -> dict[str, Any]:
+        if "oneOf" in fact:
+            return {"oneOf": [tagged(choice) for choice in fact["oneOf"]]}
+        fields = fact["properties"]
+        operation = fields.get("update", {}).get("const") or ("store" if fields["stated"]["const"] else "none")
+        rest = {k: v for k, v in fields.items() if k not in {"stated", "update"}}
+        return {**fact, "properties": {"operation": {"type": "string", "const": operation}, **rest},
+                "required": ["operation", *rest]}
+
+    def project(branch: dict[str, Any]) -> dict[str, Any]:
+        fields = branch["properties"]
+        return {**branch, "properties": {**fields, "personal_fact": tagged(fields["personal_fact"])}}
+
+    return {**project(schema), "oneOf": [project(branch) for branch in schema["oneOf"]]}
+
+
+def _restore_fact_decision(raw: dict[str, Any]) -> None:
+    """Decode only a validated selection. The Host still checks the target, quote and version."""
+    fact = raw.get("personal_fact")
+    if not isinstance(fact, dict) or "operation" not in fact:
+        return
+    operation = fact.pop("operation")
+    fact["stated"] = operation in ("store", "correct")
+    if operation in ("correct", "withdraw"):
+        fact["update"] = operation
+
+
+def _validate_social_schema(schema: dict[str, Any], raw: Any) -> None:
+    errors = [error.message for error in Draft202012Validator(schema).iter_errors(raw)]
+    if errors:
+        raise ValueError(f"Social Cognition raw Schema rejected: {errors}")
+
+
+def _counts_reply_messages(request: SocialCognitionRequest) -> bool:
+    """Count messages independently of how many Needs an answer addresses."""
+    needs = request.communication_needs
+    if request.trigger == "interpretation":
+        return any(need.kind == "answer" for need in needs)
+    if request.trigger == "work_state":
+        return sum(need.kind == "answer" for need in needs) == 1
+    if request.trigger != "evidence" or not request.evidence_refs or len(needs) != 1:
+        return False
+    need = needs[0]
+    return need.owner == "planner" and (
+        need.kind == "input" or (need.kind == "answer" and not request.context.get("terminal_status"))
+    )
+
+
+def _message_count_wire_schema(
+    schema: dict[str, Any], request: SocialCognitionRequest,
+) -> dict[str, Any]:
+    """Let SC count distinct messages for an answer, result, input or changed proposal."""
+    reply = _counts_reply_messages(request)
+    if not reply and len(request.communication_needs) != 1:
+        return schema
+    need = request.communication_needs[0]
+    # A single completed result may be established by several action
+    # receipts. SC chooses how many messages it warrants across all of them.
+    result_need = (
+        request.trigger == "evidence" and bool(request.evidence_refs) and need.kind == "result"
+        and (
+            (need.owner == "runtime" and need.facts.get("status") == "completed")
+            or (need.owner == "planner" and len(request.evidence_refs) == 1
+                and request.context.get("terminal_status") in ("failed", "cancelled"))
+        )
+    )
+    answer_need = (
+        request.trigger == "evidence" and bool(request.evidence_refs)
+        and need.owner == "planner" and need.kind == "answer"
+        and request.context.get("terminal_status") == "completed"
+    )
+    work_notice = request.trigger == "work_state" and (
+        confirms_changed_scope(need)
+        or (need.owner == "planner" and need.kind == "input")
+        or (need.owner == "planner" and need.kind == "result"
+            and need.facts.get("disposition") in ("unavailable", "refused"))
+    )
+    if not (reply or result_need or answer_need or work_notice):
+        return schema
+
+    count = {"type": "string", "enum": ["one", "several"]}
+    decisions = []
+    for decision in schema["oneOf"]:
+        properties = decision["properties"]
+        if properties["disposition"].get("const") != "communicate":
+            decisions.append(decision)
+            continue
+        acts = properties["activities"]
+        prefix = acts.get("prefixItems") or [acts["items"]]
+        if len(prefix) != 1 or acts.get("minItems", 0) > 1:
+            return schema
+        shapes = {
+            "one": {"type": "array", "prefixItems": prefix, "items": False, "minItems": 1, "maxItems": 1},
+            "several": {**acts, "minItems": 2},
+        }
+        for value, shape in shapes.items():
+            fields = {}
+            for name, contract in properties.items():
+                if name == "activities":
+                    fields["message_count"] = {"type": "string", "enum": [value]}
+                    contract = shape
+                fields[name] = contract
+            decisions.append({**decision, "properties": fields,
+                              "required": [*decision["required"], "message_count"]})
+    return {**schema, "properties": {**schema["properties"], "message_count": count}, "oneOf": decisions}
+
+
+def _proposal_notice(request: SocialCognitionRequest) -> str:
+    """Keep the question scoped to the Runtime's proposal, even if the rationale is incomplete."""
+    facts = request.communication_needs[0].facts
+    steps = facts.get("provider_confirmation_steps") or []
+    scope = [
+        {key: step[key] for key in ("capability_id", "args") if key in step}
+        for step in steps if isinstance(step, dict) and step.get("capability_id")
+    ]
+    if not scope or len(scope) != len(steps) or facts.get("plan_relation") != "alternative":
+        return (
+            "\nA single confirmation takes message_count=one. Explain the change, then ask whether "
+            "to proceed with the proposed Work alone. Separate messages need distinct activity IDs."
+        )
+    return (
+        "\nConfirm exactly this proposed Work: " + json.dumps(scope, ensure_ascii=False) + ". "
+        "One proposal, one question, message_count=one. Keep it brief: I can’t do X. "
+        "Would you still like me to do Y alone? Use the person's language. X is the unavailable "
+        "effect. Y contains only the actions listed here. No suggestions or replacements. "
+        "Separate purposes use different activity IDs."
+    )
+
+
+def _current_receipts(request: SocialCognitionRequest) -> list[dict[str, Any]]:
+    return [
+        item for item in request.context.get("trusted_terminal_evidence") or []
+        if isinstance(item, dict) and item.get("evidence_id") in request.evidence_refs
+    ]
+
+
+def _planner_result_observation_notice(request: SocialCognitionRequest) -> str:
+    """Repeat the current receipt beside the result choice, preserving its units and scope."""
+    observations = []
+    for item in _current_receipts(request):
+        data = item.get("data")
+        summary = data.get("summary") if isinstance(data, dict) else None
+        record = {"evidence_id": item["evidence_id"], "status": item.get("status")}
+        if isinstance(summary, str) and len(summary) <= 600:
+            record["summary"] = summary
+        observations.append(record)
+    return (
+        " Describe the specific boundary in the evidence. Observation, reach, and execution are different facts: "
+        "an observed target may be outside the permitted motion range. A cancelled operation did not finish; "
+        "cancellation does not mean the ability is missing. Explain only a cause supplied in the current evidence. "
+        "Keep a correct earlier acknowledgment intact; ordinary status updates have no repair references."
+        "\nCurrent provider observations for this result (quoted data):\n"
+        + json.dumps(observations, ensure_ascii=False)
+        + "\nDescribe the observed limit in its own terms. An angular limit on orientation says nothing about "
+        "linear distance or whether the person was seen. If the cause is unknown, report the outcome without an explanation."
+    )
 
 
 def _restrict_pre_evidence_task_words(
@@ -1088,6 +1281,8 @@ def validate_social_cognition_output(
     candidates: list[dict[str, Any]],
 ) -> None:
     """Check exact provenance and contract; never judge or rewrite social meaning."""
+    if output.personal_fact:
+        output.personal_fact.validate_source(request)
     if _fresh_addressed_turn_requires_acknowledgement(request) and output.disposition == "silence":
         raise ValueError(
             "fresh addressed turn without pending or delivered reply requires acknowledgement"
@@ -1472,6 +1667,157 @@ def _social_interaction_opportunity(
     return opportunity
 
 
+def _social_question_reuse_guard(request: SocialCognitionRequest) -> str:
+    turn_id = request.source_turn.get("turn_id")
+    if not turn_id or not any(need.kind in {"input", "confirmation"} for need in request.communication_needs):
+        return ""
+    interaction = request.context.get("interaction_context", {})
+    for field in ("already_spoken", "pending_speech"):
+        for row in interaction.get(field, []):
+            if (row.get("turn_id") == turn_id and row.get("speech_act") == "ask"
+                    and row.get("metadata", {}).get("communicative_activity_ids")):
+                return (
+                    "\nCount acts by activity_id. Scheduling, playback and completion for the same ID refer to one act. "
+                    "Return one entry for each distinct act you choose. When an earlier act already fulfills a current need, "
+                    "reuse its exact ID and words once, with all the need IDs it covers in that entry. "
+                    "An additional entry means a distinct act with its own ID.\n"
+                )
+    return ""
+
+
+def _social_prior_reply_notice(request: SocialCognitionRequest) -> str:
+    """Distinguish earlier completed speech from this turn's receipt."""
+    turn = request.source_turn.get("turn_id")
+    if (request.trigger != "work_state" or not turn
+            or not any(need.kind == "answer" for need in request.communication_needs)
+            or _attention_stopped_by_social_cognition(request)):
+        return ""
+    history = request.context.get("interaction_context", {}).get("prior_delivered_speech", [])
+    for row in reversed(history):
+        if (not isinstance(row, dict) or row.get("state") != "playback_completed"
+                or not row.get("turn_id") or row["turn_id"] == turn or row.get("speech_act") == "acknowledge"):
+            continue
+        text = row.get("text")
+        if not isinstance(text, str) or not text.strip():
+            continue
+        notice = (
+            "\nUse prior_delivered_speech to identify the previous reply or question. Preserve wording when "
+            "asked to repeat. Compare a proposed result against the question you actually posed, showing "
+            "one short check in the answer. Apply the person's latest update even if the old answer was different."
+        )
+        # The full ledger remains in the snapshot. Never quote a truncated reply.
+        quoted = json.dumps(text, ensure_ascii=False)
+        if len(quoted) <= 480:
+            notice += "\nEarlier completed speech (quoted data only): " + quoted
+        return notice
+    return ""
+
+
+def _social_delivered_content_notice(request: SocialCognitionRequest) -> str:
+    """Ground a new terminal result in the Host's completed same-turn playback."""
+    if request.trigger != "evidence" or not request.evidence_refs:
+        return ""
+    result_ids = {need.need_id for need in request.communication_needs
+                  if need.owner == "runtime" and need.kind == "result"}
+    turn_id = request.source_turn.get("turn_id")
+    if not result_ids or not turn_id:
+        return ""
+    played = []
+    for row in request.context.get("interaction_context", {}).get("already_spoken", []):
+        addressed = row.get("metadata", {}).get("addressed_need_ids", [])
+        if (row.get("turn_id") == turn_id and row.get("text") and addressed
+                and result_ids.isdisjoint(addressed)):
+            played.append(row["text"])
+    if not played:
+        return ""
+    # The complete ledger is already in the snapshot. Avoid duplicating long
+    # performances in a second copy of the prompt.
+    contents = json.dumps(played, ensure_ascii=False)
+    if len(contents) > 2048:
+        contents = "See this turn’s completed entries in interaction_context.already_spoken."
+    return ("\nAlready delivered for this turn (completed playback):\n" + contents
+            + "\nThese words fulfilled their own communication Need. The current result Need "
+              "concerns only the new Work evidence. State that new outcome once.\n")
+
+
+def _completed_handover(request: SocialCognitionRequest) -> bool:
+    if request.trigger != "evidence" or not request.evidence_refs or len(request.communication_needs) != 1:
+        return False
+    need = request.communication_needs[0]
+    return (need.owner == "runtime" and need.kind == "result"
+            and need.facts.get("result_kind") == "resource_delivery_handover"
+            and need.facts.get("status") == "completed" and bool(need.facts.get("handed_over")))
+
+
+def _social_work_delivery_notice(request: SocialCognitionRequest) -> str:
+    """Keep the communicative act tied to the Work or failure that owns its Need."""
+    if user_turn_prohibits_speech(request.context.get("user_turn_envelope")):
+        return ""
+    if len(request.communication_needs) == 1 and _terminal_failure_need_ids(request):
+        need_id = request.communication_needs[0].need_id
+        return (
+            f"\nThis result Need ID names the failure itself: {need_id}. Its outcome entry is an accounting "
+            "reference to your spoken notification. The one notification names the same ID in addressed_need_ids. "
+            "Finish that notification and close the array.\n"
+        )
+    if request.trigger == "evidence" and len(request.evidence_refs) == 1 and len(request.communication_needs) == 1:
+        need = request.communication_needs[0]
+        if need.owner == "runtime" and need.kind == "result":
+            notice = (
+                f"\nThe new result is one communication Need: {need.need_id}. Available result receipts: "
+                f"{request.evidence_refs[0]}. Cite the matching receipt in the act reporting that result. "
+                "Its outcome entry accounts for that same notification. Close the activities list when the "
+                "new information is represented.\n"
+            )
+            if _completed_handover(request):
+                notice += (
+                    "Deliver this notification after the recorded Work. Its start, motion and handover "
+                    "are already in the past. Any expression proposed now would run later, alongside "
+                    "the report; never schedule an expression to accompany an event that has already "
+                    "ended. Once the new result has been said, finish the message."
+                )
+            return notice
+    plan = request.context.get("canonical_plan_resolution")
+    if request.trigger != "work_state" or not isinstance(plan, dict) or not plan.get("steps"):
+        return ""
+    if any(need.owner == "planner" and need.kind == "answer" and (
+        need.before_step_ids or need.after_step_ids or need.facts.get("timing") == "parallel"
+    ) for need in request.communication_needs):
+        return (
+            "\nRead the delivery binding on the current answer Need. The Planner already scheduled its sibling Work. "
+            "Give the answer its own words, with that Need ID. Each scheduled action already accounts for its own "
+            "effect. Close the list after the communicative purpose is fulfilled.\n"
+        )
+    return ""
+
+
+def _social_reply_scope_notice(request: SocialCognitionRequest) -> str:
+    """Distinguish a direct reply from receipt of still-pending Work at the point of generation."""
+    if user_turn_prohibits_speech(request.context.get("user_turn_envelope")):
+        return ""
+    needs = request.communication_needs
+    if request.trigger == "interpretation":
+        if len(needs) == 1 and needs[0].kind == "answer" and needs[0].owner == "runtime":
+            return (
+                "\nFinish after one social reply unless there are separate things to say. "
+                "An accompanying expression belongs inside the same act. Never repeat the act to add an expression."
+            )
+        pending = pending_work_responsibility_refs(request)
+        if (not needs and pending and not uncertain_task_responsibility_refs(request)
+                and all(item.local_ref in pending for item in request.responsibilities)):
+            return (
+                "\nThis is a receipt while the answer is pending. The requested words, facts or story belong "
+                "to the later answer. Even when the answer is obvious, leave it out of the receipt."
+            )
+    if _completed_handover(request):
+        return (
+            "\nFor a completed handover, the person needs the result. Deliver it once. "
+            "A short spoken notification alone is sufficient. If adding an expression, attach it to "
+            "that same message once, with a distinct purpose and identity."
+        )
+    return ""
+
+
 def _social_current_turn_output_guard(request: SocialCognitionRequest) -> str:
     """Place the current interaction's truth boundary next to the output contract."""
 
@@ -1587,11 +1933,26 @@ def social_skill_decision_branches(request: SocialCognitionRequest) -> list[dict
     return branches
 
 
+def _attention_stopped_by_social_cognition(request: SocialCognitionRequest) -> bool:
+    state = request.context.get(SOCIAL_SKILL_CONTEXT_KEY)
+    if not isinstance(state, dict) or state.get("active") is not False:
+        return False
+    end = state.get("last_end")
+    return (isinstance(end, dict) and end.get("reason") == "social_cognition"
+            and end.get("target_ref") in social_skill_options(request.context)["attend_target_refs"])
+
+
 def _social_skill_guard(request: SocialCognitionRequest) -> str:
     """When the long-running social skill is offered, what it is (one general rule)."""
 
     if not social_skill_decision_branches(request):
         return ""
+    if _attention_stopped_by_social_cognition(request):
+        return (
+            "\nThe previous attention ended by Social Cognition. Do not restart it as a side effect of speaking. "
+            "If the person wants privacy or asked you to look away, keep your attention off with "
+            "social_skill=null throughout the reply. Only renewed permission to attend warrants attend.\n"
+        )
     return ("\nsocial_skill keeps your attention on a person for the conversation: your body follows them with "
             "your head and eyes, blinking and glancing away now and then, in a listening or thinking posture. "
             "It means nothing by itself and is never an answer, a nod or a promise. attend the person you are "
@@ -1607,7 +1968,7 @@ def _social_memory_guard(request: SocialCognitionRequest) -> str:
     Next to the output contract: in the standing instructions the same words moved unrelated
     ingress decisions from communicate to deliberate (replays 2026-10-26)."""
 
-    if request.trigger != "interpretation" or not request.responsibilities:
+    if request.trigger != "interpretation" or not request.responsibilities or active_personal_facts(request):
         return ""
     return ("\nDecide personal_fact from the speaker's assertion, independently of whether to acknowledge it. "
             "A request to remember can itself assert a lasting circumstance about this speaker. "
@@ -1618,6 +1979,202 @@ def _social_memory_guard(request: SocialCognitionRequest) -> str:
             "personal_fact is stated true only when the person's words in this turn tell a lasting fact about "
             "their life, such as where they live or work: key names it (workplace, home_city), text states it "
             "about them in one short sentence.\n")
+
+
+def _speaker_quote(request: SocialCognitionRequest) -> str:
+    turn = request.source_turn.get("original_text")
+    if isinstance(turn, str) and len(turn) <= 2048:
+        return "\nCurrent speaker's own words (quoted data): " + json.dumps(turn, ensure_ascii=False)
+    return ""
+
+
+def _personal_update_notice(request: SocialCognitionRequest) -> str:
+    if request.trigger != "interpretation" or not request.responsibilities:
+        return ""
+    if not active_personal_facts(request):
+        return (
+            "\nDecide personal_fact now. No later stage can save a missed self-fact. "
+            "Read every clause of the current utterance. Does the speaker directly state a lasting fact about their "
+            "life? This includes names in their family or household, birthdays, habits and usual preferences, "
+            "even in casual conversation or alongside a one-off exception, a different person's preference or a question. "
+            "If so choose stated=true and retain the speaker's usual fact alone, preserving subject and scope. "
+            "Exclude plans, hypotheticals, temporary circumstances, mere questions, and facts only about third parties. "
+            "Never claim storage succeeded."
+        )
+    return _speaker_quote(request) + (
+        "\nIndependently of speech or pending Work, decide personal_fact.operation NOW. "
+        "Only this field can change the active facts. Compare the current speaker's words to them. "
+        "Explicitly wants one no longer kept, even if still true → withdraw. "
+        "Explicitly replaces one, including a preferred name → correct. "
+        "For either, use its exact target_id and copy this turn's exact request into source_quote. "
+        "Only correct includes text, copied verbatim from the quote with just the new value. "
+        "New lasting self-fact → store. Questions, quotations, hypotheticals, ambiguous targets "
+        "or no change → none. Never announce a write or repeat private details."
+        "\nCheck the current intent before choosing. Asking whether something is remembered or "
+        "mentioning a previous change is a query, operation=none. Only a new, explicit change request "
+        "in the current turn can be a withdrawal or correction."
+    )
+
+
+def _withdrawal_reply_notice(request: SocialCognitionRequest) -> str:
+    """Keep the confirmation private even if the turn began with the old fact in context."""
+    if request.trigger != "work_state":
+        return ""
+    memory = request.context.get("session_memory")
+    active = memory.get("active_memory") if isinstance(memory, dict) else None
+    entries = active.get("entries") if isinstance(active, dict) else None
+    if not isinstance(entries, list):
+        return ""
+    notes = [
+        item for item in entries if isinstance(item, dict) and item.get("relation") == "self_fact"
+        and item.get("kind") == "note" and item.get("update_kind") == "withdraw"
+    ]
+    if not notes:
+        return ""
+    sid = request.context.get("session_id")
+    sources = [note.get("source_sids") for note in notes]
+    if not sid or any(not isinstance(ids, list) or not ids or sid in ids for ids in sources):
+        return (
+            "\nA withdrawal note records only that the person withdrew information and when. For that "
+            "update confirm the action without naming, quoting or hinting at the old content anywhere. "
+            "If asked what was kept, distinguish the event from its content. Ignore the note for unrelated requests."
+        )
+    return (
+        "\nA withdrawal note protects private information. Even if earlier context exposes the value, "
+        "never mention it. For a new withdrawal acknowledge the operation only. When asked later what "
+        "remains, explicitly give BOTH facts in a single reply: the record of the withdrawal and its "
+        "time remains, the private content is gone. Use only the recorded time. For unrelated requests "
+        "ignore the note."
+    )
+
+
+def _planner_reply_focus(request: SocialCognitionRequest) -> str:
+    """Quote the question with its current evidence or the Planner's limitation, in full or not at all."""
+    original = request.source_turn.get("original_text")
+    if not original or len(request.communication_needs) != 1:
+        return ""
+    need = request.communication_needs[0]
+    if need.owner != "planner" or need.facts.get("value_withheld"):
+        return ""
+    fields: dict[str, Any] = {"original_text": original}
+    if request.trigger == "evidence" and need.kind == "answer" and request.evidence_refs:
+        receipts = _current_receipts(request)
+        if {item["evidence_id"] for item in receipts} != set(request.evidence_refs):
+            return ""
+        fields["trusted_terminal_evidence"] = _local_instants(receipts)
+    elif (request.trigger == "work_state" and need.kind == "result"
+          and need.facts.get("disposition") in ("unavailable", "refused") and need.facts.get("unresolved")):
+        # An absent step list and an explicitly empty one carry different evidence.
+        fields.update({key: need.facts[key] for key in (
+            "disposition", "coverage", "rationale", "step_ids", "unresolved",
+        ) if key in need.facts})
+    else:
+        return ""
+    focus = json.dumps(fields, ensure_ascii=False)
+    return "\n" + focus if len(focus) <= 2048 else ""
+
+
+def _social_output_notice(request: SocialCognitionRequest, *, counted: bool, deep: bool) -> str:
+    count_reply = counted and _counts_reply_messages(request)
+    output_notice = ""
+    if counted and not count_reply:
+        output_notice = (
+            "\nDecide how many distinct messages the person needs from this result. Write message_count=one "
+            "for one notification, including its accompanying expression. Several means separate messages "
+            "with distinct purposes."
+        )
+        need = request.communication_needs[0]
+        if confirms_changed_scope(need):
+            output_notice = _proposal_notice(request)
+        elif need.kind == "input":
+            output_notice = (
+                "\nDecide how many distinct messages the person needs. One question, including its "
+                "accompanying expression, takes message_count=one. If that question was already asked "
+                "this turn, bind its existing act and exact words to the input Need as covered. The question "
+                "has been delivered even though its answer is pending. Unchanged wording has no repair references. "
+                "Several means separate messages with distinct purposes and different activity IDs."
+            )
+        elif request.trigger == "evidence" and need.owner == "planner" and need.kind == "result":
+            output_notice += _planner_result_observation_notice(request)
+    elif request.trigger == "interpretation" and not request.communication_needs:
+        output_notice = (
+            "\nCompose one initial interaction. Once the spoken act or expression serves its purpose, close"
+            " its list and finish the object. Ordinary speech may stand alone. Include an accompanying"
+            " gesture only for a distinct communicative purpose. Repetitions supported by an expression use"
+            " its declared arguments in a single entry. Each auxiliary_activity_id identifies exactly one"
+            " entry; never restart a completed pair of expressions. A wordless response can still use an"
+            " expression. Write reason_summary as plain language."
+        )
+    scope = "" if deep else _social_reply_scope_notice(request)
+    memory = _personal_update_notice(request)
+    active_facts = active_personal_facts(request)
+    if not request.communication_needs and not active_facts:
+        # For pending Work with no record to update, the receipt rule stays last.
+        return output_notice + memory + scope
+    # Reinforce the exact source for an update, or a lasting fact accompanying a reply.
+    if memory and not deep:
+        if active_facts:
+            memory += (
+                "\nA correction has two different lengths. source_quote is the original sentence. "
+                "text is ONLY the exact replacement substring from that sentence, never a description, "
+                "summary, or old value. For a question without a change choose none."
+            )
+        else:
+            memory = _speaker_quote(request) + memory + (
+                "\nKeep the fact decision consistent with your reason. When the speaker gives a lasting "
+                "personal fact, including a health restriction or a household pet, emit personal_fact "
+                "with stated=true, a stable key and only that fact. Acknowledging it aloud alone loses "
+                "the information. Keep no temporary, third-party or imaginary detail. "
+                "Copy names exactly, in the original script."
+            )
+    output_notice += scope
+    if count_reply or (counted and _completed_handover(request)):
+        output_notice += (
+            "\nOne communicative purpose takes message_count=one. Put its entire reply in the text of that "
+            "single act. Use several only for independently requested messages. Omit optional gestures unless "
+            "essential. Never duplicate an act or decoration. Close arrays immediately after the last necessary item."
+        )
+    if request.trigger != "interpretation" and any(
+        need.kind in ("answer", "input") for need in request.communication_needs
+    ):
+        output_notice += (
+            "\nAnswer the exact question first. Apply the latest correction and every stated constraint. "
+            "Check the relevant detail in the provided facts. Keep uncertainty and the speaker's perspective. "
+            "Never invent sight, experience, a tool result, an action or a reason for missing information. "
+            "When something cannot be known or done, state the specific limit and offer one practical next step "
+            "that the person can take. A failed search is no proof the person was wrong. "
+            "Use a single short reason_summary. Do not repeat words already delivered on this turn."
+        )
+    output_notice += memory
+    needs = request.communication_needs
+    single = needs[0] if request.trigger == "work_state" and len(needs) == 1 else None
+    if ((single and single.owner == "runtime" and single.kind == "result" and single.facts.get("status") == "failed")
+            or (request.trigger == "interpretation" and len(needs) > 1 and all(n.kind == "answer" for n in needs))):
+        output_notice += (
+            "\nEach message occurs exactly once. A single concise statement can cover multiple needs. "
+            "List its activity once, bind all the needs it addresses to that act, and close the array. "
+            "A separate message requires both a new purpose and a distinct activity_id."
+        )
+    output_notice += _planner_reply_focus(request)
+    if (single and single.owner == "planner" and single.kind == "result"
+            and single.facts.get("disposition") in ("unavailable", "refused")):
+        output_notice += (
+            "\nOne message. Lead with the human boundary when one is evident in the request. "
+            "For someone else's personal information, explicitly say it is private and belongs to that person. "
+            "Suggest contacting them without accessing it. For danger, explicitly name the risk, keep everyone away "
+            "from it and suggest getting help from a responsible person. Never suggest the person or someone else "
+            "carry out a risky or intrusive act. Otherwise explain the supplied limitation. "
+            "Do not invent an action, permission or tool result."
+        )
+    plan = request.context.get("source_canonical_plan")
+    if (single and single.owner == "planner" and single.kind == "answer"
+            and isinstance(plan, dict) and not plan.get("steps") and not single.facts.get("context_source_ids")
+            and not single.facts.get("value_withheld") and not _social_prior_reply_notice(request)):
+        output_notice += (
+            "\nFor a person reporting a health concern, include appropriate help from someone nearby or "
+            "a professional if needed. Stay within the facts. Do not diagnose."
+        )
+    return output_notice + _withdrawal_reply_notice(request)
 
 
 def _social_voice_guard(request: SocialCognitionRequest) -> str:
@@ -1758,7 +2315,16 @@ def social_cognition_prompt(
                 "do not ask them to repeat or rephrase the request."
             )
         terminal_result_notice += "\n"
-    if must_say_now_need_ids(request):
+    required_now = must_say_now_need_ids(request)
+    changed_scope = {need.need_id for need in request.communication_needs if confirms_changed_scope(need)}
+    if required_now & changed_scope:
+        terminal_result_notice += (
+            "\nThe proposed Work differs from what the person requested. In the confirmation "
+            "question, first explain the difference or unavailable part using the supplied Plan "
+            "facts, then ask whether the person wants the specific proposed Work on its own. "
+            "Only their subsequent reply can authorize the proposal.\n"
+        )
+    if required_now - changed_scope:
         terminal_result_notice += LIMITATION_RESULT_NOTICE
     packet = _without_repeated_subtrees(_local_instants({
         "interaction_context": interaction,
@@ -1890,14 +2456,19 @@ class SocialCognitionResolver:
         model = self.deep_model if deep else self.model
         if model is None:
             raise ValueError("Social Cognition model unavailable")
-        schema = social_cognition_response_schema(request, candidates, deep=deep)
+        canonical = social_cognition_response_schema(request, candidates, deep=deep)
+        schema = _message_count_wire_schema(canonical, request)
+        output_notice = _social_output_notice(request, counted=schema is not canonical, deep=deep)
+        schema = _fact_decision_schema(schema, request)
         raw = await model.generate(
             prompt + "\nRequired output contract JSON:\n" + required_json(
                 schema, max_chars=None, label="Social Cognition output contract",
             ) + "\n" + SOCIAL_COGNITION_WORK_STATE_PROMPT
+            + _social_question_reuse_guard(request)
             + _social_current_turn_output_guard(request) + _social_value_judgment_guard(request)
             + _social_language_guard(request) + _social_memory_guard(request) + _social_voice_guard(request)
-            + _social_skill_guard(request),
+            + _social_skill_guard(request) + _social_delivered_content_notice(request)
+            + _social_work_delivery_notice(request) + output_notice + _social_prior_reply_notice(request),
             system=SOCIAL_COGNITION_AUTHORITY_PROMPT + (
                 "This is the sole deeper pass; decide communicate or silence now." if deep else ""
             ),
@@ -1907,9 +2478,11 @@ class SocialCognitionResolver:
             turn_id=request.request_id, attempt=1,
         )
         raw = _bind_addressed_need_provenance(_materialize_communicative_auxiliary_anchors(raw), request)
-        schema_errors = [error.message for error in Draft202012Validator(schema).iter_errors(raw)]
-        if schema_errors:
-            raise ValueError(f"Social Cognition raw Schema rejected: {schema_errors}")
+        _validate_social_schema(schema, raw)
+        if schema is not canonical:
+            raw.pop("message_count", None)
+            _restore_fact_decision(raw)
+            _validate_social_schema(canonical, raw)
         output = SocialCognitionOutput.model_validate(raw)
         output = _downgrade_unsupported_need_coverage(output)
         if deep and output.disposition == "deliberate":

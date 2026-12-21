@@ -425,6 +425,23 @@ def _bound_ga_referent_updates(schema: dict[str, Any]) -> None:
     definitions["GoalAssociationModelReferentUpdate"] = {"oneOf": [introduce, correct, change_focus]}
 
 
+def expose_ga_decoder_constraints(schema: dict[str, Any], *, ordered_subsets: bool) -> None:
+    """Expose the existing GA partition and change DTOs on a private decoder schema."""
+    _bound_ga_ownership_rows(schema)
+    _complete_ga_change_branches(schema)
+    # For decoders preserving arbitrary ID order, the subset encoding is
+    # equivalent only for a singleton domain. Keep longer arrays intact.
+    goal = schema.get("$defs", {}).get("GoalAssociationModelGoal", {})
+    items = goal.get("properties", {}).get("related_goal_ids", {}).get("items")
+    if ordered_subsets or (isinstance(items, dict) and len(items.get("enum", [])) == 1):
+        _disjoint_ga_goal_links(schema)
+    if ordered_subsets:
+        _bound_ga_requirement_indices(schema)
+    _bound_ga_requirement_changes(schema)
+    _empty_impossible_arrays(schema)
+    _ga_relationship_branches(schema)
+
+
 def _openai_response_format(response_format: Any) -> dict[str, Any] | None:
     if response_format == "text":
         return None
@@ -435,13 +452,7 @@ def _openai_response_format(response_format: Any) -> dict[str, Any] | None:
         if schema.get("title") in {"GoalSegmentationModelOutput", "GoalAssociationModelOutput"}:
             _bound_ga_referent_updates(schema)
         if schema.get("title") == "GoalAssociationModelOutput":
-            _bound_ga_ownership_rows(schema)
-            _complete_ga_change_branches(schema)
-            _disjoint_ga_goal_links(schema)
-            _bound_ga_requirement_indices(schema)
-            _bound_ga_requirement_changes(schema)
-            _empty_impossible_arrays(schema)
-            _ga_relationship_branches(schema)
+            expose_ga_decoder_constraints(schema, ordered_subsets=True)
         if schema.get("title") == "FastPlannerWorkAdvanceOutput":
             _stream_decoder_constraints(schema)
         if schema.get("title") in {

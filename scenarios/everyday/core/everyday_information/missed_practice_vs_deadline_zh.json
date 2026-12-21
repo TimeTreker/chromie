@@ -74,14 +74,14 @@
     {
       "id": "turn-01",
       "language": "zh-CN",
-      "text": "我周三不在。教练会在周三把练习视频发我，让我在周六训练前把自己的录像交给她。",
+      "text": "周三的课我去不了。教练说那天把示范视频发给我，我练完了得把录像发给她，最晚得赶在周六训练前。",
       "expect_no_capabilities": true,
       "require_speech": false
     },
     {
       "id": "turn-02",
       "language": "zh-CN",
-      "text": "周三要我交录像，还是周三她发给我？",
+      "text": "我记混了，周三是我得交录像，还是教练发视频给我？",
       "expect_no_capabilities": true
     }
   ]

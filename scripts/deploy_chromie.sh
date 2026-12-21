@@ -138,7 +138,7 @@ fi
 
 if [ "$BUILD_IMAGES" = "1" ]; then
   build_services=(chromie-asr chromie-tts chromie-agent)
-  if [ "${AGENT_LLM_PROVIDER:-ollama}" = "sglang" ]; then
+  if [[ "${AGENT_LLM_PROVIDER:-ollama}" == sglang || "${AGENT_LLM_PROVIDER:-ollama}" == basalt ]]; then
     build_services+=(chromie-llm)
   fi
   if [ "$REBUILD_NO_CACHE" = "1" ]; then

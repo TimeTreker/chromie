@@ -222,6 +222,17 @@ def validate_speech_contract(
     return errors
 
 
+def diagnostic_confirmation_granted(override: bool | None, response_metadata: dict[str, Any]) -> bool:
+    """Apply the supervised harness grant only within the person's original scope."""
+    if override is not None:
+        return override
+    plan = response_metadata.get("canonical_plan", {})
+    metadata = plan.get("metadata", {}) if isinstance(plan, dict) else None
+    if not isinstance(metadata, dict):
+        return False
+    return metadata.get("plan_relation") == "exact" and not metadata.get("user_confirmation_required")
+
+
 def safe_idle_errors(status: dict[str, Any]) -> list[str]:
     errors: list[str] = []
     if status.get("safe_idle") is not True:
@@ -1034,6 +1045,7 @@ async def run_check(
     completion_failure: dict[str, str] | None = None
     total_start = time.perf_counter()
     execution_payload: dict[str, Any] | None = None
+    pending_confirmation: dict[str, Any] | None = None
     status_before: dict[str, Any] | None = None
     status_after: dict[str, Any] | None = None
     cognitive_runtime_selected = False
@@ -1495,18 +1507,30 @@ async def run_check(
                 response,
                 bind_planned_execution=not args.preview_only,
             )
-        if confirmation_request_ids and not args.grant_confirmation:
-            errors.append(
-                "The provider/Host contract requires confirmation, but this text "
-                "check was not given an explicit confirmation grant."
+        can_dispatch = not args.preview_only and not errors and not presentation_delivered
+        grant = bool(confirmation_request_ids) and diagnostic_confirmation_granted(args.grant_confirmation, response.metadata)
+        if can_dispatch and confirmation_request_ids and not grant:
+            staged = await assistant._stage_interaction_confirmation(
+                response, sid, language=core_interpretation.language,
             )
+            pending = assistant.confirmation_dialogue.pending
+            if staged and pending is not None:
+                pending_confirmation = {
+                    "confirmation_id": pending.confirmation_id,
+                    "interaction_id": pending.response.interaction_id,
+                    "request_ids": sorted(pending.confirmed_request_ids),
+                    "fingerprint": pending.fingerprint,
+                    "prompt": pending.prompt,
+                }
+            else:
+                errors.append("Host could not bind the proposed Work to a pending confirmation.")
 
         # Independent SC delivery has already joined Runtime and recorded its
         # terminal evidence. Preserve its response/history, as the production
         # Host does, without dispatching the same speech and decoration again.
-        if not errors and not args.preview_only and not presentation_delivered:
+        if can_dispatch and not errors and pending_confirmation is None:
             execution_start = time.perf_counter()
-            confirmed = confirmation_request_ids if args.grant_confirmation else None
+            confirmed = confirmation_request_ids if grant else None
             record_execution_bindings(
                 assistant,
                 response,
@@ -1629,10 +1653,10 @@ async def run_check(
                             f"{result.reason_code or result.message}"
                         )
 
-        if not args.preview_only and execution_payload is None and response.metadata.get("presentation_already_dispatched") is True:
+        if not args.preview_only and execution_payload is None and presentation_delivered:
             assistant._finish_delivered_social_session(sid, response)
         if not args.preview_only and (
-            execution_payload is not None or response.metadata.get("presentation_already_dispatched") is True
+            execution_payload is not None or pending_confirmation is not None or presentation_delivered
         ):
             try:
                 await wait_for_session_done(
@@ -1715,6 +1739,7 @@ async def run_check(
             "capability_contracts": capability_contracts,
             "cognitive_runtime": cognitive_resolution_payload,
             "execution": execution_payload,
+            "pending_confirmation": pending_confirmation,
             "interrupt": interrupt_payload,
             "cognitive_events": str(
                 evidence_dir / "cognitive_runtime_events.jsonl"
@@ -1869,10 +1894,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--grant-confirmation",
         action=argparse.BooleanOptionalAction,
-        default=True,
+        default=None,
         help=(
-            "Grant any provider/Host-declared confirmation requirements inside "
-            "this supervised diagnostic harness, independent of backend type."
+            "Explicitly grant or withhold confirmation in this supervised diagnostic. "
+            "By default grant ordinary provider confirmations and hold changed-scope "
+            "or user-confirmed plans for the person."
         ),
     )
     parser.add_argument("--require-speech", action=argparse.BooleanOptionalAction, default=True)

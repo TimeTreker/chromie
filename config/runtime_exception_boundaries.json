@@ -487,9 +487,9 @@
       "ordinal": 1,
       "classification": "typed_failure_mapping",
       "owner": "orchestrator",
-      "contract": "Any failure deciding what follows completed or failed Work returns the Host operational notice with the failure stage/class in metadata; never silence, never a derived result.",
+      "contract": "A failure deciding or communicating what follows terminal Work returns the operational reporting notice. Its metadata retains the trusted execution status and the separate cognitive failure stage and class.",
       "review_status": "reviewed",
-      "body_sha256": "71231b3a1fc03cced5664ce23f0a821f7f2d79d7e0e6bd34261d6d64a1b9665e",
+      "body_sha256": "cc5300e93929a7ff9e267a41209467c808c44c18a488b80b2a9b697b9ffe68ac",
       "failure_signals": [
         "diagnostic",
         "return",

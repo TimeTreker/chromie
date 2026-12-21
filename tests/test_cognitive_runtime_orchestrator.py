@@ -414,7 +414,7 @@ class OrchestratorCognitiveRuntimeTests(unittest.TestCase):
             max_pending_tasks = 8
             apply_calls = 0
 
-            def active_goal_snapshots(self, *, limit):
+            def runtime_goal_snapshots(self):
                 return [
                     {
                         "goal_id": "goal-delivery",
@@ -493,7 +493,7 @@ class OrchestratorCognitiveRuntimeTests(unittest.TestCase):
                 super().__init__()
                 self.apply_calls = 0
 
-            def active_goal_snapshots(self, *, limit):
+            def runtime_goal_snapshots(self):
                 return [
                     {
                         "goal_id": "goal-delivery",

@@ -167,6 +167,20 @@ class CollectDebugBundleTest(unittest.TestCase):
             )
             fake_docker.chmod(0o755)
 
+            fake_curl = bin_dir / "curl"
+            fake_curl.write_text(textwrap.dedent("""\
+                #!/usr/bin/env python3
+                import sys
+                args = sys.argv[1:]
+                if "--max-time" not in args or not 0 < float(args[args.index("--max-time") + 1]) <= 10:
+                    sys.exit("missing bounded HTTP deadline")
+                if args[-1].endswith("/health"):
+                    print("agent health read timed out", file=sys.stderr)
+                    sys.exit(28)
+                print('{"openapi":"3.1.0"}')
+                """), encoding="utf-8")
+            fake_curl.chmod(0o755)
+
             env = os.environ.copy()
             env["HOME"] = str(home)
             env["PATH"] = f"{bin_dir}{os.pathsep}{env['PATH']}"
@@ -200,6 +214,10 @@ class CollectDebugBundleTest(unittest.TestCase):
                     f"{bundle_root}/text-mujoco-evidence/20260917T040443Z/cognitive_runtime_events.jsonl",
                 }
                 self.assertTrue(expected.issubset(members))
+                self.assertIn(b"health read timed out", archive.extractfile(
+                    f"{bundle_root}/agent_health.stderr").read())
+                self.assertEqual(json.load(archive.extractfile(
+                    f"{bundle_root}/openapi.json")), {"openapi": "3.1.0"})
                 self.assertNotIn(
                     f"{bundle_root}/text-mujoco-evidence/20260917T040443Z/recordings/private.wav",
                     members,

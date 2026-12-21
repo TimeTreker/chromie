@@ -59,6 +59,7 @@ class LongRunningSocialSkill:
         self._lock = asyncio.Lock()
         self._tasks: set[asyncio.Task[None]] = set()
         self._available: bool | None = None
+        self._offer: dict[str, Any] = {}
         self._catalog_checked_at: float | None = None
         self._status_checked_at = 0.0
         self._run: dict[str, Any] | None = None
@@ -76,6 +77,7 @@ class LongRunningSocialSkill:
 
         run = self._run
         return {SOCIAL_SKILL_CONTEXT_KEY: {
+            **self._offer,
             "available": self._available is True,
             "capability_id": ATTEND_TO_PERSON_CAPABILITY_ID,
             "active": run is not None,
@@ -95,10 +97,26 @@ class LongRunningSocialSkill:
         self._spawn(self.apply(decision, context=context, session_id=session_id, turn_id=turn_id))
 
     async def settle(self) -> None:
-        """Wait for decisions and stops already scheduled (acceptance evidence only)."""
+        """Wait for decisions and stops already scheduled."""
 
         while self._tasks:
             await asyncio.gather(*list(self._tasks), return_exceptions=True)
+
+    async def shutdown(self) -> None:
+        """Release this Host's attention after any outstanding start completes."""
+        await self.settle()
+        async with self._lock:
+            if self._run is None or self.invoker is None:
+                return
+            # The provider's stop operation applies to its current run. A
+            # replacement Host may already have started a different one.
+            outcome = await self.invoker.invoke("soridormi.attention.status", {})
+            if outcome.status != "success" or not isinstance(outcome.output, dict):
+                logger.warning("attention_shutdown_status_unavailable")
+                return
+            self._observe_status(outcome.output)
+            if self._run is not None and self._run["attention_id"] and outcome.output.get("active") is True:
+                await self._stop("host_shutdown")
 
     def schedule_stop(self, reason: str) -> None:
         """Queued behind any decision still being carried out, so a start in flight is stopped too."""
@@ -222,11 +240,19 @@ class LongRunningSocialSkill:
         outcome = await self.invoker.invoke("soridormi.skill.list", {})
         skills = outcome.output.get("skills") if outcome.status == "success" and isinstance(
             outcome.output, dict) else None
-        available = isinstance(skills, list) and any(
-            isinstance(item, dict) and item.get("skill_id") == ATTEND_TO_PERSON_SKILL_ID
+        offer = next((
+            item for item in skills
+            if isinstance(item, dict) and item.get("skill_id") == ATTEND_TO_PERSON_SKILL_ID
             and item.get("lifecycle") == "long_running" and item.get("available") is not False
-            for item in skills
-        )
+        ), None) if isinstance(skills, list) else None
+        available = offer is not None
+        self._offer = {
+            **{key: offer[key] for key in ("description", "when_not_to_use")
+               if isinstance(offer.get(key), str) and offer[key]},
+            "target_lost_s": TARGET_LOST_S,
+            "max_duration_s": MAX_DURATION_S,
+            "idle_timeout_s": self.idle_timeout_s,
+        } if offer is not None else {}
         if available != self._available:
             logger.info("long_running_social_skill_available available=%s", available)
         self._available = available

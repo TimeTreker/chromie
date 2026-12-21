@@ -869,25 +869,33 @@ class PlannerEvidenceReentryContractTests(unittest.TestCase):
         assistant = bare_voice_assistant()
         assistant.session_log = lambda *_args, **_kwargs: None
 
-        def respond_with(error):
+        def respond_with(error, outcome=bundle):
             async def reenter(**_kwargs):
                 raise error
             assistant._planner_state_reentry_response = reenter
             return asyncio.run(assistant._plan_evidence_bound_capability_result_response(
-                source_response=source, bundle=bundle, plan=plan, session_id="session"))
+                source_response=source, bundle=outcome, plan=plan, session_id="session"))
 
         rejected = CognitiveStageFailure("fast_planner_evidence_reentry", {
             "failure_class": "structured_output_validation", "error": "lacks verified completed Work"})
         response = respond_with(rejected)
-        self.assertEqual([item.text for item in response.speech], ["我这边刚才出了点问题，没能把这件事完成。"])
-        self.assertEqual(response.metadata["effect_execution"], "not_authorized")
+        self.assertEqual([item.text for item in response.speech], ["我在报告执行结果时遇到了问题。"])
+        self.assertEqual(response.metadata["effect_execution"], "failed")
         self.assertEqual(response.metadata["semantic_failure_stage"], "fast_planner_evidence_reentry")
         # Any error after Work is told, not only cognition failures (owner, 2026-10-15;
         # live: a Host contract error after a completed weather read was silent).
         contract = respond_with(ValueError("SC projection changed exact words, scope or delivery order"))
-        self.assertEqual([item.text for item in contract.speech], ["我这边刚才出了点问题，没能把这件事完成。"])
+        self.assertEqual([item.text for item in contract.speech], ["我在报告执行结果时遇到了问题。"])
         self.assertEqual(contract.metadata["semantic_failure_stage"], "fast_planner_evidence_reentry")
         self.assertEqual(contract.metadata["semantic_failure_class"], "ValueError")
+
+        completed = bundle.model_dump()
+        completed["aggregate_status"] = "completed"
+        completed["evidence"][0].update(status="completed", reported_status="completed", reason_code="completed")
+        completed["goal_outcomes"][0].update(status="completed", completed_step_ids=["move"], unresolved_step_ids=[], reason_codes=["completed"])
+        after_success = respond_with(ValueError("truncated result notification"), ExecutionOutcomeBundle.model_validate(completed))
+        self.assertEqual(after_success.metadata["effect_execution"], "completed")
+        self.assertEqual(after_success.speech[0].text, contract.speech[0].text)
 
     def test_aggregate_reentry_excludes_already_consumed_sibling_evidence_and_goal(self) -> None:
         first_goal = "goal-walk"

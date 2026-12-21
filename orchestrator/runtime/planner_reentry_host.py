@@ -1850,4 +1850,5 @@ async def plan_evidence_bound_capability_result_response(
                 if stage_failure else type(exc).__name__
             ),
             failure_error=str(exc),
+            execution_status=bundle.aggregate_status,
         )

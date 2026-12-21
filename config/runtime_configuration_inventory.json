@@ -657,7 +657,6 @@
       "owners": [
         "agent/app/settings.py",
         "docker-compose.sglang-rtx4090-laptop.yml",
-        "docker-compose.sglang.yml",
         "docker-compose.yml",
         "env/profiles/default.env",
         "env/profiles/jetson_agx_orin.env",
@@ -839,8 +838,7 @@
         ".env.common",
         "agent/app/settings.py",
         "docker-compose.yml",
-        "env/profiles/rtx4090_laptop.env",
-        "env/profiles/rtx5090.env"
+        "env/profiles/rtx4090_laptop.env"
       ]
     },
     {
@@ -1338,8 +1336,8 @@
       "category": "service_internal",
       "key": "CHROMIE_ACTIVE_PROFILE",
       "owners": [
+        "docker-compose.basalt.yml",
         "docker-compose.sglang-rtx4090-laptop.yml",
-        "docker-compose.sglang.yml",
         "docker-compose.yml"
       ]
     },
@@ -1382,7 +1380,7 @@
       "category": "service_internal",
       "key": "CHROMIE_BASALT_ASSET_ROOT",
       "owners": [
-        "docker-compose.sglang.yml"
+        "docker-compose.basalt.yml"
       ]
     },
     {
@@ -1487,8 +1485,8 @@
       "category": "service_internal",
       "key": "CHROMIE_HOST_TIMEZONE",
       "owners": [
+        "docker-compose.basalt.yml",
         "docker-compose.sglang-rtx4090-laptop.yml",
-        "docker-compose.sglang.yml",
         "docker-compose.yml"
       ]
     },
@@ -1498,8 +1496,8 @@
       "key": "CHROMIE_IMAGE_TAG",
       "owners": [
         ".env.common",
+        "docker-compose.basalt.yml",
         "docker-compose.sglang-rtx4090-laptop.yml",
-        "docker-compose.sglang.yml",
         "docker-compose.yml"
       ]
     },
@@ -1520,8 +1518,8 @@
       "category": "service_internal",
       "key": "CHROMIE_RUNTIME_ENV_FINGERPRINT",
       "owners": [
+        "docker-compose.basalt.yml",
         "docker-compose.sglang-rtx4090-laptop.yml",
-        "docker-compose.sglang.yml",
         "docker-compose.yml"
       ]
     },
@@ -1870,7 +1868,6 @@
         ".env.common",
         "docker-compose.sglang-qualification.yml",
         "docker-compose.sglang-rtx4090-laptop.yml",
-        "docker-compose.sglang.yml",
         "docker-compose.vllm-qualification.yml",
         "docker-compose.yml"
       ]
@@ -1883,7 +1880,6 @@
         ".env.common",
         "docker-compose.sglang-qualification.yml",
         "docker-compose.sglang-rtx4090-laptop.yml",
-        "docker-compose.sglang.yml",
         "docker-compose.vllm-qualification.yml",
         "docker-compose.yml"
       ]
@@ -2860,7 +2856,6 @@
       "owners": [
         ".env.common",
         "env/profiles/rtx4090_laptop.env",
-        "env/profiles/rtx5090.env",
         "orchestrator/runtime/host_settings.py"
       ]
     },
@@ -2882,7 +2877,6 @@
       "owners": [
         ".env.common",
         "env/profiles/rtx4090_laptop.env",
-        "env/profiles/rtx5090.env",
         "orchestrator/runtime/host_settings.py"
       ]
     },
@@ -2893,7 +2887,6 @@
       "owners": [
         ".env.common",
         "env/profiles/rtx4090_laptop.env",
-        "env/profiles/rtx5090.env",
         "orchestrator/runtime/host_settings.py"
       ]
     },
@@ -3436,6 +3429,30 @@
         ".env.common",
         "asr/settings.py",
         "docker-compose.yml"
+      ]
+    },
+    {
+      "boolean": false,
+      "category": "service_internal",
+      "key": "SIM_HOST",
+      "owners": [
+        "scripts/mujoco_case_fixture.py"
+      ]
+    },
+    {
+      "boolean": false,
+      "category": "service_internal",
+      "key": "SIM_PORT",
+      "owners": [
+        "scripts/mujoco_case_fixture.py"
+      ]
+    },
+    {
+      "boolean": false,
+      "category": "service_internal",
+      "key": "SORIDORMI_BACKEND",
+      "owners": [
+        "scripts/mujoco_case_fixture.py"
       ]
     },
     {
@@ -4118,10 +4135,10 @@
       "bounded_compatibility_alias": 0,
       "profile_constant": 104,
       "public_choice": 9,
-      "service_internal": 254
+      "service_internal": 257
     },
     "compatibility_aliases": 0,
     "public_boolean_choices": 1,
-    "total_keys": 397
+    "total_keys": 400
   }
 }

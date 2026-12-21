@@ -256,10 +256,13 @@ the runner never invokes the authoring module. Manifests bind case/part hashes.
 Updating a prompt/contract requires explicit request/reference review and a new
 freeze. Keep failed captures and preceding identities; never fit expected semantic
 answers to observed behavior. Runtime assertions remain separate from model answers.
-The current request freeze (49) recaptures Planner packets after the ability-needs
-guidance and shared-Schema changes. All 6,000 authored replies, user inputs, provider
-outcomes, expectations and splits are retained. Capture uses the original reference
-replies with no candidate model; strict replay still requires exact request matching.
+Request freeze 54 updates the available Work in Planner Evidence re-entry for
+two conditional prototypes and 200 expanded cases. The exclusive group, execution
+constraints, scope mismatch policy and completion evidence come from each existing
+catalog. Both the catalog and the Planner projection were checked for each addition.
+All 6,000 authored replies, user inputs, provider outcomes, expectations and splits
+are retained. Capture uses the original reference replies without a candidate model.
+Strict replay still requires exact request matching.
 The #60 contract amendment required explicitly refrozen GI packets, while the original
 five semantic replies stayed unchanged. The 6,000 expansion retains original captures,
 reference/wiring corrections and failing baselines; see the audit for each revision.

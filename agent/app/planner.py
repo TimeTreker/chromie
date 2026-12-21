@@ -100,7 +100,7 @@ from .planner_fast_validation import (
 from .planner_fallback import materialize_planner_failure, materialize_planner_unavailable
 from shared.chromie_contracts.core_interpretation import CognitiveWorkRequest
 from shared.chromie_contracts.interaction import VOCAL_PERFORMANCE_CAPABILITY_ID
-from shared.chromie_contracts.user_turn import user_turn_source_tokens
+from shared.chromie_contracts.user_turn import user_turn_prohibits_speech, user_turn_source_tokens
 
 from shared.chromie_runtime.cognitive_integrity_events import cognitive_integrity_metadata
 from shared.chromie_runtime.llm_diagnostics import cognition_text_reference
@@ -231,12 +231,14 @@ class PlannerResolver:
                     raise PlannerDTOContractError("Common capability contracts exceed the configured context budget")
                 loaded_capability_ids = [item["capability_id"] for item in capabilities]
                 fact_sources = PlannerFactSources.from_request(current)
+                speech_prohibited = user_turn_prohibits_speech(current.context.get("user_turn_envelope"))
                 schema = need_first_response_schema(fast_streaming_advance_response_schema(
                     [item.local_ref for item in responsibilities], responsibilities=responsibilities,
                     capabilities=capabilities, meaning_uncertainties=list(request.meaning_uncertainties),
                     language=str(request.language or ""),
                     source_token_refs=[item["ref"] for item in user_turn_source_tokens(current.original_user_text)],
                     original_user_text=current.original_user_text,
+                    suppress_new_communicative=speech_prohibited,
                     situation_source_refs=list(fact_sources.observation_ids.values()), fact_sources=fact_sources,
                     trusted_target_ref=target_ref,
                 ), loaded_capability_ids,
@@ -247,7 +249,7 @@ class PlannerResolver:
                 raw_text = ""
                 searched: list[str] = []
                 async with aclosing(self.inference.generate_stream(
-                    prompt, system=fast_streaming_advance_system_prompt(),
+                    prompt, system=fast_streaming_advance_system_prompt(speech_prohibited=speech_prohibited),
                     options={"temperature": 0, "top_p": 0.9, "num_ctx": self.num_ctx,
                              "num_predict": self.num_predict},
                     response_format=schema, prompt_family="fast_planner.streaming_advance",
@@ -287,9 +289,24 @@ class PlannerResolver:
                 take_activity_count(raw)
                 decode_need_timings(raw)
                 output = FastPlannerAdvanceModelOutput.model_validate(raw)
-                validate_ability_need_realization(final_needs, [
-                    item.capability_id for item in output.activities if item.role == "capability"
-                ], completes_without_work=output.disposition == "respond")
+                # Include held effects. A blocked sibling may need a capability
+                # that cannot yet be scheduled. The prefix has no per-owner refs.
+                validate_ability_need_realization(
+                    final_needs,
+                    [item.capability_id for item in output.activities if item.role == "capability"],
+                    completes_without_work=output.disposition == "respond",
+                    require_all_fitting=(
+                        output.plan_relation == "exact" and output.disposition in {"execute", "mixed"}
+                        and all(item.decision not in {"unavailable", "clarify"}
+                                for item in output.responsibility_decisions.values())
+                    ),
+                )
+                if (output.plan_relation == "exact" and any(need.unmet for need in final_needs)
+                        and any(item.role == "capability" for item in output.activities)
+                        and not any(item.decision == "unavailable" for item in output.responsibility_decisions.values())):
+                    raise PlannerDTOContractError(
+                        "Exact execution cannot omit an unmet ability. A proposed subset requires confirmation."
+                    )
                 output, repeated_activity_repairs = drop_repeated_identical_activities(output)
                 output, merged_read_repairs = merge_identical_reads_across_responsibilities(
                     output, capabilities=capabilities)
@@ -709,10 +726,6 @@ class PlannerResolver:
                     needs = take_ability_needs(raw,
                         loaded_capability_ids=[item["capability_id"] for item in capability_payload],
                         retained_need_texts=retained_need_texts)
-                    validate_ability_need_realization(needs, [
-                        str(step.get("capability_id") or "") for step in raw.get("steps") or []
-                        if isinstance(step, dict)
-                    ], completes_without_work=raw.get("disposition") == "respond" and not raw.get("time_conditions"))
                     need_metadata = ability_need_metadata(needs, [], ())
                 raw, common_repairs = normalize_common_planner_output(
                     raw,
@@ -752,6 +765,19 @@ class PlannerResolver:
                         planner_tier="fast",
                         expected_goal_ids_for_turn=expected_goal_ids_for_turn,
                     )
+                    if not evidence_reentry:
+                        primary = validated_model_output
+                        validate_ability_need_realization(
+                            needs,
+                            [step.capability_id for step in primary.steps],
+                            completes_without_work=primary.disposition == "respond" and not primary.time_conditions,
+                            require_all_fitting=(
+                                primary.plan_relation == "exact" and primary.disposition in {"execute", "mixed"}
+                                and not primary.time_conditions
+                                and all(item.disposition not in {"unavailable", "clarify"}
+                                        for item in primary.goal_outcomes.values())
+                            ),
+                        )
                     normalized = materialize_planner_output(
                         validated_model_output,
                         planner_tier="fast",

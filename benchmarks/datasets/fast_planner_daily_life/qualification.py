@@ -440,6 +440,9 @@ def declared_responsibility_decisions(reply: Any, response_format: Any) -> Any:
     refs = _responsibility_decision_refs(response_format)
     if refs is None or not isinstance(reply, dict):
         return reply
+    if "plan_relation" in response_format.get("required", []) and "plan_relation" not in reply:
+        # Stream fixtures predating scope proposals describe exact Work.
+        reply = {"plan_relation": "exact", **reply}
     if "responsibility_decisions" in reply:
         return declared_activity_count(declared_deferred_effects(
             declared_needed_abilities_fit(reply, response_format), response_format), response_format)
@@ -502,20 +505,21 @@ def declared_ability_needs_text(raw: str, response_format: Any) -> str:
 
 
 class ReplayModel:
-    def __init__(self, raw: str) -> None:
+    def __init__(self, raw: str, *, adapt_fixture: bool = True) -> None:
         self.raw = raw
         self.calls = 0
+        self.adapt_fixture = adapt_fixture
 
     async def generate(self, prompt: Any, **kwargs: Any) -> dict[str, Any]:
         self.calls += 1
         value = json.loads(self.raw)
         if not isinstance(value, dict):
             raise ValueError("candidate canonical output is not an object")
-        return declared_ability_needs(value, kwargs.get("response_format"))
+        return declared_ability_needs(value, kwargs.get("response_format")) if self.adapt_fixture else value
 
     async def generate_stream(self, prompt: Any, **kwargs: Any) -> AsyncIterator[str]:
         self.calls += 1
-        yield declared_ability_needs_text(self.raw, kwargs.get("response_format"))
+        yield declared_ability_needs_text(self.raw, kwargs.get("response_format")) if self.adapt_fixture else self.raw
 
 
 async def build_transaction(case: dict[str, Any]) -> dict[str, Any]:
@@ -1389,7 +1393,7 @@ async def _adjudicate_one(
     expectation = case["target"]["reference_region"]
     request = CognitiveWorkRequest.model_validate(case["input"]["request"])
     catalog = StaticCatalog(materialize_catalog(case["input"]))
-    replay = ReplayModel(raw_text)
+    replay = ReplayModel(raw_text, adapt_fixture=False)
     resolver = PlannerResolver(replay, catalog)
     schema_errors: list[str] = []
     host_accepted = False
@@ -1431,6 +1435,7 @@ async def _adjudicate_one(
                 host_accepted = failure_frame is None
                 disposition = advance.disposition
                 coverage = advance.coverage
+                plan_relation = advance.plan_relation
                 capability_ids = [
                     item.capability_id for item in advance.activities if item.role == "capability"
                 ]

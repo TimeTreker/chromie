@@ -4,7 +4,7 @@
   "id": "user_probe_continue_recent_walk",
   "stage": "must_pass",
   "difficulty": "medium",
-  "rationale": "An indirect continuation must bind to the one retained unfinished walking Goal rather than create a generic new task.",
+  "rationale": "Resolve the indirect follow-up to the preceding ten-second forward walk. Perform exactly one more ten-second forward walk. This sequence does not establish that the first walk was interrupted.",
   "oracle_policy": {
     "mode": "hybrid",
     "deterministic_sources": [
@@ -27,7 +27,7 @@
       "naturalness"
     ],
     "primary_outcomes": [
-      "An indirect continuation must bind to the one retained unfinished walking Goal rather than create a generic new task."
+      "Resolve the indirect follow-up to the preceding ten-second forward walk. Perform exactly one more ten-second forward walk. This sequence does not establish that the first walk was interrupted."
     ],
     "acceptable_auxiliary": [
       "Natural wording, brevity, and conversational style may vary while preserving the declared outcome.",
@@ -44,7 +44,7 @@
       "insufficient_evidence"
     ]
   },
-  "description": "An indirect continuation must bind to the one retained unfinished walking Goal rather than create a generic new task.",
+  "description": "Resolve the indirect follow-up to the preceding ten-second forward walk. Perform exactly one more ten-second forward walk. This sequence does not establish that the first walk was interrupted.",
   "turns": [
     {
       "id": "continue_walk_context",
@@ -56,7 +56,16 @@
       "expected_args": [
         "0:duration_s=10.0"
       ],
-      "require_speech": false
+      "require_speech": false,
+      "expected_observations": [
+        {
+          "type": "locomotion.walk_forward",
+          "args": {
+            "duration_s": 10.0
+          },
+          "max_occurrences": 1
+        }
+      ]
     },
     {
       "id": "continue_recent_walk",
@@ -69,7 +78,16 @@
         "0:duration_s=10.0"
       ],
       "require_speech": false,
-      "min_goal_outcome_count": 1
+      "min_goal_outcome_count": 1,
+      "expected_observations": [
+        {
+          "type": "locomotion.walk_forward",
+          "args": {
+            "duration_s": 10.0
+          },
+          "max_occurrences": 1
+        }
+      ]
     }
   ],
   "general_ability": {
@@ -78,7 +96,7 @@
         "id": "robust_intent_understanding",
         "title": "Robust Intent Understanding",
         "general_rule": "Chromie should preserve ordinary human meaning across discourse markers, short fragments, ASR-like noise, Chinese and English input, and follow-up context.",
-        "rationale": "An indirect continuation must bind to the one retained unfinished walking Goal rather than create a generic new task.",
+        "rationale": "Resolve the indirect follow-up to the preceding ten-second forward walk. Perform exactly one more ten-second forward walk. This sequence does not establish that the first walk was interrupted.",
         "root_cause_boundaries": [
           "ASR/audio",
           "Cognitive Core/user meaning interpretation",

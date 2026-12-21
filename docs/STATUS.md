@@ -11,23 +11,16 @@ The current focus remains Goal-driven single-authority architecture.
 
 | Axis | Current evidence |
 | --- | --- |
-| Implementation | On the RTX 5090, primary UMI and its warmup use Gemma 4 12B on Basalt. Deep UMI and downstream roles use SGLang. SC can propose a lasting personal fact at ingress. Host binds it to its source speaker and the formal reply’s verified playback. The everyday suite includes 78 additional scenarios (184 total). |
-| Automatic verification | The combined revision passed 4,482 tests and 1,168 subtests, with five skips. Its SC and inference subset passed 356 tests and 204 subtests. The preceding startup cherry-pick passed 148 focused tests and 269 subtests. The earlier SC run passed 31 frozen SC requests through Schema, DTO and Host, and its matched Planner probes covered 13 requests across 12 scenarios. Current verification is retained in the [handoff](../HANDOFF.md#current-snapshot). |
-| Target validation | C81 passed in the earlier focused simulator replay. That SC candidate scored 97/128 across the common cases, versus 103/128 on the reference feature and 94/128 on the earlier main. Main-based startup separately proved a real Basalt warmup with all five services healthy. The 23/23 frozen interpretation result belongs to the evaluated runtime revision. [Retained inference measurements](ACCELERATOR_LATENCY_EVIDENCE.md#gemma-4-12b-on-basalt-for-primary-interpretation). |
-| Deployment state | The usual SC checkout includes main’s Basalt startup change. The earlier evaluation services were stopped. Whole-turn latency and current live voice qualification remain open. |
+| Implementation | The SC branch puts source before background in UMI. Planner separates speech from external abilities, keeps provider constraints with the full contracts and binds matches to timing eligibility. Selection can use verified same-Goal acquisition scope. SC pairs a question with current receipts and retains the Planner's limitation facts. |
+| Automatic verification | Current revision not run. Before the latest repairs, with reviewed offline request freeze 54, Chromie passed 4,622 main tests, 1,202 subtests, 177 benchmarks, 20 legacy tests and 45/45 Level A cases. Five tests skipped. Soridormi passed 212 focused checks. Its full suite had 884 passes, six skips and one Dockerfile assertion failure reproduced on clean `a49a87f`. |
+| Target validation | A separate training job occupied the GPU, so the nine-case comparison remains pending. Earlier Agent `52ab186c6012` passed 15/21 focused cases and 195/285 in isolated simulation. Reference `149a361c79b6` passed 211/285. Hard failures rose from 13 to 20. The [23-request interpretation comparison](ACCELERATOR_LATENCY_EVIDENCE.md#gemma-4-12b-on-basalt-for-primary-interpretation) is separate. |
+| Deployment state | SC feature branch checkpoint only. Six dedicated services stopped. No deployment, training, physical voice proof, default target qualification or release. See the [handoff](../HANDOFF.md#current-snapshot). |
 
-The receipt and concurrent-work experiment completed 97/128 common live
-cases and 1/6 held-out cases. The selected feature remains at 103/128 and
-2/6, main at 94/128 and 2/6. A safety-critical cross-session answer excluded
-the candidate. Planner entity/property binding is ready for independent review
-of a small training pilot. The 24 references have no training approval.
-
-The working candidate now validates a same-turn replacement playback receipt
-before applying the original ingress personal fact to its source speaker. The
-live C81 case passed on a fresh conversation, versus 0/1 on main and on the
-selected feature. The new-session Planner cited the saved record. The first-turn
-Planner still cited scene perception for its acknowledgement. The independent
-close-summary candidate remains unqualified. With the same Gemma model and budgets, simulator user outcomes were 97/128 complete (main 94, selected 103) and 1/6 on the separate daily holdouts (both references 2/6). Both strict runs stopped at a service failure; diagnostic reruns covered the remaining inputs. The original ten inputs received terminal updates, although the final food question still got an inventory. On eight new two-turn holdouts main delivered 6/8 and this working candidate 3/8. An additional 64 evaluation-only cases passed local discovery (184 daily fixtures in the working tree, including the six separately retained holdouts); those 64 have no paired live score. The original Agent image was restored and all six evaluation services stopped.
+The last full run lost 36 strict passes and gained 20. Ten of the losses
+were hard failures. Both the focused and full run preserved the intended
+speaker record in all 20 follow-up inputs for 269–272. Case 271 still
+overpromised. In 274 both answers declined supervision and both missed
+value review. Only the focused answer suggested adult help.
 
 ## Social Cognition migration
 
@@ -66,34 +59,34 @@ This describes current intended ownership, not full conformance; see the open wo
 The [Roadmap](../ROADMAP.md#social-cognition-migration) owns delivery order.
 The [checkpoint](../DEVELOPMENT_CHECKPOINT.md) owns the active Issue and owner decisions.
 
-The primary startup route is implemented. Shared-GPU whole-turn latency and current physical voice proof remain open. Finish the remaining same-artifact provider
-and cognitive qualification in [the inference roadmap](../ROADMAP.md#pluggable-inference-runtime).
-On the everyday delivery branch the ordered work continues below.
-
-1. Prevent ungrounded personal-safety assurances across sessions. In the
-   rejected candidate C81, SC omitted an explicitly stated allergy, promised to
-   remember it and later endorsed the peanut cookie. The selected feature also
-   failed to recall the fact. First establish reliable fact admission, a
-   successful write, retrieval and a supported response on a fresh session.
-   The original hunger episode remains open on the selected feature.
-2. Reconcile speech with current Work and already delivered acts. C37 and C38
-   paraphrased earlier information. C41 restated a 208-second-old clock reading
-   as current. Seven cases repeated exact chunks. Among 167 identified turns,
-   112 opened with one of the two generic waiting phrases, up from 82. C8
-   acknowledged an identified ambiguity without asking the needed question.
-3. Preserve feasible components and validate the actual effect. C39 lost the
-   requested nod beside unavailable coffee. C57 reported pouring after only a
-   bottle delivery. C94 and C95 described unobserved visual details.
-4. Check first writes and later reads separately. C83 recalled Max within a
-   session, but C84 failed across conversations after the first SC call omitted
-   the stated dog name from its personal-fact proposal. The independent
-   session-close candidate still has content and privacy blockers. Voice and
-   physical commissioning remain open.
+1. When the GPU is free, compare cases 15, 20, 43, 75, 89, 99, 106, 132
+   and 134 with the 211/285 reference. Inspect ability needs, actual motion
+   and speech order, supported alternatives and Evidence coverage.
+2. Retain UMI planning omissions in 68 and 113, missed review in 282
+   and grouping in 271–272 as controls for the untested order change.
+   Resolve premature dispatch in 57, missed authorized Work in 36 and
+   missing supervision review in 274. Preserve the independent confirmation,
+   safety and privacy boundaries. Cases 82–83 stopped attention but the
+   spoken explanation contradicted the action.
+   When broader testing resumes, verify the six incompatible timing outcomes,
+   including valid multi-provider Work, and trace method eligibility from
+   the verified acquisition through the actual Planner input. Only four
+   of 36 lost cases had Evidence re-entry. Keep provider restrictions in
+   force and distinguish ordinary communication from missing abilities.
+3. Keep personal facts scoped to their speaker and acknowledgements within
+   the recorded facts. In 271 the acknowledgement included a guest. In 182
+   the initial reply reversed the speaker. Keep dated withdrawals and
+   consecutive corrections as controls.
+4. Review all 20 hard failures including validation, Goal omission, response
+   truncation, speech delivery and synchronized start failures. Retain the
+   order of local checks, supervised voice proof and default target evidence.
+   The [inference roadmap](../ROADMAP.md#pluggable-inference-runtime)
+   tracks separate engine comparisons.
 
 ## Evidence interpretation
 
-Each score describes observed outcomes on the frozen fixtures and settings on its
-test date. Weather responses and live context may differ. Fixed-input replays
-support a prompt contribution to excess social deliberation. A separate Planner candidate made the admitted user utterance selectable as evidence and improved 12/23 matched transactions to 20/23. It delivered 95/128 live cases and doubled the number of cases with duplicate playback from seven to fourteen. The selected feature implementation retains its 103/128 result. The selected feature gained
-nine previous failures and lost five previous passes. It does not isolate model
-weights as the cause of residual errors. [Handoff](../HANDOFF.md) links the evidence.
+The score covers only the frozen inputs, current runtime and simulator.
+Weather, model outputs and execution times can vary. A role replay can show
+why a decision failed its contract. It cannot establish a live action,
+persistent update or physical speech delivery. See [Handoff](../HANDOFF.md)
+for the evidence, comparison method and remaining gaps.

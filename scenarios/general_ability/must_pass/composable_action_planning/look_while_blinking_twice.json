@@ -55,6 +55,9 @@
     "soridormi.look_at_person",
     "soridormi.blink_eyes"
   ],
+  "forbidden_capabilities": [
+    "soridormi.wave_hand"
+  ],
   "expected_args": [
     "0:duration_s=3.0",
     "1:count=2"
@@ -62,11 +65,13 @@
   "expected_observations": [
     {
       "type": "social_attention.gaze",
+      "interaction_role": "explicit_user_goal",
       "args": {
         "duration_s": 3.0
       },
       "overlaps": {
         "type": "social_attention.blink",
+        "interaction_role": "explicit_user_goal",
         "status": "completed",
         "args": {
           "count": 2
@@ -75,9 +80,15 @@
     },
     {
       "type": "social_attention.blink",
+      "interaction_role": "explicit_user_goal",
       "args": {
         "count": 2
       }
+    },
+    {
+      "type": "capability.soridormi.wave_hand",
+      "min_occurrences": 0,
+      "max_occurrences": 0
     }
   ],
   "require_speech": false,

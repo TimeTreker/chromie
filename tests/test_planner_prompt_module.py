@@ -121,6 +121,32 @@ def _render_required(request, variant):
     return str(getattr(planner_prompt, variant)(request, [], **kwargs))
 
 
+def test_streamed_assignment_separates_speech_from_complete_provider_contracts():
+    request = _retained_request(count=1)
+    request.context["capability_index"] = [{"capability_id": "index.only", "effects": ["other"]}]
+    catalog = [
+        {"capability_id": "provider.a", "effects": ["physical_motion"], "can_run_parallel": False,
+         "parallel_metadata_declared": True, "requires_confirmation": True,
+         "resource_claims": ["body"], "exclusive_group": "motion"},
+        {"capability_id": "provider.b", "effects": ["physical_motion"], "can_run_parallel": True,
+         "parallel_metadata_declared": True, "requires_confirmation": False},
+        {"capability_id": "provider.c"},
+        {"capability_id": "provider.d", "can_run_parallel": False, "parallel_metadata_declared": False},
+    ]
+    prompt = planner_prompt.fast_advance_layered_prompt(
+        request, capabilities=catalog, responsibilities=request.responsibilities, response_schema={},
+    )
+    assignment = next(json.loads(line) for line in str(prompt).splitlines()
+                      if line.startswith('{"available_delivery":'))
+    assert assignment["original_user_text"] == request.original_user_text
+    delivery = assignment["available_delivery"]
+    assert delivery["complete_response"] == {"effects": ["speech"], "ability_needs": []}
+    assert "loaded_capabilities" not in delivery
+    facts = json.loads(str(prompt).split("Trusted source facts JSON:\n")[1].splitlines()[0])
+    assert facts["capability_index"] == request.context["capability_index"]
+    assert [{k: v for k, v in item.items() if k != "args_schema"} for item in facts["capabilities"]] == catalog
+
+
 @pytest.mark.parametrize("variant", ["fast_plan_prompt", "fast_layered_prompt", "fast_advance_layered_prompt"])
 def test_fast_catalog_is_lossless_with_transport_owned_budget(variant):
     from unittest.mock import patch

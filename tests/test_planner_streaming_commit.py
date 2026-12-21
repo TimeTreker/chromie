@@ -132,6 +132,8 @@ def _counted(payload):
     Each work, clarify or unavailable decision also states whether the needed abilities
     fit (2026-10-23), false exactly for unavailable.
     """
+    if isinstance(payload, dict) and "activities" in payload:
+        payload = {"plan_relation": "exact", **payload}
     # Fixture-only one-to-one wire encoding; the semantic timing choice is unchanged.
     if isinstance(payload, dict) and isinstance(payload.get("activities"), list):
         from agent.app.planner_model_contract import NEED_TIMING_WIRE_VALUES
@@ -431,6 +433,51 @@ def _look_request() -> CognitiveWorkRequest:
 def _look_output(*, target_ref: str) -> dict[str, Any]:
     return {'disposition': 'execute', 'coverage': 'complete', 'covered_responsibility_refs': ['look'], 'activities': [{'role': 'capability', 'capability_id': 'soridormi.look_at_person', 'activity_id': 'look-at-speaker', 'args': {'target_ref': target_ref}, 'depends_on': [], 'source_responsibility_refs': ['look']}], 'confidence': 1.0, 'unresolved': [], 'reason_summary': 'Look at the trusted current speaker target.'}
 
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("relation,separate", [("alternative", False), ("exact", False), ("exact", True)])
+async def test_primary_work_with_unmet_ability_must_offer_changed_scope(relation, separate):
+    request = _look_request()
+    request.text = "看着我，同时哼一段曲子"
+    request.responsibilities = [request.responsibilities[0].model_copy(
+        update={"outcome": "Look at me while humming a tune."},
+    )]
+    raw = _look_output(target_ref="current_speaker")
+    raw.update(plan_relation=relation, reason_summary="Humming is unavailable. Only looking is proposed.")
+    raw["ability_needs"] = [
+        {"need": "look at the requester", "closest_loaded": "soridormi.look_at_person",
+         "closest_loaded_does": "look at a trusted target", "fits": True},
+        {"need": "hum a tune", "closest_loaded": "none", "closest_loaded_does": "none", "fits": False},
+    ]
+    if separate:
+        request.text = "看着我。另外，如果能哼歌，就哼一段。"
+        request.responsibilities = [
+            request.responsibilities[0].model_copy(update={"outcome": "Look at me."}),
+            CognitiveResponsibilityProposal(local_ref="hum", outcome="Separately hum if available.", confidence=1),
+        ]
+        raw.update(disposition="mixed", covered_responsibility_refs=["look", "hum"],
+                   reason_summary="Looking is independent. Humming is unavailable.")
+        raw["responsibility_decisions"] = {
+            "look": {"decision": "work", "missing": []},
+            "hum": {"decision": "unavailable", "missing": ["humming capability"]},
+        }
+    model = _StreamingModel([_wire_output(raw)])
+    frames = [frame async for frame in PlannerResolver(
+        model, _Catalog([_look_at_person_catalog_capability()]),
+    ).stream_advance(request)]
+    assert model.calls == 1
+    for shape in model.last_kwargs["response_format"]["oneOf"]:
+        assert "plan_relation" in shape["required"]
+        names = list(shape["properties"])
+        assert names.index("plan_relation") < names.index("responsibility_decisions")
+    if relation == "alternative" or separate:
+        assert isinstance(frames[-1], FastPlannerStreamTerminal)
+        assert frames[-1].advance.plan_relation == relation
+        assert frames[-1].advance.reason_summary == raw["reason_summary"]
+    else:
+        assert isinstance(frames[-1], FastPlannerStreamFailure)
+        assert "unmet ability" in frames[-1].reason
+
 def _structured_resource_catalog_capability() -> CatalogCapability:
     realization = {'physical_resource_entity': {'source_entity_type': 'entity', 'planner_owned': True, 'arguments': ['resource'], 'minimum_arguments': 1, 'contract': 'Conserve the exact entity inside resource.'}, 'physical_resource_location': {'source_entity_type': 'location', 'planner_owned': True, 'arguments': ['source'], 'minimum_arguments': 1, 'contract': 'Conserve the exact location inside source.'}, 'physical_resource_distance': {'source_entity_type': 'distance', 'planner_owned': True, 'arguments': ['source'], 'minimum_arguments': 1, 'contract': 'Conserve the exact distance inside source.'}, 'physical_resource_recipient': {'source_entity_type': 'recipient', 'planner_owned': True, 'arguments': ['recipient'], 'minimum_arguments': 1, 'contract': 'Conserve the exact recipient inside recipient.'}}
     return CatalogCapability(capability_id='soridormi.acquire_and_deliver_resource', agent_id='capability_agent', description='Acquire and deliver a physical resource.', input_schema={'type': 'object', 'properties': {'resource': {'type': 'object', 'properties': {'kind': {'type': 'string', 'enum': ['physical_object']}, 'description': {'type': 'string', 'minLength': 1}}, 'required': ['kind', 'description'], 'additionalProperties': False}, 'source': {'type': 'object', 'properties': {'status': {'type': 'string', 'enum': ['known']}, 'description': {'type': 'string'}, 'bindings': {'type': 'object'}}, 'required': ['status'], 'additionalProperties': False}, 'recipient': {'type': 'object', 'properties': {'description': {'type': 'string', 'minLength': 1}}, 'required': ['description'], 'additionalProperties': False}}, 'required': ['resource', 'source', 'recipient'], 'additionalProperties': False}, effects=['physical_motion', 'resource_delivery'], available=True, interaction_executable=True, prompt_tier='common', hints={'semantic_scope': {'responsibility_type': 'acquire_and_deliver_resource', 'resource_kinds': ['physical_object']}, 'argument_realization': realization})
@@ -729,6 +776,41 @@ async def test_fast_stream_accepts_inherited_source_role_bindings_without_span()
     assert frames[-1].advance.activities[0].argument_sources == {}
 
 @pytest.mark.asyncio
+async def test_exact_work_cannot_substitute_repeated_effect_for_declared_read():
+    raw = _structured_resource_output()
+    raw["ability_needs"] = [
+        {"need": "deliver milk", "closest_loaded": "soridormi.acquire_and_deliver_resource",
+         "closest_loaded_does": "deliver an item", "fits": True},
+        {"need": "read the forecast", "closest_loaded": "chromie.weather.lookup",
+         "closest_loaded_does": "look up weather", "fits": True},
+    ]
+    first = raw["activities"][0]
+    raw["activities"].append({**first, "activity_id": "again", "depends_on": [first["activity_id"]]})
+    model = _StreamingModel([_wire_output(raw)])
+    catalog = _Catalog([_structured_resource_catalog_capability(), _weather_information_catalog_capability()])
+    frames = [frame async for frame in PlannerResolver(model, catalog).stream_advance(_structured_resource_request())]
+    assert model.calls == 1
+    assert isinstance(frames[-1], FastPlannerStreamFailure)
+    assert "omits fitting" in frames[-1].reason and "chromie.weather.lookup" in frames[-1].reason
+    assert not any(isinstance(frame, FastPlannerStreamTerminal) for frame in frames)
+
+
+def test_exact_ability_coverage_preserves_repetitions_and_partial_proposals():
+    from agent.app.planner_model_contract import PlannerAbilityNeed, validate_ability_need_realization
+
+    needs = [
+        PlannerAbilityNeed(need=action, closest_loaded=key, closest_loaded_does=action, fits=True)
+        for key, action in (("test.clock", "Read local time"), ("test.move", "Move forward"))
+    ]
+    validate_ability_need_realization(needs, ["test.move", "test.clock", "test.move"], require_all_fitting=True)
+    validate_ability_need_realization(needs, ["test.move"], require_all_fitting=False)
+    with pytest.raises(PlannerDTOContractError, match="omits fitting capabilities: test.clock"):
+        validate_ability_need_realization(needs, ["test.move", "test.move"], require_all_fitting=True)
+    with pytest.raises(PlannerDTOContractError, match="lacks an accepted fitting ability"):
+        validate_ability_need_realization(needs, ["test.other"], require_all_fitting=False)
+
+
+@pytest.mark.asyncio
 async def test_fast_stream_catalog_is_data_and_work_still_requires_a_fitting_need() -> None:
     request = _structured_resource_request()
     model = _StreamingModel([_wire_output(_structured_resource_output())])
@@ -929,6 +1011,32 @@ async def test_ambiguous_incomplete_or_nonfinite_stream_releases_no_work(bad):
     assert frames[0].failure_stage == "before_commit"
     assert frames[0].presentation_commit_id is None
     assert not frames[0].retryable
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("muted", [False, True])
+async def test_streaming_planner_respects_admitted_speech_control(muted):
+    request = _request()
+    if muted:
+        request.context["user_turn_envelope"] = {
+            "admission": "reflex_and_admit", "reflex": {"action": "interrupt", "should_speak": False},
+        }
+    model = _StreamingModel([_wire_output(_valid_output())])
+    frames = [frame async for frame in PlannerResolver(
+        model, _Catalog([_nod_catalog_capability()])
+    ).stream_advance(request)]
+    assert model.calls == 1
+    task = next(line for line in str(model.last_prompt).splitlines() if line.startswith('{"available_delivery"'))
+    delivery = json.loads(task)["available_delivery"]
+    assert ("complete_response" in delivery) is not muted
+    schema = model.last_kwargs["response_format"]
+    for state in [schema, *schema["oneOf"]]:
+        keys = list(state["properties"])
+        assert (keys.index("activity_count") > keys.index("activities")) is muted
+        # One assignment can include simultaneous actions with no speech.
+        # Planning their scope must precede fixing the native array length.
+        assert (keys.index("reason_summary") < keys.index("activity_count")) is not muted
+    assert isinstance(frames[-1], FastPlannerStreamFailure if muted else FastPlannerStreamTerminal)
 
 
 @pytest.mark.asyncio
@@ -1769,6 +1877,47 @@ def test_two_answers_are_never_mixed_in_the_decoder():
     assert not validator.is_valid({**answered, "disposition": "mixed"})
 
 
+def test_multiple_answers_share_one_disposition_in_the_decoder():
+    refs = ["r1", "r2", "r3"]
+    responsibilities = [CognitiveResponsibilityProposal(
+        local_ref=ref, outcome=f"Answer question {index}", confidence=1.0,
+    ) for index, ref in enumerate(refs)]
+    schema = fast_streaming_advance_response_schema(
+        refs, responsibilities=responsibilities, situation_source_refs=["scene:object-1"],
+        capabilities=[{"capability_id": "provider.move", "input_schema": {
+            "type": "object", "properties": {}, "additionalProperties": False,
+        }, "effects": ["physical_motion"], "can_run_parallel": True, "parallel_metadata_declared": True}],
+    )
+    validator = Draft202012Validator(schema)
+    question = {"answer_source": "a Capability or what Chromie knows answers it",
+                "observed_refs": [], "decision": "answer", "missing": []}
+    perceived = {"answer_source": "a current observation shows it", "observed_refs": ["scene:object-1"],
+                 "decision": "answer_from_perception", "missing": []}
+    answer = {"role": "complete_response", "activity_id": "reply", "source_responsibility_refs": refs,
+              "timing": "parallel", "rationale": "Answer the questions together."}
+    for last in (question, perceived):
+        value = _counted({
+            "responsibility_decisions": {"r1": question, "r2": perceived, "r3": last},
+            "activities": [answer], "disposition": "respond", "coverage": "complete",
+            "covered_responsibility_refs": refs, "confidence": 1.0, "unresolved": [],
+            "reason_summary": "One combined answer.",
+        })
+        validator.validate(value)
+        assert not validator.is_valid({**value, "disposition": "mixed"})
+    for limited in refs:
+        other = [ref for ref in refs if ref != limited]
+        value = _counted({
+            "responsibility_decisions": {
+                **dict.fromkeys(other, question),
+                limited: {**question, "decision": "unavailable", "missing": ["a provider"]},
+            },
+            "activities": [{**answer, "source_responsibility_refs": other}], "disposition": "mixed",
+            "coverage": "complete", "covered_responsibility_refs": refs, "confidence": 1.0,
+            "unresolved": [], "reason_summary": "One unavailable effect beside two answers.",
+        })
+        validator.validate(value)
+
+
 def _answer_beside_body(decision: dict[str, Any], activities: list[dict[str, Any]]):
     responsibilities = [
         CognitiveResponsibilityProposal(local_ref="r1", outcome="perform it",  confidence=1.0),
@@ -1793,6 +1942,7 @@ def test_an_answer_beside_a_limitation_is_mixed_with_only_its_response():
                "rationale": "Answer from what Chromie knows."}
     schema, output = _answer_beside_body({"decision": "unavailable", "missing": ["a backflip ability"]}, [respond])
     assert Draft202012Validator(schema).is_valid(_counted(output))
+    assert not Draft202012Validator(schema).is_valid({**_counted(output), "plan_relation": "alternative"})
     projected = project_responsibility_decisions(
         FastPlannerAdvanceModelOutput.model_validate(_uncounted(output)), responsibility_refs=["r1", "r2"])
     assert [(item.role, item.source_responsibility_refs) for item in projected.activities] == [
@@ -1817,6 +1967,7 @@ def test_mixed_work_requires_an_authored_answer_and_timing():
         for activities in ([waving, {**response, "timing": timing}], [{**response, "timing": timing}, waving]):
             schema, output = _answer_beside_body({"decision": "work", "missing": []}, activities)
             assert Draft202012Validator(schema).is_valid(output)
+            assert Draft202012Validator(schema).is_valid({**output, "plan_relation": "alternative"})
             projected = project_responsibility_decisions(FastPlannerAdvanceModelOutput.model_validate(_uncounted(output)),
                                                         responsibility_refs=["r1", "r2"])
             assert [x.activity_id for x in projected.activities] == [x["activity_id"] for x in activities]
@@ -2017,11 +2168,14 @@ def test_the_activity_count_comes_first_and_fixes_how_many_activities_follow():
         assert names.index("activity_count") == names.index("activities") - 1
         count = state["properties"]["activity_count"]["enum"]
         assert len(count) == 1 and state["properties"]["activities"]["minItems"] == count[0] == state["properties"]["activities"]["maxItems"]
+        array = state["properties"]["activities"]
+        if array.get("prefixItems") and len(array["prefixItems"]) == count[0]:
+            assert array["items"] is False
     delivery = {"role": "capability", "capability_id": "test.fetch", "activity_id": "act_0", "args": {},
                 "depends_on": [], "source_responsibility_refs": ["r1"]}
 
     def output(count, activities):
-        return {"responsibility_decisions": {"r1": {"needed_abilities_fit": True, "decision": "work", "missing": []}},
+        return {"plan_relation": "exact", "responsibility_decisions": {"r1": {"needed_abilities_fit": True, "decision": "work", "missing": []}},
                 "activity_count": count,
                 "activities": activities, "disposition": "execute", "coverage": "complete",
                 "covered_responsibility_refs": ["r1"], "confidence": 1.0, "unresolved": [], "reason_summary": "x"}
@@ -2088,7 +2242,7 @@ def test_argument_spans_stay_inside_a_responsibilitys_own_words():
                                                     source_token_refs=[t["ref"] for t in tokens])
 
     def output(location_span):
-        return {"responsibility_decisions": {"r1": {"needed_abilities_fit": True, "decision": "work", "missing": []},
+        return {"plan_relation": "exact", "responsibility_decisions": {"r1": {"needed_abilities_fit": True, "decision": "work", "missing": []},
                                              "r2": {"needed_abilities_fit": True, "decision": "answer", "missing": []}},
                 "activity_count": 2,
                 "activities": [{"role": "capability", "source_responsibility_refs": ["r1"], "capability_id": "test.weather",
@@ -2517,7 +2671,7 @@ def test_one_activity_for_every_work_responsibility_serves_them_all():
     schema = fast_streaming_advance_response_schema(["r1", "r2"], responsibilities=sources, capabilities=[read])
 
     def output(refs):
-        return {"responsibility_decisions": {"r1": {"needed_abilities_fit": True, "decision": "work", "missing": []},
+        return {"plan_relation": "exact", "responsibility_decisions": {"r1": {"needed_abilities_fit": True, "decision": "work", "missing": []},
                                              "r2": {"needed_abilities_fit": True, "decision": "work", "missing": []}},
                 "activity_count": 1,
                 "activities": [{"role": "capability", "source_responsibility_refs": refs,
@@ -2555,6 +2709,28 @@ def test_need_first_guidance_keeps_composable_ability_counts_representable(count
         "closest_loaded_does": f"establish distinct outcome {i}", "fits": True,
     } for i in range(count)]}
     Draft202012Validator(schema).validate(output)
+
+
+@pytest.mark.parametrize("fixed", [False, True])
+def test_fast_unavailable_cannot_contradict_its_own_ability_fits(fixed):
+    from agent.app.planner_model_contract import need_first_response_schema
+
+    state = {"type": "object", "additionalProperties": False,
+             "properties": {"activity_count": {"const": 0}, "disposition": {"const": "unavailable"}},
+             "required": ["activity_count", "disposition"]}
+    needs = [{"need": verb, "closest_loaded": "test.fetch", "closest_loaded_does": "fetch an object",
+              "fits": True} for verb in ("fetch an object", "deliver the object")]
+    schema = need_first_response_schema(state, ["test.fetch"],
+                                        retained_need_texts=[item["need"] for item in needs] if fixed else None)
+    valid = Draft202012Validator(schema).is_valid
+    output = {"activity_count": 0, "disposition": "unavailable", "ability_needs": needs}
+    assert not valid(output)
+    assert valid({**output, "ability_needs": []}) is not fixed
+    for index in (0, 1):
+        for mismatch in ({"fits": False}, {"closest_loaded": "none"}):
+            varied = [dict(item) for item in needs]
+            varied[index].update(mismatch)
+            assert valid({**output, "ability_needs": varied})
 
 
 @pytest.mark.parametrize("branch_count", [1, 4, 100])
@@ -2603,7 +2779,7 @@ def test_native_perceived_response_cannot_complete_declared_work_needs(count, ne
     if need_kind == "placeholder":
         need = {"need": "none", "closest_loaded": "none", "closest_loaded_does": "none", "fits": True}
     needs = [] if need_kind == "empty" else [need]
-    raw = {"ability_needs": needs, "responsibility_decisions": {
+    raw = {"ability_needs": needs, "plan_relation": "exact", "responsibility_decisions": {
         ref: {"answer_source": PERCEIVED_ANSWER_SOURCE, "observed_refs": ["observation:1"],
               "decision": "answer_from_perception", "missing": []} for ref in refs},
         "activity_count": 0, "activities": [], "disposition": "respond", "coverage": "complete",
@@ -2713,6 +2889,10 @@ def test_compound_body_and_speech_keeps_one_work_and_one_need(mode, relation):
            'confidence': 1.0, 'unresolved': [], 'reason_summary': 'Preserve both requested effects.'}
     schema = fast_streaming_advance_response_schema(['r1'], responsibilities=[responsibility], capabilities=[capability])
     assert Draft202012Validator(schema).is_valid(_counted(raw))
+    if relation == 'before':
+        invalid = _counted(copy.deepcopy(raw))
+        invalid['activities'][1]['depends_on'] = ['story']
+        assert not Draft202012Validator(schema).is_valid(invalid)
     output = project_responsibility_decisions(FastPlannerAdvanceModelOutput.model_validate(_uncounted(_counted(raw))), responsibility_refs=['r1'])
     validate_fast_advance_output(output, request=request, responsibilities=[responsibility], capabilities=[capability])
     association = body_goal_association('compound-goal')
@@ -2850,3 +3030,119 @@ async def test_streamed_contract_lookup_rejects_rewritten_need_before_any_work(m
     assert fixed["prefixItems"][0]["properties"]["need"]["const"] == first[0]["need"]
     assert len(frames) == 1 and isinstance(frames[0], FastPlannerStreamFailure)
     assert frames[0].failure_stage == "before_commit"
+
+
+@pytest.mark.parametrize("fixed", [False, True])
+def test_executable_ability_needs_keep_a_fitting_loaded_capability_at_any_position(fixed):
+    from itertools import product
+    from agent.app.planner_model_contract import need_first_response_schema
+
+    state = {"type": "object", "additionalProperties": False,
+             "properties": {"disposition": {"const": "execute"}, "activity_count": {"const": 1}},
+             "required": ["disposition", "activity_count"]}
+    texts = ["requested effect one", "requested effect two"]
+    schema = need_first_response_schema(state, ["test.motion"], retained_need_texts=texts if fixed else None)
+    validator = Draft202012Validator(schema)
+    for length in range(5):
+        for outcomes in product([("none", True), ("test.motion", False), ("test.motion", True)], repeat=length):
+            needs = [{"need": texts[i % 2], "closest_loaded": cap, "fits": fits,
+                      "closest_loaded_does": "supported movement"} for i, (cap, fits) in enumerate(outcomes)]
+            value = {"disposition": "execute", "activity_count": 1, "ability_needs": needs}
+            assert validator.is_valid(value) == (("test.motion", True) in outcomes and (not fixed or length == 2))
+    if fixed:
+        reversed_text = [{"need": text, "closest_loaded": "test.motion", "fits": True,
+                          "closest_loaded_does": "supported movement"} for text in reversed(texts)]
+        assert not validator.is_valid({"disposition": "execute", "activity_count": 1, "ability_needs": reversed_text})
+
+
+def test_fast_planner_reads_the_later_responsibility_before_choosing_reply_timing():
+    request = CognitiveWorkRequest(
+        sid="turn-split-order", text="Introduce the speaker, then bow.",
+        responsibilities=[
+            CognitiveResponsibilityProposal(local_ref="intro", outcome="Introduce the speaker.", confidence=1.0),
+            CognitiveResponsibilityProposal(local_ref="bow", outcome="Bow after the introduction.", confidence=1.0),
+        ],
+        interpretation_confidence=1.0,
+    )
+    prompt = fast_advance_layered_prompt(
+        request, responsibilities=request.responsibilities,
+        capabilities=[{"capability_id": "test.bow", "input_schema": {"type": "object"}}],
+    ).render()
+    reminder = prompt.rsplit("Bow after the introduction.", 1)[1]
+    assert "Read all assigned outcomes together" in reminder
+    assert "complete_response first with timing=ordered_with_work" in reminder
+    assert "concurrent_with_work only for intended overlap" in reminder
+    assert "Only earlier Capability IDs may appear in depends_on" in reminder
+    assert "If no external Work is proposed, use plan_relation=exact" in reminder
+    assert "Offer before acting" not in prompt
+
+
+@pytest.mark.parametrize("source", [None, "dialogue1", "memory1", "observation1"])
+def test_planner_context_answer_cue_requires_a_citable_dialogue_or_memory(source):
+    from agent.app.planner_context import PlannerFactSources
+
+    request = CognitiveWorkRequest(
+        sid="turn-context", text="Which option suits me?",
+        responsibilities=[
+            CognitiveResponsibilityProposal(local_ref="r1", outcome="Recommend a suitable option.", confidence=1.0),
+        ],
+        interpretation_confidence=1.0,
+    )
+    context = source in {"dialogue1", "memory1"}
+    facts = PlannerFactSources(
+        descriptions={source: "Prefers a quiet room."} if source else {},
+        observation_ids={source: "scene-record"} if source == "observation1" else {},
+        context_ids={source: "prior-turn"} if context else {},
+    )
+    prompt = fast_advance_layered_prompt(
+        request, responsibilities=request.responsibilities, fact_sources=facts,
+        capabilities=[{"capability_id": "test.bow", "input_schema": {"type": "object"}}],
+    ).render()
+    assert ("Cite the matching supplied records" in prompt) == context
+    assert ("Offer before acting" in prompt) == context
+    assert ("先口头提供选择" in prompt) != context
+    if context:
+        assert "No answer before or alongside the read" in prompt
+        assert "Perform a physical action only if requested or accepted" in prompt
+        assert "A repeat request authorizes a fresh action" in prompt
+
+
+def test_fast_planner_distinguishes_authorization_from_feasibility_and_reports_from_work():
+    meaning = "Ask whether Chromie could reach the upper shelf without help."
+    request = CognitiveWorkRequest(
+        sid="turn-feasibility", text="Could you reach the upper shelf on your own?",
+        responsibilities=[CognitiveResponsibilityProposal(local_ref="r1", outcome=meaning, confidence=1.0)],
+        interpretation_confidence=1.0,
+    )
+    prompt = fast_advance_layered_prompt(
+        request, responsibilities=request.responsibilities,
+        capabilities=[{"capability_id": "test.approach", "input_schema": {"type": "object"}}],
+    ).render()
+    before, after = prompt.rsplit(meaning, 1)
+    assert "A question ABOUT an action asks for an answer" in before
+    assert "Only positive instructions to act count" in before
+    assert "deferred_requirement" in before
+    assert "A prohibition requires no ability" in after
+    assert "A read includes the answer it enables" in after
+    assert request.original_user_text in prompt
+
+
+@pytest.mark.parametrize("retained", [False, True])
+def test_mixed_work_needs_a_fitting_ability_but_a_mixed_answer_does_not(retained):
+    from agent.app.planner_model_contract import need_first_response_schema
+
+    unavailable = {"decision": "unavailable", "missing": ["unsupported movement"]}
+    answer = {"role": "complete_response", "activity_id": "answer", "source_responsibility_refs": ["r2"],
+              "rationale": "Answer the other question.", "timing": "sequential"}
+    wave = {"role": "capability", "capability_id": "test.wave", "activity_id": "motion", "args": {},
+            "depends_on": [], "source_responsibility_refs": ["r1"]}
+    schema, work = _answer_beside_body({"decision": "work", "missing": []}, [wave, answer])
+    _, reply = _answer_beside_body(unavailable, [answer])
+    need = {"need": "make the requested gesture", "closest_loaded": "test.wave",
+            "closest_loaded_does": "wave a hand", "fits": False}
+    wire = need_first_response_schema(schema, ["test.wave"], retained_need_texts=[need["need"]] if retained else None)
+    valid = Draft202012Validator(wire).is_valid
+    assert valid({**reply, "ability_needs": [need]})
+    assert not valid({**work, "ability_needs": [need]})
+    assert not valid({**work, "ability_needs": [{**need, "closest_loaded": "none", "fits": True}]})
+    assert valid({**work, "ability_needs": [{**need, "fits": True}]})

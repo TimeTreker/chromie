@@ -70,6 +70,7 @@ from .goal_association_validation import (
 
 
 from .goal_association_prompt import (
+    accepted_dialogue,
     discourse_referents,
     layered_prompt,
     layered_repair_prompt,
@@ -161,6 +162,8 @@ class GoalAssociationResolver:
                 item.local_ref for item in request.meaning_uncertainties
             ],
             association_min_confidence=self.min_confidence,
+            has_dialogue=bool(candidate_goals and accepted_dialogue(request)),
+            pending_confirmation=bool(request.context.get("pending_confirmation_scope")),
         )
         generation_options = {
             "temperature": 0,

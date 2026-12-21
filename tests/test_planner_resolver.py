@@ -2973,7 +2973,10 @@ class PlannerResolverTests(unittest.TestCase):
         self.assertEqual(advance.disposition, "unavailable")
         self.assertEqual(advance.activities, [])
         self.assertEqual(len(ollama.prompts), 1)
-        self.assertIn("depends_on must cite earlier", advance.metadata["error"])
+        schema = ollama.prompts[0][1]["response_format"]
+        validator = Draft202012Validator(schema)
+        self.assertFalse(validator.is_valid(declared_ability_needs(initial, schema)))
+        self.assertTrue(validator.is_valid(declared_ability_needs(revised, schema)))
 
     def test_requested_sequence_is_a_dependency_and_its_own_execution_group(self):
         plan = {
@@ -6409,6 +6412,7 @@ class PlannerResolverTests(unittest.TestCase):
         )
         self.assertNotIn("clarify", schema["properties"]["disposition"]["enum"])
         raw = {
+            "plan_relation": "exact",
             "responsibility_decisions": {"r1": {"needed_abilities_fit": True, "decision": "work", "missing": []}},
             "activities": [{"role": "capability", "capability_id": capability["capability_id"],
                             "activity_id": "acquire-water", "args": {

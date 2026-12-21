@@ -72,6 +72,14 @@ The machine-readable public/configuration classification is owned by
 [`config/runtime_configuration_surface.json`](../config/runtime_configuration_surface.json)
 and its generated inventory.
 
+The [independent simulator case fixture](ACCEPTANCE.md) checks three existing
+Soridormi container settings before any reset. It requires explicit
+`SORIDORMI_BACKEND=sim`, `SIM_HOST=127.0.0.1` and `SIM_PORT=5555`.
+Missing values disable the operation. Soridormi owns these values. Chromie
+reads them only inside the paired runtime and sets no deployment defaults.
+The checks can move to the provider if it exposes an authenticated fixture
+reset with equivalent simulator and idle checks.
+
 ## Reproducible build and model identity
 
 Runtime image aliases are defined once in `.env.common` and may be overridden
@@ -106,7 +114,7 @@ All risky or incomplete execution paths are default-off.
 | `ORCH_ENABLE_SORIDORMI_CAPABILITIES` | `0` | Allow named Soridormi skills in the structured path. |
 | `ORCH_ADDRESSEDNESS_GATE_ENABLED` | `1` | Supply bounded host engagement evidence to Cognitive Gateway. High-confidence unaddressed ambient speech may be suppressed by Gateway Attention Review; stop/cancel and unusable audio remain deterministic. |
 | `ORCH_ADDRESSEDNESS_ENGAGEMENT_TIMEOUT_SEC` | `45` | Keep natural follow-ups addressed after the last accepted exchange. Active tasks also keep engagement open; Gateway-suppressed ambient turns do not refresh the exchange window. |
-| `AGENT_LLM_PROVIDER` | `ollama` | Model transport selected at Agent composition: `ollama` or `sglang` for the local engine the hardware profile declares (RTX 5090 selects `sglang` for unbound roles and binds primary interpretation to Basalt), `anthropic` for Claude, `openai` for any other remote OpenAI-compatible service. Local stays the default; a remote provider is an explicit per-deployment choice. This does not change UMI/Planner semantic authority or establish behavior qualification. |
+| `AGENT_LLM_PROVIDER` | `ollama` | Model transport selected at Agent composition: `ollama`, `sglang` or `basalt` for the local engine the hardware profile declares (RTX 5090 uses a wildcard Basalt binding), `anthropic` for Claude, `openai` for any other remote OpenAI-compatible service. Local stays the default; a remote provider is an explicit per-deployment choice. This does not change UMI/Planner semantic authority or establish behavior qualification. |
 | `AGENT_INFERENCE_CONFIG` | Empty | Optional Agent-owned JSON deployment bindings. See [Inference bindings](#inference-bindings). |
 | `AGENT_SGLANG_URL` | `http://chromie-llm:30000/v1` (the profile-selected SGLang `chromie-llm` service) | OpenAI-compatible SGLang base URL used only when `AGENT_LLM_PROVIDER=sglang`. |
 | `AGENT_SGLANG_PRIORITY_STEP` | `100` | Operational translation step from provider-neutral compute ranks to SGLang request priority. |
@@ -167,7 +175,7 @@ does not implement priority, preemption or a maximum queue wait.
 | Configuration | Actual support and qualification boundary |
 | --- | --- |
 | RTX 4090 Laptop / SGLang, three bounded running requests | One resident Qwen3.5-4B AWQ engine can admit the normal post-UMI SC + GA + Planner fan-out with priority/preemption. The 49K cache covers one current full Planner request; three concurrent full-window requests are not claimed. Fresh 16GB+CosyVoice contention evidence is required before latency promotion. |
-| RTX 5090 / SGLang, configured scheduling and presentation lease | The adapter may use provider scheduling and the qualified speech lease. Source support alone does not establish a foreground-wait bound or the target latency budget; retain same-profile contention and real Agent/playback evidence before promotion. |
+| RTX 5090 / Basalt, two running requests | One Gemma 4 12B instance handles all cognitive roles. The Agent admits two and can queue four. Speech playback and planning can overlap. |
 | Other profiles/providers | Only capabilities actually verified on that exact configuration may be claimed. Missing scheduling telemetry or untested contention remains unknown. |
 
 Qualification records submission/admission, provider queue wait when observable,
@@ -194,7 +202,7 @@ lifetime, not foreground service delay. Development use does not qualify promoti
 | `ORCH_LOCK_FILE` | Host lock preventing duplicate Orchestrator processes. `start_chromie.sh` checks the same lock before generating runtime files or mutating containers, so a stale host process cannot remain attached across a rebuild. |
 | `ORCH_RUNTIME_OVERRIDE_FILE` | Optional shell env file sourced after `.env.runtime`; intended for supervised acceptance, not normal persistent configuration. |
 | `TTS_COSYVOICE_OLLAMA_MODEL` | Compact Ollama model used for fast and lightweight Agent lanes while the default CosyVoice service shares the GPU; default `qwen3:4b`. |
-| `TTS_COSYVOICE_COMPACT_COGNITION` | Shared-GPU cognition policy; `.env.common` default `1`. With the default CosyVoice backend, `1` makes `start_services.sh`, `start_orchestrator.sh` and `start_chromie.sh` replace every role model with `TTS_COSYVOICE_OLLAMA_MODEL` and keep one resident Ollama model; `start_services.sh` records the effective values in `.chromie/services.compact-cognition.env` so `verify_runtime_profile.sh` checks the containers it started. The maintained RTX 4090 Laptop profile sets `0` and assigns every LLM role to one shared SGLang engine served as `chromie-qwen35-4b` (Qwen3.5-4B AWQ; `qwen3.5:4b` remains only its Ollama fallback tag); RTX 5090 serves `chromie-gemma4-12b` on Basalt for primary interpretation and SGLang for the other reasoning roles. ASR and TTS retain their specialized models. Each hardware profile owns its own model artifact and memory/context budget; source selection does not by itself qualify live contention or speech headroom. |
+| `TTS_COSYVOICE_COMPACT_COGNITION` | Shared-GPU cognition policy; `.env.common` default `1`. With the default CosyVoice backend, `1` makes `start_services.sh`, `start_orchestrator.sh` and `start_chromie.sh` replace every role model with `TTS_COSYVOICE_OLLAMA_MODEL` and keep one resident Ollama model; `start_services.sh` records the effective values in `.chromie/services.compact-cognition.env` so `verify_runtime_profile.sh` checks the containers it started. The maintained RTX 4090 Laptop profile sets `0` and assigns every LLM role to one shared SGLang engine served as `chromie-qwen35-4b`. RTX 5090 serves `chromie-gemma4-12b` on Basalt for every reasoning role. ASR and TTS retain their specialized models. Each hardware profile owns its own model artifact and memory/context budget; source selection does not by itself qualify live contention or speech headroom. |
 
 The default launcher selects `chromie-tts` on port 5000 and validates the
 source-controlled `assets/tts/voices` catalog before service creation.
@@ -210,7 +218,7 @@ post-UMI SC, GA and Planner branches can be admitted together. This covers one
 maximum-size Planner request plus smaller concurrent work, not three simultaneous full
 49K requests. Earlier laptop SGLang+CosyVoice evidence proved only the 32K cache topology;
 the promoted source configuration therefore requires fresh 49K shared-GPU qualification.
-The RTX 5090 profile gives primary interpretation its own Basalt service and assigns the remaining roles to SGLang. Both serve `chromie-gemma4-12b` with a 65536-token context. Neither topology merges
+The RTX 5090 profile serves `chromie-gemma4-12b` on one Basalt instance with two running requests and a 65536-token context. Neither topology merges
 role authority or changes ASR/TTS models. Select a fallback explicitly with
 `--tts-backend oute` or `--tts-backend qwen3`; the selection is scoped to that
 launch and does not rewrite `.env.local`.
@@ -773,8 +781,8 @@ AGENT_LLM_PROMPT_CHARS_PER_TOKEN_ESTIMATE=2.0
 AGENT_LLM_CONTEXT_SAFETY_MARGIN_TOKENS=2048
 ```
 
-The legacy `OLLAMA_*` context names also supply Agent request budgets. All RTX 5090
-reasoning-role context settings are 65536; the provider is SGLang. Output ceilings
+The legacy `OLLAMA_*` context names also supply Agent request budgets. The RTX 5090
+profile gives Basalt a 65,536-token context for all reasoning roles. Output ceilings
 remain role-specific and unchanged. Increasing the context addresses the reproduced
 full Planner request preflight failure without dropping authoritative prompt material.
 
@@ -785,10 +793,14 @@ safety margin. For SGLang model-client calls, an estimated overflow is checked w
 count must fit both the request context and server limit, including output and margin.
 An unavailable or malformed tokenizer result fails closed; an actual overflow sends no
 generation request. This is tokenizer computation, not another LLM decision or semantic
-retry. Social Cognition primary and delegated calls always verify the complete assembled
+retry. SGLang Social Cognition primary and delegated calls always verify the complete assembled
 request with the serving tokenizer, including when the character estimate fits; their
 dynamic identity grammars can defeat that estimate. Other ordinary estimates that fit
-do not add a tokenizer round trip. Social Cognition serializes its complete snapshot
+do not add a tokenizer round trip. On Basalt an estimated overflow triggers a count
+of the original system and user messages at `/v1/messages/count_tokens`. The
+measured input, full output allowance and safety margin must fit the role context
+and the selected model's `meta.n_ctx` from `/v1/models`. A missing or invalid
+count or model limit prevents generation. Social Cognition serializes its complete snapshot
 and output contract losslessly; transport admission owns their combined token budget,
 not independent per-section character ceilings. Its repeated fresh-activity identity
 constraints share one definition without weakening reuse, delivery or Host validation.
@@ -1092,13 +1104,11 @@ is promoted or removed. The RTX 5090 runtime configuration below supersedes the 
 
 ## Maintained SGLang startup
 
-The detected `env/profiles/rtx5090.env` selects `docker-compose.sglang.yml`; the RTX 4090
-Laptop profile selects `docker-compose.sglang-rtx4090-laptop.yml`. Both use the existing
-Compose override setting and keep the same `chromie-llm` service identity. The 5090 owner
-pins Gemma4-12B FP8/64K while the laptop owner pins Qwen3.5-4B AWQ/49K; their resource
-budgets and model artifacts are deliberately separate, but both overlays build the
-same `llm/sglang/Dockerfile` into one `chromie-sglang:${CHROMIE_IMAGE_TAG}` image.
-`AGENT_SGLANG_URL` defaults to this `chromie-llm` service.
+The RTX 4090 Laptop profile uses SGLang via `docker-compose.sglang-rtx4090-laptop.yml`.
+The RTX 5090 profile uses Basalt via `docker-compose.basalt.yml`. Both keep the
+`chromie-llm` service and reuse the CUDA image built from `llm/sglang/Dockerfile`.
+On the 5090 the entrypoint starts the installed Basalt binary. Playback can
+overlap inference. The profile disables the SGLang-specific speech pause/resume control.
 
 The provider-qualification overlays `docker-compose.sglang-qualification.yml`
 (`SGLANG_*`, `HF_TOKEN`; host port 30000) and `docker-compose.vllm-qualification.yml`
@@ -1107,22 +1117,9 @@ default) are standalone and never selected by a hardware profile. The SGLang
 qualification overlay shares host port 30000 with the maintained SGLang `chromie-llm`, so
 run it on an Ollama profile or with that service stopped.
 
-The Compose owner pins Google Gemma4-12B-IT revision
-`707f0a3b8a3c7ad586ed01e27eafbad8a27dd0f7`, served as `chromie-gemma4-12b`, with online FP8
-linear weights, BF16 compute/cache, 65536 context/cache tokens, up to three requests and a
-0.125 sliding/full cache ratio. For co-residency with Basalt and voice services, SGLang has a 22 GiB CPU weight-offload budget and disables prefill and decode CUDA graphs. This can increase SGLang request times. Prefill chunks are 2048 tokens. Priority scheduling
-uses the existing compute-class adapter and a preemption threshold of 10; Host speech
-leases pause/resume generation and are revoked by foreground input. ASR and TTS
-retain their specialized models. On the earlier SGLang-only deployment, real-weight startup, provider protocol, three saturated
-preemption trials and three synthetic speech pause/resume/recovery trials passed. The
-51-case behavior preview remains unqualified: four mechanical passes, none fully qualified
-because of retained Schema/Host and semantic failures. See the current checkpoint for
-raw evidence; provider timing is not physical voice or complete interaction evidence.
+Earlier SGLang qualification used Gemma 4 12B with online FP8 weights.
+The RTX 5090 Basalt artifact and startup binding are described below.
 
-Both SGLang overlays build this one image as `chromie-sglang:${CHROMIE_IMAGE_TAG}`
-(`./scripts/compose.sh build chromie-llm`; `deploy_chromie.sh` and
-`BUILD=1 ./scripts/start_services.sh` add it automatically when
-`AGENT_LLM_PROVIDER=sglang`).
 The image builds XGrammar 0.2.1's native library from exact source revision
 `5b4e9ce9e72524037ae24ecd831b9b6604d2eb48` with one parser repair: the
 unexpanded-rule marker is -2, outside the nonnegative expression-ID domain and
@@ -1248,20 +1245,20 @@ The Agent reads `AGENT_INFERENCE_CONFIG` once at startup. Its JSON object has
 `backends` and `models` dictionaries. A model key is the role purpose used at
 composition, such as `fast_planner`, `user_meaning_interpreter` or
 `user_meaning_interpreter_deep`. An exact binding precedes an optional `*`
-binding. An unbound role uses the existing deployment profile. An empty deployment map uses the profile provider for every role. The RTX 5090 profile binds only the primary interpreter. Its readiness warmup follows the same binding. Deep interpretation, Planner and the other roles retain their SGLang route. The default binding is:
+binding. An unbound role uses the existing deployment profile. An empty deployment map uses the profile provider for every role. The RTX 5090 selects Basalt and requires a wildcard Basalt binding. Every role and readiness warmup shares this endpoint.
 
 ```json
 {
   "backends": {
-    "basalt": {"type": "basalt", "endpoint": "http://chromie-basalt:8080/v1", "native_schema": true, "max_in_flight": 1, "max_waiting": 4}
+    "basalt": {"type": "basalt", "endpoint": "http://chromie-llm:8080/v1", "native_schema": true, "max_in_flight": 2, "max_waiting": 4}
   },
   "models": {
-    "user_meaning_interpreter": {"backend": "basalt", "model": "chromie-gemma4-12b", "context_window": 65536}
+    "*": {"backend": "basalt", "model": "chromie-gemma4-12b", "context_window": 65536}
   }
 }
 ```
 
-Compose starts Basalt 0.7.1 on its internal network with grammar support. The service accepts its exact Compose hostname, `chromie-basalt`. The Agent waits for that hostname to report the loaded model and context. Both engines keep a 65536-token context; operator modes continue to supply the role budgets. The earlier [frozen model comparison](ACCELERATOR_LATENCY_EVIDENCE.md#gemma-4-12b-on-basalt-for-primary-interpretation) used an 8192-token context and its own interpretation prompt.
+Compose starts Basalt 0.7.1 on its internal network with grammar support. The service accepts its exact Compose hostname, `chromie-llm`. The Agent waits for that hostname to report the loaded model and context. Basalt keeps a 65536-token context and two engine slots; operator modes continue to supply the role budgets. The earlier [frozen model comparison](ACCELERATOR_LATENCY_EVIDENCE.md#gemma-4-12b-on-basalt-for-primary-interpretation) used an 8192-token context and its own interpretation prompt.
 
 `CHROMIE_BASALT_ASSET_ROOT` is an RTX 5090 Compose setting. Its default is `/mnt/DATA/chromie-acceptance/pluggable-inference`; set it in `.env.local` when the assets reside elsewhere. The directory must contain `engines/basalt-v0.7.1-linux-x64/`, `engines/cuda13-libs/` and `models/gemma-local/gemma-4-12b-it-fp8.basalt`. The overlay mounts these read-only and fails startup for missing mounts. The pack digest is pinned in the [model lock](../release/model-lock.json). Other hardware profiles use their own engine configurations. This setting belongs to the overlay for as long as it uses the installed engine and model layout.
 
@@ -1276,12 +1273,26 @@ A positive `max_in_flight` enables a shared per-endpoint Agent request limit.
 `max_waiting` defaults to zero and a full queue rejects the request. Omitting
 the limit delegates queueing to the engine. These limits apply per Agent
 process. Nonlocal routes require the existing remote disclosure policy at
-startup. Basalt is selected by the RTX 5090 primary binding; other Basalt and Strata deployments require explicit bindings. The native-schema requirement
+startup. Basalt is selected by the RTX 5090 wildcard binding; other Basalt and Strata deployments require explicit bindings. The native-schema requirement
 distinguishes constrained generation from Strata's buffered post-validation.
 Basalt defaults to host-validated structured output. Set the optional backend
 field `native_schema` to true only for a pinned Basalt deployment with grammar
 enabled. Strata rejects this setting. Setting it to false disables the native
 guarantee for any deployment. The runtime validates the returned object and
 refuses requests for exact native enforcement when the adapter translates
-the schema. A caller requiring incremental structured
-streaming is rejected on Strata.
+the schema. On ordinary structured requests the Basalt adapter spells out a
+root object type when every alternative already requires it. For an empty set
+of permitted array items it closes the suffix after any allowed prefix.
+For bounded lists of literal choices with a different prefix and tail, the
+adapter sends a closed tuple for each permitted length. Basalt 0.7.1 would
+otherwise apply the tail rule to the first position. An unbounded expansion
+or one exceeding 4,096 total tuple positions produces an unsupported-capability
+receipt. For bounded string-enum arrays whose `allOf` clauses each require one literal
+member, the adapter sends closed tuples that admit every permitted order, including
+repeated values. This covers the Planner’s record of sources reviewed for a clarification.
+This encoding accepts lengths up to 32 and expands at most 4,096 tuple positions
+per array. Unsupported membership shapes on typed arrays fail before dispatch.
+The original role schema governs acceptance. A native grammar compilation rejection
+produces an unsupported-capability receipt. The runtime includes schema checking
+in the request deadline and allows other requests to progress during the check.
+A caller requiring incremental structured streaming is rejected on Strata.
