@@ -26,9 +26,14 @@ not by an optional domain playbook.
 
 Before the Planner model sees candidates, the selection service mechanically
 intersects each package's declared `applicable_output_modes` and
-`applicable_information_domains` with the current canonical Goals. This is a
-typed disclosure boundary, not semantic classification: the Host does not infer
-a route or choose a Skill from user wording. When Goal Association broadens an
+`applicable_information_domains` with each current Goal's selection view.
+The selected method must apply to each Goal it cites. On Evidence re-entry,
+an intent-only Goal may have no typed scope. For that view alone, the Agent
+can project the information kind and domain declared by the provider of a
+verified completed acquisition for that Goal. The source Plan, step, Goal,
+provider and terminal observation must agree. Unknown or conflicting scopes
+leave the fields empty. Canonical Goals stay unchanged. The selection model
+can still decline every candidate. When Goal Association broadens an
 external-information Goal after Planner already authored exact provisional
 Work, the qualifier may retain only the exact capability IDs from that
 correlated Work; it does not expose other narrower-domain capabilities or make a
@@ -335,7 +340,12 @@ This keeps prompts small, makes selection observable, and avoids turning the
 entire Skill library into permanent system-prompt text.
 
 The current implementation completes this flow for one Agent role, the
-Planner (`fast_planner`, wired on `/plan`). Social Cognition, UMI, Goal
+Planner (`fast_planner`, wired on `/plan`). Evidence re-entry limits selection
+to the Host's typed Goal IDs. Selected method text stays separate from
+execution facts. The initial streaming `/plan-advance` uses Capability
+descriptions and constraints directly. It discards caller-supplied method
+text and performs no Skill selection over provisional responsibilities.
+Social Cognition, UMI, Goal
 Association and Value Judgment receive no Agent Skill projection; Social
 Cognition's plan projection drops `selected_agent_skills`. Skill guidance about
 answer wording therefore reaches only the word-free Planner, which can carry it

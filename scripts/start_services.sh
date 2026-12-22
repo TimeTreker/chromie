@@ -144,7 +144,7 @@ if chromie_apply_compact_cognition "$TTS_BACKEND"; then
 fi
 
 # Optional comma-separated compose override list, for example:
-# CHROMIE_COMPOSE_OVERRIDE_FILES=docker-compose.sglang.yml
+# CHROMIE_COMPOSE_OVERRIDE_FILES=docker-compose.basalt.yml
 if [ -n "${CHROMIE_COMPOSE_OVERRIDE_FILES:-}" ]; then
   IFS=',' read -ra override_files <<< "${CHROMIE_COMPOSE_OVERRIDE_FILES}"
   for file in "${override_files[@]}"; do
@@ -172,7 +172,7 @@ BUILD_SERVICES=(
 
   chromie-agent
 )
-if [ "${AGENT_LLM_PROVIDER:-ollama}" = "sglang" ]; then
+if [[ "${AGENT_LLM_PROVIDER:-ollama}" == sglang || "${AGENT_LLM_PROVIDER:-ollama}" == basalt ]]; then
   BUILD_SERVICES+=(chromie-llm)
 fi
 

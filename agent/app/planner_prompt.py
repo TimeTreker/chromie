@@ -18,11 +18,13 @@ from .cognitive_identity import (
 )
 from shared.chromie_contracts.semantic_authority import PLANNER_WORK_AUTHORITY_PROMPT
 
-from shared.chromie_contracts.user_turn import user_turn_source_tokens
+from shared.chromie_contracts.user_turn import user_turn_prohibits_speech, user_turn_source_tokens
 
 from .prompt_projection import bounded_json, required_json
 from .planner_grounding import provider_resolves_required_source
 from .planner_context import (
+    NO_SUPPORTING_RECORD,
+    PlannerFactSources,
     PlannerGoalContext,
     canonical_goal_grounding,
     evidence_bound_dialogue,
@@ -67,9 +69,14 @@ from shared.chromie_contracts.plan import GOAL_SATISFACTION_SCORE_BANDS, respons
 # characters; the default bound kept only four principles.
 PLANNER_STABLE_MIND_MAX_CHARS = 8000
 
-CAPABILITY_NEED_PROMPT = (
+_CAPABILITY_NEED_TEMPLATE = (
     "You have complete contracts for the loaded common Capabilities and an index of the "
-    "available library. Before authoring Work, write ability_needs: each distinct ability the "
+    "available library. First separate needed Work abilities from ordinary speech that Social "
+    "Cognition itself realizes. Account for that speech with complete_response when due, "
+    "but give it no ability_needs entry, including when it is a sibling of physical Work. "
+    "A Responsibility is not an ability count: several Responsibilities can need the same "
+    "ability, and conditional Work can need several different abilities. Before authoring "
+    "Work, write ability_needs: each distinct ability the "
     "accepted Responsibilities require, exactly once. For each entry: need = the ability itself "
     "in short English (for example \"read the current local time\"), not the user's words. It "
     "names the requested result, including anything to be made or changed and any manner or path "
@@ -78,18 +85,33 @@ CAPABILITY_NEED_PROMPT = (
     "closest_loaded = the single loaded capability_id that comes closest, or \"none\"; "
     "closest_loaded_does = what that one Capability actually does, restated from its own "
     "contract description; fits = true only when that effect is the need's effect itself, not a "
-    "related, similar-looking or partial effect: a manner, path or concurrent effect the contract "
-    "does not state leaves it partial. Do not list other candidates for the same need. "
+    "{fit_scope} Do not list other candidates for the same need. "
     "Capability IDs are not interchangeable merely because they share output_mode, effect class, "
-    "provider, or body lane, and an index entry is not loaded. Speech that Social Cognition "
-    "realizes is not an ability need. If every entry fits, author the complete Work with those "
+    "provider, or body lane, and an index entry is not loaded. If every entry fits, "
+    "author the complete Work with those "
     "Capabilities. If any entry does not fit, the Host stops reading after ability_needs, "
     "searches the full catalog for it, and asks you once more with the matching contracts. If "
     "the Host keeps reading, no usable library contract matched: author the honest outcome for "
     "that need (unavailable, or clarify when the person can resolve it) instead of substituting "
     "Work. Never guess missing schemas. Restricted entries remain restricted. Catalog search "
     "authorizes no execution. "
+    "Representation: when no executable Capability ability is needed, write ability_needs as [] "
+    "(zero entries). Never encode absence as an ability object. closest_loaded=\"none\" means "
+    "no loaded Capability was selected for a real requested ability, so fits must be false; "
+    "it does not mean no ability is needed. "
 )
+
+# Streaming advancement can offer a useful subset of a single Responsibility
+# for confirmation. Keep the separate complete-plan contract unchanged.
+CAPABILITY_NEED_PROMPT = _CAPABILITY_NEED_TEMPLATE.format(fit_scope=(
+    "partial effect. Keep each required manner or path on its action. Give independent actions "
+    "separate entries, including simultaneous actions in one Responsibility. Check fits for "
+    "each action by itself."
+))
+_COMPLETE_PLAN_NEED_PROMPT = _CAPABILITY_NEED_TEMPLATE.format(fit_scope=(
+    "related, similar-looking or partial effect: a manner, path or concurrent effect the contract "
+    "does not state leaves it partial."
+))
 
 EXPLICIT_NUMERIC_ARGUMENT_GROUNDING_PROMPT = (
     "Planner owns decomposition of complete intent into Activities, Capability choice, "
@@ -165,8 +187,11 @@ UNRESOLVED_MEANING_PROMPT = (
 FAST_PERCEIVED_ANSWER_PROMPT = (
     "When a current situation.interpretations entry already observes what an information "
     "Responsibility asks (for example whether something is here, or where it is), that observation "
-    "is its Evidence: list it in that Responsibility's observed_refs and decide answer_from_perception, "
-    "with no Activity to check, fetch or confirm it. Otherwise leave observed_refs empty: perception "
+    "is its Evidence: ground the answer in each observation used. "
+    "No Capability is needed to check, fetch or confirm an already observed fact. Beside executable "
+    "Work, still author that Responsibility's complete_response Need with its position and explicit "
+    "timing relative to Work; Host carries the cited observations, never chooses that order. "
+    "Otherwise choose a source that establishes the requested fact. Perception "
     "shows things and people around Chromie, never the time, the weather or other facts. Offering "
     "further help with what was found is Social Cognition's; plan that help only when the person "
     "asked for it. "
@@ -585,7 +610,7 @@ def _canonical_work_prompt(
         )
 
     sections.append(
-        "\n" + PLANNER_WORK_AUTHORITY_PROMPT + CAPABILITY_NEED_PROMPT +
+        "\n" + PLANNER_WORK_AUTHORITY_PROMPT +
         "Capability library index JSON:\n" + required_json(context.get("capability_index", []), None, label="Capability index") +
         "Loaded capability details JSON:\n" + json.dumps(context.get("capability_details_loaded", [])) +
         "\nTrusted admitted clock JSON:\n" + json.dumps(
@@ -593,7 +618,7 @@ def _canonical_work_prompt(
             if request.turn_envelope is not None
             else (context.get("user_turn_envelope") or {}).get("received_at")
         ) +
-        "Read output_mode as provider-neutral WHAT, not permission or an execution lane. "
+        "Retained typed Goal constraints stay authoritative; fresh UMI supplies complete natural-language WHAT. "
         "Ordinary language generation, creative/social responses and answers grounded in "
         "supplied context use respond with no Capability: SC will compose the actual words. "
         "This does not require prewritten response content or a speech Capability. Never "
@@ -708,6 +733,7 @@ def _canonical_work_prompt(
     )
     sections.append(future_readiness_contract(goals))
     sections.append(cancellation_reporting_contract(context, goals.cancellation_reentry_goal_ids))
+    sections.append("\n" + _COMPLETE_PLAN_NEED_PROMPT)
     return "".join(sections)
 
 
@@ -835,8 +861,6 @@ def fast_evidence_reentry_prompt(
             {
                 "local_ref": item.local_ref,
                 "outcome": item.outcome,
-                "output_mode": item.output_mode,
-                "body_effect_family": item.body_effect_family,
                 "bindings": copy.deepcopy(item.bindings),
             }
             for item in request.responsibilities
@@ -858,7 +882,8 @@ def fast_evidence_reentry_prompt(
     }
     rendered = (
         contract
-        + "\n\nTrusted post-execution facts JSON:\n"
+        + "\n\n" + agent_skill_prompt_section(context, agent_role="fast_planner")
+        + "Trusted post-execution facts JSON:\n"
         + required_json(facts, None, label="Planner Evidence re-entry facts")
     )
     return LayeredPrompt.promote(rendered, operating_contract=(contract,))
@@ -880,18 +905,61 @@ def fast_plan_prompt(
     return _canonical_work_prompt(request, capabilities, goal_context=goal_context)
 
 
+_EXTERNAL_EFFECTS = (
+    "\nOnly positive instructions to act count. Test the endpoint, not the verb. "
+    "No provider for moving to a person or place? Return unavailable, with no activity. "
+    "A fixed walk cannot reach a named destination. Object delivery requires an actual object. "
+    "A delivery cannot pour or prepare it. A head shake is side-to-side, a nod is vertical. "
+    "If just part of a combined effect is possible, plan_relation=alternative, "
+    "propose only feasible Work for confirmation and explain the limitation. "
+    "Keep independent answers as answers."
+)
+
+_EVIDENCE_AND_SPEECH = (
+    "\nWhen the requested answer requires a fresh fact, the read carries that question in "
+    "deferred_requirement. Do not duplicate it with complete_response. Only an independent, "
+    "already grounded utterance takes complete_response. Use its timing and position alone for "
+    "order. Never put its ID into depends_on. Between distinct outcomes, a later action may "
+    "depend on the earlier read. Only an effect conditional on its own read is deferred."
+)
+
+_COUNT_PLANNED_EFFECTS = (
+    "\nFor Work begin reason_summary with the number of actual Activities. Count only positive requests. "
+    "A prohibition requires no ability at all. A read includes the answer it enables, "
+    "so count that pair once. Ordinary courtesy and confirmation always count zero. "
+    "Original speech, including telling a story or joke, is available now without any provider. "
+    "Use complete_response only for such separately requested words. "
+    "Omit it when verbal is zero. Each simultaneous Capability has empty depends_on."
+)
+
+_ACTION_SCOPE = (
+    "\nDecide ability_needs by what the assigned outcome authorizes NOW. "
+    "A question ABOUT an action asks for an answer. A request FOR an action authorizes the effect. "
+    "Example: 'Could you reach a high shelf on your own or would someone need to help?' "
+    "→ ability_needs=[], plan_relation=exact, decision=answer. Never try the movement. "
+    "同样，询问自身能力、说明条件、禁止的动作、用户自己要做的事都不是要求机器人执行。"
+    "一般建议、推理计算、创作、安慰、介绍能力、回忆或确认听懂了：直接回答，ability_needs=[]。"
+    "记录个人事实的提议由入口处理，不要假装已经写入。"
+)
+
+
+_COUNT_AFTER_ACTIVITIES = (
+    "Write the actual activities first. Close the array when the assigned effect is achieved. "
+    "Then report activity_count as the number of entries in that array."
+)
+
+
 def fast_advance_layered_prompt(
     request: CognitiveWorkRequest, *, responsibilities: list[CognitiveResponsibilityProposal],
     capabilities: list[dict[str, Any]], response_schema: dict[str, Any] | None = None,
+    fact_sources: PlannerFactSources | None = None,
 ) -> LayeredPrompt:
     context = request.context if isinstance(request.context, dict) else {}
     # Source guidance only where it can apply: the output-mode-qualified catalog has a
     # provider-owned source; the Situation part only when something is observed now.
     provider_sources = any(provider_resolves_required_source(item, "source") for item in capabilities)
     observed_sources = provider_sources and bool(situation_source_observations(context))
-    perceived_answers = bool(situation_source_observations(context)) and any(
-        item.output_mode == "information" for item in responsibilities
-    )
+    perceived_answers = bool(situation_source_observations(context))
     contract = PLANNER_WORK_AUTHORITY_PROMPT + (
         "UMI owns WHAT. This Fast invocation decides Work over exact Responsibility refs while "
         "GA independently binds canonical Goals. The responsibilities array below is the complete "
@@ -920,19 +988,18 @@ def fast_advance_layered_prompt(
         "activity_id is unique. List each Responsibility once in covered_responsibility_refs; "
         "several necessary Activities may share that ref to realize its complete outcome. When one Activity "
         "establishes what several Responsibilities ask, list each of them in its source_responsibility_refs. "
-        "When the person asks for information (a fact to establish, a question to answer), your Work is the "
-        "one read Activity that establishes it; telling or answering them is Social Cognition's job once its "
-        "Evidence arrives and needs no Activity of yours, so never add a second read, a response or a delivery "
-        "Activity for it. One requested effect or read is one Activity, never written twice. "
+        "If information is missing and a provider can establish it, author the matching read once, with the "
+        "outstanding result in deferred_requirement. If the supplied material already establishes the answer, "
+        "plan its delivery from that material. Social Cognition owns the wording. "
+        "One requested effect or read is one Activity, never written twice. "
         "The top disposition is "
         "execute for capability-only Work, respond for response-only Work, clarify for input-only "
         "needs, mixed when distinct Responsibilities require different roles, or unavailable. "
-        "Decide every Responsibility first in responsibility_decisions: work, answer, clarify, or "
+        "Choose the proposed scope, then decide every Responsibility in responsibility_decisions: work, answer, clarify, or "
         "unavailable. Choose unavailable only for a Responsibility that no loaded or library "
         "Capability can realize now; name there the ability Chromie lacks for it, the same way you "
-        "state an unmet ability need, and give it no Activities. What is missing is an ability, never "
-        "an object, ingredient or piece of information the Work would use (those are not "
-        "limitations), and never wording. Every other decision is realized by that Responsibility's own "
+        "state an unmet ability need, and give it no Activities. What is missing is an ability, never wording. "
+        "Every other decision is realized by that Responsibility's own "
         "Activities; defaults or assumptions are never a limitation. Ordinary speech (a joke, "
         "chat, an answer, a message) needs no Capability: answer it, even when the true answer "
         "is that Chromie does not know or cannot do it. A requested value outside a Capability's "
@@ -941,11 +1008,12 @@ def fast_advance_layered_prompt(
         "complete_response establishes a context-grounded speech obligation, never delivered speech; "
         "include its rationale: which Responsibility it answers and from which facts, never the words to say or "
         "what Chromie is. clarification supplies typed information_gaps, never wording. "
-        "Ordinary requested speech admits complete_response; a mixed-mode other Responsibility may include it alongside Capability Work only when the source Responsibility itself explicitly contains a communicative result. Never add complete_response just to acknowledge, confirm, narrate or announce a physical Work sequence; SC decides that interaction independently. Information acquisition, "
+        "Every information-acquisition Activity must state deferred_requirement: the remaining requested result, including any answer or dependent effect, to be established from its Evidence. Reading alone never silently completes that result. Ordinary requested speech admits complete_response; a compound Responsibility may include it alongside Capability Work only when the source Responsibility itself explicitly contains a communicative result. Never drop a requested communicative result or replace it with a bodily gesture. Never add complete_response just to acknowledge, confirm, narrate or announce a physical Work sequence; SC decides that interaction independently. Information acquisition, "
         "physical/durable effects, vocal performance and media need their qualified providers. "
         "Do not confuse the person's intended activity with an action of Chromie's. "
         "Match each whole requested outcome against Capability semantic_scope, effects and "
-        "resource_contract; select only a complete realization with valid arguments. "
+        "resource_contract. Exact Work realizes the whole outcome with valid arguments. "
+        "When only a useful subset fits, offer that subset as an alternative awaiting consent. "
         "A prerequisite is not fulfillment. When an action depends on information that must be "
         "acquired first (for example act only if rain is forecast), plan that "
         "acquire_information Work, put the decision its result settles in "
@@ -964,7 +1032,8 @@ def fast_advance_layered_prompt(
         "the user for the result. A Capability Activity's step_purpose follows its provider's "
         "resource_contract, not its position in the Plan. Use acquire_information only for a "
         "provider declared to acquire information or to acquire a resource for "
-        "planner_communicative_activity delivery; include expected_outcome describing the required "
+        "planner_communicative_activity delivery (Planner establishes the answer Need, "
+        "Social Cognition authors wording, Host verifies playback). Include expected_outcome describing the required "
         "Evidence. Other physical or state-changing Activities use achieve_effect, including "
         "intermediate prerequisites. Their completion fulfills only their own effect, not the "
         "whole Responsibility. Do not add a second lookup/read "
@@ -992,7 +1061,7 @@ def fast_advance_layered_prompt(
         "dependency; requested simultaneity (while, at the same time, parallel_with) means no "
         "dependency between those Activities. Runtime starts independent Activities together when "
         "their resources allow and otherwise in list order. Communication Needs use "
-        "timing=sequential for their order relative to Work. Preserve requested speech "
+        "timing=ordered_with_work for their order relative to Work, or concurrent_with_work for overlap. Preserve requested speech "
         "order even though SC realizes it later. Execute only direct, fully grounded Work within "
         "four-step budget; when no loaded or library Capability can realize a Responsibility, "
         "decide it unavailable with what is missing and keep it unmet. No same-decision reviewer. "
@@ -1037,7 +1106,7 @@ def fast_advance_layered_prompt(
         + (PROVIDER_SOURCE_PROMPT if provider_sources else "")
         + (FAST_SITUATION_SOURCE_PROMPT if observed_sources else "")
         + (FAST_PERCEIVED_ANSWER_PROMPT if perceived_answers else "")
-        + (UNRESOLVED_MEANING_PROMPT if request.meaning_uncertainties else "") + CAPABILITY_NEED_PROMPT
+        + (UNRESOLVED_MEANING_PROMPT if request.meaning_uncertainties else "")
         + "\nOwner-approved Chromie identity JSON:\n" + bounded_identity_json(context)
         + "\nOwner-approved Personality Expression JSON:\n" + bounded_personality_json(context)
         + "\nOwner-approved Stable Mind JSON:\n" + bounded_stable_mind_json(context, max_chars=PLANNER_STABLE_MIND_MAX_CHARS)
@@ -1046,7 +1115,106 @@ def fast_advance_layered_prompt(
         + trusted_target_evidence_prompt_section(context)
         + "\nTrusted source facts JSON:\n" + required_json(facts, None, label="Fast complete Work source facts")
         + "\n" + immutable_source_turn_prompt(request, what_authority="UMI Responsibilities")
+        + "\n" + CAPABILITY_NEED_PROMPT
     )
+    if fact_sources is not None and fact_sources.observation_ids:
+        rendered += (
+            "\nEvidence available for the current decision (quoted source records):\n"
+            + json.dumps(fact_sources.descriptions, ensure_ascii=False)
+            + "\nDelivery contract: complete_response delivers ordinary spoken words in this turn. "
+            "It can deliver a description, advice, or the actual requested spoken text. It provides no musical audio, "
+            "playback, change of volume, scheduled event, movement or persistent write. For a requested effect beyond "
+            "ordinary speech, put the effect in ability_needs, even if the closest loaded provider is none. "
+            "Identify each unsupported effect. For a combined request, propose a useful feasible subset "
+            "as an alternative held for confirmation. If no such subset exists, return unavailable. "
+            "Use supporting_facts only as evidence of the fact being answered. Seeing the requester cannot support a performance. "
+            "A dialogue record "
+            "supplies what the person actually said. An observation supplies only its stated property and "
+            f"value. For an aggregate select every observation used. Use {NO_SUPPORTING_RECORD} for information from "
+            "general knowledge, insufficient evidence or new provider work. Do not count reviewing "
+            "supplied records as an external ability.\n"
+        )
+    if capabilities:
+        timeline = (
+            "Separate the delivery channels before the first field. Text Chromie can compose and speak now (answers, "
+            "stories, greetings or creative lines) uses complete_response and takes zero external ability entries. "
+            "A requested gesture can itself answer or acknowledge. Represent the gesture as its fitting body Capability. "
+            "Count a speech Activity only for distinct spoken content in the request. "
+            "Realize the requested timeline. For two movements, only a requirement to finish the first "
+            "before the second creates a depends_on edge. Use the actual task below. Within each assigned outcome, "
+            "read the person’s sequence in their own words before counting and placing Activities."
+        )
+        outcomes = [{"ref": item.local_ref, "outcome": item.outcome} for item in responsibilities]
+        # The loaded contracts in facts already carry each provider's effects,
+        # scheduling and authorization together. Keep the assignment compact.
+        task: dict[str, Any] = {
+            "available_delivery": {
+                "capability": "Perform external Work. List only the external ability in ability_needs.",
+                "complete_response": {"effects": ["speech"], "ability_needs": []},
+            },
+            "assigned_outcomes": outcomes,
+        }
+        original = request.original_user_text
+        # The full immutable source is already above. Keep this final reminder
+        # compact without clipping a condition or temporal relation mid-sentence.
+        if len(original) <= 2048:
+            task["original_user_text"] = original
+        if user_turn_prohibits_speech(context.get("user_turn_envelope")):
+            del task["available_delivery"]["complete_response"]
+            rendered += (
+                "\nSpeech is switched off for this turn. This is already enforced. It consumes zero Activities, "
+                "including gestures. Count the assigned external effects. Repetitions belong in the arguments "
+                "of the same Capability. For each Activity copy its fitting closest_loaded ID and use only "
+                "that contract. End the plan when those effects are covered."
+            )
+        else:
+            rendered += "\n" + timeline
+        rendered += _EXTERNAL_EFFECTS
+        if not user_turn_prohibits_speech(context.get("user_turn_envelope")):
+            rendered += _EVIDENCE_AND_SPEECH + _ACTION_SCOPE
+        rendered += "\n" + json.dumps(task, ensure_ascii=False)
+        if user_turn_prohibits_speech(context.get("user_turn_envelope")):
+            rendered += "\n" + _COUNT_AFTER_ACTIVITIES
+        elif len(outcomes) == 1:
+            rendered += _COUNT_PLANNED_EFFECTS
+            # Put the direct answer path next to the first decision when the
+            # Planner can cite a dialogue or memory record.
+            if fact_sources is not None and fact_sources.context_ids:
+                rendered += (
+                    "\nSelect the first field from the result the person wants. Reading this conversation, "
+                    "applying a rule, counting supplied observations and composing words are built in. "
+                    "For those answers start with {\"ability_needs\":[],\"plan_relation\":\"exact\"} and choose "
+                    "decision=answer. Cite the matching supplied records. Never search the provider library "
+                    "for thinking or language. For facts requiring a new observation, first schedule the read. "
+                    "Its deferred_requirement carries the question. No answer before or alongside the read. "
+                    "For external effects list only the positive requests. A prohibited action takes zero entries. "
+                    "Match direction and meaning precisely. A head shake is side-to-side, a nod is vertical."
+                    "\nOffer before acting. A need or a general appeal for help leaves the remedy open. "
+                    "Answer with an offer, ability_needs=[], decision=answer. The scene establishes options only. "
+                    "Perform a physical action only if requested or accepted. A repeat request authorizes a "
+                    "fresh action even if the last one finished."
+                )
+            else:
+                # Without a prior offer, observing a possible remedy cannot
+                # establish that the person selected its physical effect.
+                rendered += (
+                    "\n只有用户已经指定或答应的身体动作才算 Work。表述需要、感受、不适、泛泛求助时，不得擅自去拿东西。"
+                    "先口头提供选择，等用户决定。只想知道眼前有什么就用观察记录回答，不开展取送。聊天、文字游戏也不附加礼节动作。"
+                )
+        elif len(outcomes) == 2:
+            # The constraint on a response may live on a different Responsibility.
+            rendered += (
+                "\nDecide timing from the entire request before writing the first Activity. "
+                "Read all assigned outcomes together. A later outcome may require an earlier response to finish. "
+                "If Work must wait for the response, write complete_response first with timing=ordered_with_work. "
+                "If the response must wait for Work, put it last with timing=ordered_with_work. "
+                "Use concurrent_with_work only for intended overlap. Separate Responsibility refs do not imply concurrency."
+                "\nUse supplied observations for questions about the visible scene, including what you cannot see there. "
+                "A request to report what is visible does not call for delivery or a search. Never turn a conditional "
+                "reply into a physical proposal. If no external Work is proposed, use plan_relation=exact. An alternative "
+                "requires a real, feasible Capability Activity for confirmation. Speech order is given by timing. "
+                "Only earlier Capability IDs may appear in depends_on."
+            )
     return LayeredPrompt.promote(rendered, operating_contract=(contract,))
 
 
@@ -1059,14 +1227,8 @@ def fast_responsibility_decision_projection(
             **{
                 "ref": item.local_ref,
                 "outcome": item.outcome,
-                "output_mode": item.output_mode,
                 "source_evidence": item.source_evidence.model_dump() if item.source_evidence else None,
             },
-            **(
-                {"body_effect_family": item.body_effect_family}
-                if item.body_effect_family is not None
-                else {}
-            ),
         }
         for item in responsibilities
     ]
@@ -1169,6 +1331,10 @@ def fast_advance_capability_prompt_projection(
                 "source_resolution",
                 "supported_temporal_scopes",
                 "unsupported_temporal_scopes",
+                "fixed_temporal_scope",
+                "scope_mismatch_policy",
+                "measurements_by_scope",
+                "supported_request_kinds",
             )
             if (value := semantic_scope.get(key)) not in (None, "", [])
         }
@@ -1198,6 +1364,8 @@ def fast_advance_capability_prompt_projection(
                 "plan_provides",
                 "completion_requires",
                 "provider_owns",
+                "implementation",
+                "completion_evidence",
             )
             if (value := resource_contract.get(key)) not in (None, "", [])
         }
@@ -1209,6 +1377,8 @@ def fast_advance_capability_prompt_projection(
                 "requires_confirmation": bool(capability.get("requires_confirmation")),
                 "can_run_parallel": bool(capability.get("can_run_parallel")),
                 "parallel_metadata_declared": bool(capability.get("parallel_metadata_declared")),
+                "exclusive_group": capability.get("exclusive_group"),
+                "execution_constraints": dict(capability.get("execution_constraints") or {}),
                 "resource_claims": list(capability.get("resource_claims") or []),
                 "effects": list(capability.get("effects") or []),
                 "safety_class": str(capability.get("safety_class") or ""),
@@ -1224,16 +1394,49 @@ def fast_advance_capability_prompt_projection(
     return projected
 
 
-def fast_streaming_advance_system_prompt() -> str:
+def fast_streaming_advance_system_prompt(*, speech_prohibited: bool = False) -> str:
     return PLANNER_WORK_AUTHORITY_PROMPT + (
         "Return one complete Work JSON object, with no extra text.\n"
+        "When the person wants effects together and only a useful subset is available, "
+        "propose that subset as plan_relation=alternative with its grounded Capability Activities. "
+        "Keep all original ability_needs. For an alternative, needed_abilities_fit describes "
+        "the proposed Work. In reason_summary name the unavailable effect and proposed remainder. Runtime holds "
+        "the proposal for confirmation and Social Cognition asks whether to proceed. Keep an "
+        "explicit condition or prohibition binding. If no useful option is available, report unavailable. "
+        "Use exact for a plan that fulfills the original request. "
+        "The first field, ability_needs, lists operations a provider must perform outside this prompt. Work "
+        "out whether any such operation is necessary before choosing a Capability. Consider the same parcel in "
+        "four situations. (1) The sender told you its tracking code and now asks what code they gave you: "
+        "ability_needs=[], decision=answer, ground the response in their statement. (2) Its current label is "
+        "visible and the observations supply the requested code: ability_needs=[], "
+        "ground the answer in the observations that establish the code. (3) They ask whether "
+        "it has arrived and a tracking provider can check: request that read, decision=work, with the parcel "
+        "and time scoped to their question. (4) They ask what was inside yesterday, but only the outside is "
+        "visible and there is no record: the contents are unknown. Answer with that evidence gap, without "
+        "claiming a check. Reading and reasoning over your supplied material do not need a provider. Seeing a "
+        "related entity does not establish another fact about it. Apply the same distinction to each actual "
+        "Responsibility. A read yields evidence; performing a separate effect requires the person to have "
+        "requested that effect.\n"
         "Serialize each Capability args object in the lexicographic property order shown in "
         "args_schema, including nested objects. Decide all needed arguments before writing "
         "that object: after emitting a later property, the constrained decoder cannot return "
         "to an earlier property. This is only serialization order; retain every supplied "
-        "material binding. Before activities write activity_count: how many Activities you are "
-        "about to write, counting each needed Activity once; then write exactly that many."
-    )
+        "material binding. "
+    ) + (_COUNT_AFTER_ACTIVITIES if speech_prohibited else (
+        "Before activities write activity_count: how many Activities you are "
+        "about to write, counting each needed Activity once, including the authored complete_response "
+        "Need beside executable Work when the user requested an answer or utterance. Work that fulfills "
+        "the request by itself needs no separate response Activity. Decide that Need's position and explicit "
+        "timing before counting: Host cannot supply an omitted answer's ordering. Capability depends_on cites only earlier "
+        "Capability Activity IDs, never response/input Need IDs. Put an ordered_with_work response Need before "
+        "the Work it must precede or after the Work it must follow; its timing and position carry that "
+        "ordering without a Capability-to-Need dependency. Use timing=concurrent_with_work for requested overlap "
+        "between speech and Work; do not turn their concurrency into a before/after relation. "
+        "In the response rationale, name only the requested communicative effect and its relation "
+        "to Work. Never supply actual speech text there; SC alone authors it. "
+        "Count only the requested effects and necessary "
+        "prerequisites, never catalog entries or optional social decoration; then write exactly that many."
+    ))
 
 
 def fast_layered_prompt(

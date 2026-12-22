@@ -31,7 +31,7 @@ class ReleaseProvenanceTests(unittest.TestCase):
     def test_hardware_sglang_role_requires_its_own_model_lock(self) -> None:
         def changed_profile(path):
             values = parse_env(path)
-            if path.name == "rtx5090.env":
+            if path.name == "rtx4090_laptop.env":
                 values["AGENT_PLANNER_MODEL"] = "unlocked-model"
             return values
 
@@ -80,6 +80,14 @@ class ReleaseProvenanceTests(unittest.TestCase):
         self.assertIn(f"chromie-sglang:{env['CHROMIE_IMAGE_TAG']}", sglang)
         self.assertNotIn(env["OLLAMA_IMAGE"], sglang)
 
+    def test_basalt_lock_checks_the_served_binding(self) -> None:
+        env = {**source_environment(ROOT), **parse_env(ROOT / "env/profiles/rtx5090.env")}
+        self.assertEqual(model_lock_errors(ROOT, env), [])
+        config = json.loads(env["AGENT_INFERENCE_CONFIG"])
+        config["models"]["*"]["model"] = "unlocked-model"
+        errors = model_lock_errors(ROOT, {**env, "AGENT_INFERENCE_CONFIG": json.dumps(config)})
+        self.assertTrue(any("unlocked-model" in error for error in errors), errors)
+
     def test_effective_ollama_models_follow_compact_cognition(self) -> None:
         env = {
             "AGENT_MODEL": "gemma4:e2b",
@@ -108,7 +116,7 @@ class ReleaseProvenanceTests(unittest.TestCase):
         self.assertTrue(any("role_models" in error and "unlocked:role" in error for error in errors), errors)
 
         common = parse_env(ROOT / ".env.common")
-        for provider, profile in (("ollama", "default.env"), ("sglang", "rtx5090.env")):
+        for provider, profile in (("ollama", "default.env"), ("sglang", "rtx4090_laptop.env"), ("basalt", "rtx5090.env")):
             for compact in ("0", "1"):
                 with self.subTest(provider=provider, compact=compact):
                     env = {

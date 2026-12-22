@@ -16,7 +16,8 @@ from orchestrator.runtime.outcome_delivery import build_host_outcome_delivery
 from orchestrator.runtime.planner_reentry import (
     execution_outcome_user_text,
 )
-from orchestrator.runtime.capability_runtime import CapabilityRuntimeResult
+from orchestrator.runtime.capability_runtime import CapabilityRuntimeResult, StalePlanningSubmissionError
+from orchestrator.runtime.session import record_stale_planning_submission
 from shared.chromie_contracts.interaction import (
     InteractionResponse,
 )
@@ -35,10 +36,16 @@ def operational_failure_notice(
     failure_stage: str | None,
     failure_class: str | None,
     failure_error: str | None,
+    execution_status: str | None = None,
 ) -> str:
     """Return a human-safe operational notice; diagnostics stay in metadata/logs."""
 
     stage = str(failure_stage or "").strip().casefold()
+    if execution_status is not None:
+        return (
+            "我在报告执行结果时遇到了问题。"
+            if zh else "I had trouble reporting the result."
+        )
     if "user_meaning" in stage or "interpret" in stage:
         return (
             "刚才那句我没理解清楚，你能再说一次吗？"
@@ -60,12 +67,12 @@ def cognitive_core_exception_safe_response(
     failure_stage: str | None = None,
     failure_class: str | None = None,
     failure_error: str | None = None,
+    execution_status: str | None = None,
 ) -> InteractionResponse:
     """Return one non-semantic operational fallback after Core failure.
 
-    The Host does not classify the user's request to choose different
-    wording. Exact effect safety is already enforced by the absence of a
-    validated Canonical Plan and Trusted Capability Runtime execution.
+    A terminal execution receipt survives any later cognitive failure. The
+    operational notice describes that reporting fault without interpreting the result.
     """
 
     # Cognition is unavailable at this boundary. Keep the emergency
@@ -78,6 +85,7 @@ def cognitive_core_exception_safe_response(
         failure_stage=failure_stage,
         failure_class=failure_class,
         failure_error=failure_error,
+        execution_status=execution_status,
     )
     response = host._host_speech_response(
         text,
@@ -100,7 +108,7 @@ def cognitive_core_exception_safe_response(
             "metadata": {
                 **response.metadata,
                 **({"user_turn_envelope": envelope} if isinstance(envelope, dict) else {}),
-                "effect_execution": "not_authorized",
+                "effect_execution": execution_status or "not_authorized",
                 "semantic_fallback": False,
                 **failure_metadata,
             }
@@ -181,6 +189,9 @@ async def execute_cognitive_outcome_response(
         if isinstance(response.metadata.get("social_cognition_resolution"), dict) and response.metadata.get("authority_scope") != "goal_free_situation":
             host.cognitive_runtime.schedule_social_expression(response, session_id=delivery_session_id)
         execution = await host.interaction_runtime.wait_dispatch(dispatch)
+    except StalePlanningSubmissionError as exc:
+        record_stale_planning_submission(host, session_id, evidence=exc.evidence())
+        return "planning_submission_stale"
     except asyncio.CancelledError:
         raise
     except Exception as exc:
@@ -601,13 +612,23 @@ async def close_cognitive_execution(
         if str(item).strip()
     }
     terminal_evidence_ids = {item.evidence_id for item in bundle.evidence}
+    reentry_failures = response.metadata.get("incremental_planner_reentry_failures") or {}
+    retained_failure = next(
+        (reentry_failures[item.evidence_id] for item in bundle.evidence
+         if item.evidence_id in reentry_failures),
+        None,
+    )
+    all_evidence_handled = bool(terminal_evidence_ids) and terminal_evidence_ids.issubset(
+        planner_handled_incremental_evidence
+    )
     completed_evidence_ids = {
         item.evidence_id
         for item in bundle.evidence
         if item.status == "completed"
     }
     if (
-        bundle.aggregate_status == "completed"
+        retained_failure is None
+        and bundle.aggregate_status == "completed"
         and completed_evidence_ids
         and completed_evidence_ids.issubset(delivered_incremental_evidence)
     ):
@@ -628,12 +649,7 @@ async def close_cognitive_execution(
             execution=execution,
         )
         return "incremental_result_delivery_completed"
-    if (
-        terminal_evidence_ids
-        and terminal_evidence_ids.issubset(
-            planner_handled_incremental_evidence
-        )
-    ):
+    if all_evidence_handled and retained_failure is None:
         host.session_log(
             session_id,
             "cognitive_outcome_response_suppressed: "
@@ -652,20 +668,30 @@ async def close_cognitive_execution(
         )
         return "incremental_planner_reentry_handled"
 
+    failure_notice = None
+    if retained_failure is not None:
+        failure_notice = host._cognitive_core_exception_safe_response(
+            execution_outcome_user_text(response, plan),
+            context={"user_turn_envelope": response.metadata.get("user_turn_envelope")},
+            **retained_failure,
+        )
     final_response = None
     try:
-        final_response = await host._plan_evidence_bound_capability_result_response(
-            source_response=response,
-            bundle=bundle,
-            plan=plan,
-            session_id=session_id,
-        )
+        if not all_evidence_handled:
+            final_response = await host._plan_evidence_bound_capability_result_response(
+                source_response=response,
+                bundle=bundle,
+                plan=plan,
+                session_id=session_id,
+            )
         schedule_outcome_reflection(
             host,
             response=response, plan=plan, bundle=bundle, opportunities=slow_opportunities,
             session_id=session_id, generation=generation,
         )
 
+        if final_response is None:
+            final_response = failure_notice
         if final_response is None:
             host.session_log(
                 session_id,
@@ -705,6 +731,11 @@ async def close_cognitive_execution(
                 failure_error=str(exc),
             )
 
+    separate_failure_notice = (
+        failure_notice if final_response is not failure_notice
+        and final_response.metadata.get("semantic_status") != "failed"
+        else None
+    )
     if defer_for_ordinary_overlap:
         goal_ids = tuple(
             str(item.goal_id)
@@ -756,18 +787,27 @@ async def close_cognitive_execution(
                 execution=execution,
             )
             return f"suppressed_{window.status}"
-        final_response.metadata["deferred_outcome_delivery"] = {
+        delivery_window = {
             "reason": "ordinary_overlap",
             "origin_session_id": session_id,
             "waited_for_session_ids": list(window.waited_for_session_ids),
             "source_goal_ids": list(goal_ids),
         }
+        final_response.metadata["deferred_outcome_delivery"] = delivery_window
+        if separate_failure_notice is not None:
+            separate_failure_notice.metadata["deferred_outcome_delivery"] = delivery_window
         host.session_log(
             session_id,
             "cognitive_outcome_response_delivery_ready: reason=ordinary_overlap waited_for=%s",
             ",".join(window.waited_for_session_ids),
         )
 
+    if separate_failure_notice is not None:
+        response.metadata["incremental_failure_notice_delivery_status"] = (
+            await host._apply_planner_reentry_response(
+                separate_failure_notice, session_id=session_id,
+            )
+        )
     delivery_status = await host._apply_planner_reentry_response(
         final_response,
         session_id=session_id,

@@ -522,6 +522,10 @@ def chromie_manifests(
                         "verified tool-memory index contains one exact fresh match for "
                         "the same tool_id and material arguments."
                     ),
+                    "when_not_to_use": (
+                        "The index contains no answer. This read cannot access personal profiles, "
+                        "resolve references or supply a missing, stale or mismatched result."
+                    ),
                     "semantic_type": "verified_tool_memory_retrieval",
                     "resource_contract": {
                         "provider_role": "acquire_information",
@@ -563,11 +567,10 @@ def chromie_manifests(
                 agent_id="chromie.weather",
                 display_name="Lookup weather",
                 description=(
-                    "Retrieve current weather observations or a supported short-range "
-                    "forecast for a named place. The declared information scope covers "
-                    "weather aspects such as temperature, precipitation, humidity, wind, "
-                    "and forecast conditions. This is read-only information work and does "
-                    "not control the robot body."
+                    "Read weather for one named place and one local day or day part "
+                    "today or tomorrow. Only today's whole-day report can include current "
+                    "temperature, apparent temperature and wind speed. Forecasts cover "
+                    "conditions, temperature range and precipitation probability."
                 ),
                 input_schema={
                     "type": "object",
@@ -673,7 +676,10 @@ def chromie_manifests(
                             "description": "Peak precipitation probability for forecast_period when present; otherwise the requested day.",
                         },
                         "precipitation_sum_mm": {"type": ["number", "null"]},
-                        "wind_speed_kmh": {"type": ["number", "null"]},
+                        "wind_speed_kmh": {
+                            "type": ["number", "null"],
+                            "description": "Current observation only, in km/h.",
+                        },
                         "forecast_period": {
                             "type": ["object", "null"],
                             "properties": {
@@ -757,12 +763,13 @@ def chromie_manifests(
                         "tool requests and should be visible in the common capability context."
                     ),
                     "when_to_use": (
-                        "Use when the user asks about current, today's, morning, afternoon, "
-                        "evening, tonight, tomorrow, or upcoming weather or forecast for a "
-                        "city/location."
+                        "Read the bound location, date and period. Structured fields retain "
+                        "their named units even when the summary uses other units."
                     ),
                     "when_not_to_use": (
-                        "Do not use for whether a person or object is present, what is "
+                        "Humidity and forecast wind are unavailable. Missing readings do not "
+                        "establish zero or dry conditions. Do not use for whether a person "
+                        "or object is present, what is "
                         "happening in Chromie's immediate environment, surveillance, or "
                         "any direct visual or auditory observation. Weather evidence covers "
                         "only declared weather and forecast facts."
@@ -780,6 +787,14 @@ def chromie_manifests(
                         "acquisition": "structured_weather_retrieval",
                         "provider_result": "evidence_material",
                         "domain": "weather_forecast",
+                        "measurements_by_scope": {
+                            "current": ["current_temperature_c", "apparent_temperature_c", "wind_speed_kmh"],
+                            "day": ["condition", "high_c", "low_c", "precipitation_probability_max",
+                                    "precipitation_sum_mm"],
+                            "period": ["condition", "temperature_min_c", "temperature_max_c",
+                                       "apparent_temperature_min_c", "apparent_temperature_max_c",
+                                       "precipitation_probability_max"],
+                        },
                         "supported_temporal_scopes": [
                             "current",
                             "today",

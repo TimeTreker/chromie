@@ -31,6 +31,40 @@ check, not permission to delay physical Work or change cognition decisions.
 Focused lifecycle and live-text evidence is recorded in Status; broader qualification
 and physical delivery remain separate.
 
+For independent episodes on the dedicated local MuJoCo simulator, run
+`scripts/general_ability_acceptance.py --mode live-text --execute --isolate-mujoco-cases`
+with the usual scenario and identity arguments. The strict runner requires
+the local paired simulator, a standing, idle robot and simulated scene markers.
+At Host teardown, outstanding social decisions settle and the Host stops
+its own sustained attention run. The fixture checks that attention is inactive
+even between body turns, when the provider may already report safe idle.
+Before each case it restores the home keyframe once and records both snapshots
+in `scene_fixture.json`. It samples restored markers before reading status
+because a state read advances physics. The reset counter must advance exactly once. Marker
+identities must match the first restored case, with at most 1 cm of distance
+and 0.01 radian of bearing variation for settling. A failed check stops admission.
+Turns within an episode share one world. Non-simulator runs are excluded.
+With `--keep-going`, a failed fixture blocks that case and counts as a hard
+failure. The next independent case must pass a fresh reset and all normal
+preflight checks against the same deployment and initial markers.
+Safe idle alone does not establish a shared starting pose.
+
+Observation chronology uses correlated Runtime receipt timestamps on the session
+clock and observed playback onset (completion only for older logs without onset),
+never synthesis scheduling time or the Agent's elapsed duration. Reused playback
+orders are separate scheduled instances; failed, aborted or partly played speech
+does not prove complete utterance delivery. Type-sequence checks still require the
+semantic rubric to identify which utterance fulfilled the requested effect.
+
+For a requested reply paired with one action, an expected action observation
+can declare `task_speech_timing` as `before`, `after` or `overlaps`. Match the
+Need-bound response to its completed Host playback chunks. Each chunk needs
+both boundaries on the session clock. The entire response must finish before
+action start or begin after action end for the respective ordered cases.
+Overlap requires a positive intersection with a played chunk. Opening
+acknowledgments, pauses and detached progress reports cannot prove the relation.
+Review the content independently against the scenario rubric.
+
 ## Scope of validation and semantic evidence
 
 For implementers, reviewers, and operators, this section owns the validation-claim
@@ -581,10 +615,11 @@ tool/conversation lane discipline, deterministic safety controls, and evidence
 claim discipline, plus multi-goal daily-life planning. The runner writes evidence summaries under
 `.chromie/acceptance/general-ability/` unless `--no-write` is supplied.
 
-The everyday live cohort `scenarios/everyday` (owner, 2026-10-15) is the current target live acceptance set: 15
-`must_pass` smoke cases, 50 `core` and 5 `challenge` (70 total), every utterance an everyday
-sentence. Select it with `--scenario-root scenarios/everyday`; the script default remains
-`scenarios/general_ability`. Its smoke stage runs first; a hard smoke failure stops core and challenge (no `--keep-going`).
+The [everyday live cohort](../scenarios/README.md#everyday-live-cohort) is the owner's
+target for daily interaction. Directory discovery determines its current stage counts.
+Select it with `--scenario-root scenarios/everyday`. The script defaults to
+`scenarios/general_ability`. A hard failure in the initial smoke stage stops core
+and challenge when running without `--keep-going`.
 It is the owner's live behavior target and the active Issue's cohort. It is a different
 claim from current-revision qualification: the target-evidence closure interaction track
 runs the manifest-pinned `scenarios/general_ability` cases ([source-bound target-evidence closure](#source-bound-target-evidence-closure)) and never the
@@ -813,14 +848,20 @@ normal runner exit, without an external polling watcher terminating it before
 the aggregate and reviewer artifacts are written. See
 [Scenario-Driven Development](SCENARIO_DRIVEN_DEVELOPMENT.md#72-aggregate-first-live-iteration).
 
+Headless live cases use the Host playback events to qualify delivered speech. When the Host records zero scheduled and zero played chunks, a proposed response remains planned. For older evidence without a Host playback log, a completed execution receipt must match the speech request ID.
+
 For an owner-requested full diagnostic score, use `--keep-going` to attempt every
 selected simulator case, including later stages, despite earlier failures. This is
 an acceptance-runner option, not a product behavior switch. Every case still owns
 its normal Host teardown and a fresh provider/service/safe-idle preflight; invalid
 state prevents that case's input admission and execution. Do not bypass guards,
 reset an emergency, change source, or restart services to manufacture coverage.
-This option rejects `--allow-non-sim`. Failed dependent turns can still end their
-own multi-turn episode; subsequent independent cases are attempted.
+This option rejects `--allow-non-sim`. Within a multi-turn episode it also attempts
+later turns through their normal preflight, preserving the same conversation and
+every earlier failure. An ordinary turn exception is retained as a failed turn;
+outer cancellation or the case deadline can still end the episode, with any
+unattempted turns reported explicitly. An abandoned, interrupted session is a
+failure rather than a reason to wait for its normal completion deadline.
 
 The summary retains every `integrity_failure`, case-attempt coverage and pass rate
 over the entire selected set. A blocked case scores as a failure, not a skipped
@@ -1188,6 +1229,14 @@ unless `--allow-non-sim` is supplied under separate supervision.
 
 ### Vocal Goal/Planner Issue #1 closure
 
+The current combined-action scenarios retain the proposed body requests and
+the Host's pending confirmation scope. When singing is unavailable, played
+speech must explain the limitation and ask whether to perform the remaining
+action. An ungiven, declined or expired confirmation permits no proposed
+action. Review the speech meaning and the matching request IDs and receipts.
+The Issue #1 workflow below supplies an explicit simulator confirmation grant
+and retains the historical Goal decomposition checks.
+
 After committing the vocal semantic and canonical-gate patches, run the exact
 retained closure workflow from a clean Chromie checkout with a clean paired
 Soridormi checkout and the deployed Agent/TTS/Soridormi simulator services:
@@ -1213,7 +1262,11 @@ and blinking requests with the preserved 15-second duration, an
 Soridormi results for the exact configured walk and blink capabilities, matching
 clean Chromie/Soridormi revisions, and safe idle before and after execution.
 Ordinary TTS, media playback, Social Attention, or a body result may not be
-recorded as singing evidence.
+recorded as singing evidence. The closure runner explicitly grants confirmation for its supervised
+motion proof. A walk-only proposal to a person requires a spoken question and a
+scoped reply before motion. In the ordinary live-text harness a changed-scope
+plan waits for that reply by default. An explicit diagnostic grant cannot
+satisfy a scenario that checks what happens before consent.
 
 A failed canonical gate stops before deployment startup; a failed deployment or
 runtime-identity capture stops before the live request. The retained report

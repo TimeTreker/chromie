@@ -15,8 +15,10 @@ from .planner_model_contract import is_planner_step_capability
 
 from shared.chromie_contracts.core_interpretation import CognitiveWorkRequest, PlannerReentryScope
 from shared.chromie_contracts.control import GoalCancellationEvidence
-from shared.chromie_contracts.execution_outcome import ExecutionOutcomeBundle
+from shared.chromie_contracts.execution_outcome import ExecutionEvidence, ExecutionOutcomeBundle
 from shared.chromie_contracts.goal import ActiveGoalSnapshot, GoalAssociationResolution
+from shared.chromie_contracts.memory import role_memory_entries
+from shared.chromie_contracts.plan import OTHER_ANSWER_SOURCE, PERCEIVED_ANSWER_SOURCE
 from shared.chromie_contracts.interaction import (
     MEDIA_CAPABILITY_IDS,
     reject_forbidden_low_level_fields,
@@ -611,30 +613,43 @@ def completed_work_step_evidence(
 ) -> dict[str, dict[str, Any]]:
     """Bind already-finished ordering dependencies, never infer Goal success.
 
-    Only exact source-Plan/Goal/step correlations with matching retained terminal
-    observations can discharge an AFTER edge in a later Work result.
+    Exact source-Plan/Goal/step correlations and matching terminal observations
+    discharge an AFTER edge. Incremental closure supplies its original typed
+    Evidence; it must not fabricate a complete bundle or sibling terminal states.
     """
     if reentry_scope is None:
         return {}
     current = context or {}
     try:
-        bundle = ExecutionOutcomeBundle.model_validate(current.get("execution_outcome_bundle"))
+        raw_bundle = current.get("execution_outcome_bundle")
+        if raw_bundle is not None:
+            bundle = ExecutionOutcomeBundle.model_validate(raw_bundle)
+            source_plan_id = bundle.canonical_plan_id
+            source_fingerprint = bundle.canonical_plan_fingerprint
+            evidence = bundle.evidence
+        else:
+            incremental = current.get("incremental_terminal_evidence")
+            if not isinstance(incremental, dict) or reentry_scope.trigger != "capability_result_reentry":
+                return {}
+            source_plan_id = incremental.get("source_plan_id")
+            source_fingerprint = incremental.get("source_plan_fingerprint")
+            evidence = [ExecutionEvidence.model_validate(incremental.get("evidence"))]
         terminal = {item.evidence_id: item for raw in current.get("trusted_terminal_evidence") or []
                     for item in [ToolResultEvidence.model_validate(raw)]}
     except (ValidationError, ValueError, TypeError):
         return {}
     plan = current.get("canonical_plan_resolution") or {}
     if not isinstance(plan, dict) or (
-        bundle.canonical_plan_id != reentry_scope.source_plan_id
-        or bundle.canonical_plan_fingerprint != reentry_scope.source_plan_fingerprint
-        or plan.get("plan_id") != bundle.canonical_plan_id
+        source_plan_id != reentry_scope.source_plan_id
+        or source_fingerprint != reentry_scope.source_plan_fingerprint
+        or plan.get("plan_id") != source_plan_id
     ):
         return {}
     steps = {step["step_id"]: step for step in plan.get("steps") or []
              if isinstance(step, dict) and step.get("step_id")}
     refs, goals = set(reentry_scope.evidence_refs), set(reentry_scope.goal_ids)
     proved = {}
-    for item in bundle.evidence:
+    for item in evidence:
         step, observed = steps.get(item.step_id), terminal.get(item.evidence_id)
         if not step or observed is None or item.observation is None:
             continue
@@ -647,13 +662,16 @@ def completed_work_step_evidence(
             or item.observation.status != "available" or not item.observation.schema_validated
             or observed.data != item.observation.data
             or observed.output_sha256 != item.observation.output_sha256
+            or (raw_bundle is None and item.metadata.get("completion_qualification_required") is True
+                and (item.completion_qualification is None
+                     or item.completion_qualification.status != "established"))
         ):
             continue
         proved[item.step_id] = {
             "step_id": item.step_id, "evidence_id": item.evidence_id,
             "source_goal_ids": list(item.source_goal_ids), "status": item.status,
-            "source_plan_id": bundle.canonical_plan_id,
-            "source_plan_fingerprint": bundle.canonical_plan_fingerprint,
+            "source_plan_id": source_plan_id,
+            "source_plan_fingerprint": source_fingerprint,
         }
     return proved
 
@@ -673,6 +691,16 @@ def completed_acquisition_goal_ids(
     source_goals = acquisition_source_goal_ids(current)
     if not source_goals or reentry_scope is None:
         return set()
+    if current.get("execution_outcome_bundle") is None:
+        proved = completed_work_step_evidence(current, reentry_scope=reentry_scope)
+        plan = current.get("canonical_plan_resolution") or {}
+        return {
+            goal_id for goal_id in source_goals & set(reentry_scope.goal_ids)
+            if (steps := [step for step in plan.get("steps") or []
+                          if goal_id in (step.get("source_goal_ids") or [])])
+            and all(step.get("step_purpose") == "acquire_information"
+                    and step.get("step_id") in proved for step in steps)
+        }
     try:
         bundle = ExecutionOutcomeBundle.model_validate(current.get("execution_outcome_bundle"))
         terminal = {
@@ -1045,6 +1073,58 @@ def recent_dialogue_prompt_projection(history: list[dict[str, Any]]) -> list[dic
     return records
 
 
+NO_SUPPORTING_RECORD = "no_supplied_record_establishes_this_answer"
+
+
+@dataclass
+class PlannerFactSources:
+    """Request-local names for records already visible to this Planner invocation."""
+
+    descriptions: dict[str, Any]
+    observation_ids: dict[str, str]
+    context_ids: dict[str, str]
+
+    @classmethod
+    def from_request(cls, request: CognitiveWorkRequest) -> PlannerFactSources:
+        descriptions: dict[str, Any] = {}
+        context_ids: dict[str, str] = {}
+        dialogue = recent_dialogue_prompt_projection(request.history)
+        for i, row in enumerate((r for r in dialogue if r["role"] == "user"), 1):
+            key = f"dialogue{i}"
+            descriptions[key] = row["text"]
+            context_ids[key] = str(row.get("sid") or "")
+        for i, entry in enumerate(role_memory_entries(request.context, role="planner"), 1):
+            key = f"memory{i}"
+            descriptions[key] = entry["text"]
+            context_ids[key] = str(entry.get("id") or "")
+        allowed = situation_source_observations(request.context)
+        observation_ids = {}
+        for i, entry in enumerate(situation_prompt_projection(request.context).get("interpretations", []), 1):
+            ref = entry["interpretation_id"]
+            if ref in allowed:
+                key = f"observation{i}"
+                descriptions[key] = {"property": entry["relation"], "value": entry["value"]}
+                observation_ids[key] = ref
+        return cls(descriptions, observation_ids, context_ids)
+
+    def restore_decisions(self, raw: dict[str, Any]) -> dict[str, list[str]]:
+        """Restore canonical fields from wire-validated choices; retain known context source IDs."""
+        context_sources = {}
+        for ref, decision in raw.get("responsibility_decisions", {}).items():
+            selected = decision.pop("supporting_facts", None)
+            if selected is None:
+                continue
+            observed = [self.observation_ids[key] for key in selected if key in self.observation_ids]
+            if observed and decision["decision"] == "answer":
+                decision["decision"] = "answer_from_perception"
+            decision["observed_refs"] = observed
+            decision["answer_source"] = PERCEIVED_ANSWER_SOURCE if observed else OTHER_ANSWER_SOURCE
+            sources = [self.context_ids[key] for key in selected if self.context_ids.get(key)]
+            if sources:
+                context_sources[ref] = sources
+        return context_sources
+
+
 def evidence_bound_dialogue(
     context: dict[str, Any] | None,
     *,
@@ -1175,18 +1255,22 @@ def auxiliary_social_capability_payloads(entries: list[Any]) -> list[dict[str, A
             continue
         try:
             reject_forbidden_low_level_fields(input_schema)
+            constraints = getattr(item, "execution_constraints", None) or {}
+            reject_forbidden_low_level_fields(constraints)
         except ValueError:
             continue
         projected.append(
             {
                 "capability_id": str(item.capability_id),
-                "description": str(item.description)[:180],
+                "description": str(item.description),
+                "when_not_to_use": (getattr(item, "hints", None) or {}).get("when_not_to_use", ""),
+                "execution_constraints": copy.deepcopy(constraints),
                 "input_schema": copy.deepcopy(input_schema),
                 "can_run_parallel": True,
                 "parallel_metadata_declared": True,
                 "exclusive_group": getattr(item, "exclusive_group", None),
                 "resource_claims": list(getattr(item, "resource_claims", None) or []),
-                "behavior_domains": ["social_attention"],
+                "behavior_domains": list(item.behavior_domains),
             }
         )
     return projected
@@ -1318,7 +1402,8 @@ def _library_search_stem(word: str) -> str:
 
 
 def _library_search_terms(text: str) -> list[str]:
-    words = re.findall(r"[a-z]+", text.lower().replace("_", " ").replace(".", " "))
+    # Consume the possessive with its owner so unrelated contracts cannot match on "s".
+    words = re.findall(r"([a-z]+)(?:['’]s\b)?", text.lower().replace("_", " "))
     return [_library_search_stem(word) for word in words if word not in _LIBRARY_SEARCH_STOP_WORDS]
 
 

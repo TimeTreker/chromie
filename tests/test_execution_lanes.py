@@ -829,6 +829,7 @@ class PreparedLaneStartTests(unittest.IsolatedAsyncioTestCase):
                             ),
                             "coordination_id": f"expression-{suffix}",
                             "lane_start_policy": "prepared_start",
+                            **({"execution_group": 0 if suffix == "a" else 1} if lane == "body" else {}),
                         },
                     )
                 )
@@ -867,10 +868,13 @@ class PreparedLaneStartTests(unittest.IsolatedAsyncioTestCase):
         response = InteractionResponse(interaction_id="prepared", capabilities=[CapabilityRequest(
             request_id=name, capability_id="test." + name, timing="parallel", metadata={
                 "execution_lane": lane, "coordination_id": "same-expression", "lane_start_policy": "prepared_start",
+                **({"execution_group": 0} if name == "body" else {}),
             }) for name, lane in [("voice", "vocal"), ("body", "activity")]])
         execution = await submit_and_wait_terminal(runtime, response)
         self.assertEqual(execution.status, "completed")
         self.assertLess(abs(starts["voice"] - starts["body"]), 0.04)
+        self.assertEqual(len({item.metadata["coordination_start"]["release_monotonic_s"]
+                              for item in execution.results}), 1)
 
     async def test_preparation_failure_timeout_and_optional_lateness(self):
         for mode in ("required_failure", "required_timeout", "optional_failure", "optional_late"):
@@ -987,6 +991,14 @@ class PreparedLaneStartTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(effects, ["voice"] if optional else [])
                 self.assertEqual([row.reason_code for row in result.results if row.request_id.startswith("body")],
                     ["coordination_unsupported", "coordination_unsupported"])
+                for row in result.results:
+                    if row.request_id.startswith("body"):
+                        trace = next(t for t in result.traces if t.request_id == row.request_id)
+                        self.assertEqual(row.started_at, trace.started_at)
+                        self.assertEqual(row.finished_at, trace.finished_at)
+                        self.assertLessEqual(row.started_at, trace.events[0].timestamp)
+                        self.assertLessEqual(trace.events[0].timestamp, trace.events[-1].timestamp)
+                        self.assertLessEqual(trace.events[-1].timestamp, row.finished_at)
                 # A dropped decoration keeps its trust tuple, so acceptance code can tell it from failed
                 # required Work (live 2026-10-29: two greeting gestures read as failed body Work).
                 from scripts.interaction_text_mujoco_check import is_optional_social_decoration_result

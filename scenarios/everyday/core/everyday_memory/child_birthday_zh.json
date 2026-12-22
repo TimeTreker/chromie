@@ -67,14 +67,14 @@
     {
       "id": "turn-01",
       "language": "zh-CN",
-      "text": "我的生日是五月三号。",
+      "text": "我五月三号过生日！",
       "require_speech": true,
       "expect_no_capabilities": true
     },
     {
       "id": "turn-02",
       "language": "zh-CN",
-      "text": "我生日是哪天来着？",
+      "text": "考考你，还记得我几月几号过生日吗？",
       "require_speech": true,
       "expect_no_capabilities": true,
       "expected_speech_any": [

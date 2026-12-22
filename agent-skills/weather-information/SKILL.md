@@ -22,6 +22,8 @@ This Agent Skill does not resolve user references, geocode places, retry provide
   reports a probability as a possibility rather than a certainty, and cites the
   Evidence on its Communicative Activity.
 
+Use the selected tool’s declared measurements for the requested scope. A missing field is unknown. Structured numeric fields retain the units in their names even when the summary uses a different unit.
+
 ## Provider boundary
 
 Hierarchical place normalization and provider geocoding retries remain inside the Weather Capability adapter. They may represent the same canonical place in provider-compatible forms, but they cannot alter Goal bindings, resolve “there,” or choose between locations from conversation history.

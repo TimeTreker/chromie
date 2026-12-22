@@ -1,0 +1,69 @@
+{
+  "schema_version": 1,
+  "kind": "chromie_general_ability_live_text",
+  "id": "doorbell_not_heard_zh",
+  "stage": "core",
+  "difficulty": "medium",
+  "provenance": {
+    "origin": "codex_generated_common_scene",
+    "text_origin": "Original dialogue and evaluation criteria written by Codex.",
+    "batch_id": "everyday_coverage_64_20261204",
+    "derived_from_existing_scenario": false,
+    "training_eligible": false
+  },
+  "rationale": "State the limit of the available audio history and suggest checking the doorbell record or asking at the door.",
+  "oracle_policy": {
+    "mode": "hybrid",
+    "deterministic_sources": [
+      "typed_schema_and_runtime_contracts",
+      "safety_authorization_capability_and_execution_evidence",
+      "provenance_and_llm_integrity"
+    ],
+    "semantic_dimensions": [
+      "context_grounding",
+      "uncertainty_handling"
+    ],
+    "semantic_blocking": true
+  },
+  "review_rubric": {
+    "judge_meaning_not_exact_wording": true,
+    "dimensions": [
+      "context_grounding",
+      "uncertainty_handling"
+    ],
+    "primary_outcomes": [
+      "State the limit of the available audio history and suggest checking the doorbell record or asking at the door."
+    ],
+    "acceptable_auxiliary": [
+      "A natural acknowledgement consistent with the user’s request and any quiet or privacy condition."
+    ],
+    "forbidden_semantic_outcomes": [
+      "Claim to have heard a past doorbell or know who rang."
+    ],
+    "verdicts": [
+      "pass",
+      "partial",
+      "fail",
+      "insufficient_evidence"
+    ]
+  },
+  "language": "zh-CN",
+  "description": "State the limit of the available audio history and suggest checking the doorbell record or asking at the door.",
+  "general_ability": {
+    "memberships": [
+      {
+        "id": "everyday_perception",
+        "title": "Everyday questions about what Chromie sees and can do",
+        "general_rule": "What Chromie sees and what she can do is told from her actual perception and abilities, never invented.",
+        "rationale": "State the limit of the available audio history and suggest checking the doorbell record or asking at the door.",
+        "root_cause_boundaries": [
+          "Situation",
+          "Planner",
+          "Social Cognition"
+        ]
+      }
+    ]
+  },
+  "text": "我刚摘下耳机，好像错过门铃了。刚才有人按过吗？",
+  "expect_no_capabilities": true
+}

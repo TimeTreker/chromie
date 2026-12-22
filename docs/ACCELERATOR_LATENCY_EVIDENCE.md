@@ -914,9 +914,8 @@ workload for each provider comparison.
 
 The retained Ollama topology diagnostic used `gemma4:12b` for UMI, GA and Deep,
 with `qwen3.5:9b` for Fast and other foreground roles. That is historical provider
-comparison context, not the current maintained deployment. Both maintained
-[RTX 5090](../env/profiles/rtx5090.env) and
-[laptop](../env/profiles/rtx4090_laptop.env) profiles now select SGLang. Capture
+comparison context, not the current maintained deployment. The [RTX 5090](../env/profiles/rtx5090.env) now uses Basalt for all cognitive roles.
+The [laptop](../env/profiles/rtx4090_laptop.env) uses SGLang. Capture
 generated configuration, actual model artifact/revision and runtime identity for
 every new run. The historical control route was:
 

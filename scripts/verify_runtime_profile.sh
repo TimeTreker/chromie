@@ -81,9 +81,6 @@ if [ "$manifest_fingerprint" != "${CHROMIE_RUNTIME_ENV_FINGERPRINT:-}" ]; then
 fi
 
 services=(chromie-asr chromie-llm "$tts_service" chromie-agent)
-if [ "$CHROMIE_ACTIVE_PROFILE" = "rtx5090" ]; then
-  services+=(chromie-basalt)
-fi
 declare -A service_env
 for service in "${services[@]}"; do
   container_id="$(docker compose "${compose_args[@]}" ps -q "$service")"
@@ -136,7 +133,7 @@ check_value chromie-agent AGENT_INFERENCE_CONFIG
 check_value chromie-agent AGENT_LLM_PROVIDER
 if [ "${AGENT_LLM_PROVIDER:-ollama}" = "sglang" ]; then
   check_value chromie-agent AGENT_SGLANG_URL
-else
+elif [ "${AGENT_LLM_PROVIDER:-ollama}" = "ollama" ]; then
   check_value chromie-llm OLLAMA_CONTEXT_LENGTH
 fi
 
@@ -199,6 +196,8 @@ echo "[profile-check] Runtime fingerprint: ${CHROMIE_RUNTIME_ENV_FINGERPRINT}"
 echo "[profile-check] TTS: backend=${tts_backend} service=${tts_service} provider=${tts_provider} built_profile=${built_profile} cuda_arch=${built_cuda_arch}"
 if [ "${AGENT_LLM_PROVIDER:-ollama}" = "sglang" ]; then
   echo "[profile-check] Active SGLang model: ${AGENT_MODEL}"
+elif [ "${AGENT_LLM_PROVIDER:-ollama}" = "basalt" ]; then
+  echo "[profile-check] Active Basalt model: ${AGENT_MODEL}"
 else
   echo "[profile-check] Active Ollama models: $(./scripts/list_runtime_ollama_models.sh | paste -sd, -)"
 fi

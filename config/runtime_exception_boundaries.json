@@ -416,6 +416,19 @@
     },
     {
       "path": "orchestrator/runtime/interaction_dispatch_host.py",
+      "symbol": "_terminal_result_requires_closure",
+      "ordinal": 1,
+      "classification": "fail_closed_boundary",
+      "owner": "orchestrator",
+      "contract": "If exact terminal Evidence cannot be qualified, log the cause and leave it unavailable so the unchanged aggregate closure owns final qualification; never authorize incremental cognition from a provider completed flag alone.",
+      "review_status": "reviewed",
+      "body_sha256": "f819592a73f028af938df4ba99350dbb83846efb583ce0cec00f3d7ceaa8bee9",
+      "failure_signals": [
+        "diagnostic"
+      ]
+    },
+    {
+      "path": "orchestrator/runtime/interaction_dispatch_host.py",
       "symbol": "consume_detached_cognitive_dispatch",
       "ordinal": 1,
       "classification": "fail_closed_boundary",
@@ -474,9 +487,9 @@
       "ordinal": 1,
       "classification": "typed_failure_mapping",
       "owner": "orchestrator",
-      "contract": "Any failure deciding what follows completed or failed Work returns the Host operational notice with the failure stage/class in metadata; never silence, never a derived result.",
+      "contract": "A failure deciding or communicating what follows terminal Work returns the operational reporting notice. Its metadata retains the trusted execution status and the separate cognitive failure stage and class.",
       "review_status": "reviewed",
-      "body_sha256": "71231b3a1fc03cced5664ce23f0a821f7f2d79d7e0e6bd34261d6d64a1b9665e",
+      "body_sha256": "cc5300e93929a7ff9e267a41209467c808c44c18a488b80b2a9b697b9ffe68ac",
       "failure_signals": [
         "diagnostic",
         "return",
@@ -613,12 +626,13 @@
       "ordinal": 2,
       "classification": "fail_closed_boundary",
       "owner": "orchestrator",
-      "contract": "Reject failed incremental Planner Evidence re-entry, retain diagnostics, and emit no ungrounded speech; final aggregate closure remains available.",
+      "contract": "Close a rejected incremental Planner opportunity once for its exact Evidence. Retain diagnostics and an operational notice for ordinary aggregate delivery without repeating the semantic decision.",
       "review_status": "reviewed",
-      "body_sha256": "bddf1caa10bb96bf16485f5f20745501b36d60a9686d284f2f01f7dd642dde04",
+      "body_sha256": "bdf70e197b657d413ae8c5fded9b2e2d811a64f1c3098ab409cb187056c54322",
       "failure_signals": [
         "diagnostic",
-        "return"
+        "return",
+        "state_update"
       ]
     },
     {
@@ -1263,20 +1277,6 @@
       "review_status": "reviewed",
       "body_sha256": "bf673c7a884568a70dde18271863b3f97d1d93cc17cefe3c9f5fa94facd33675",
       "failure_signals": [
-        "state_update"
-      ]
-    },
-    {
-      "path": "orchestrator/runtime/memory.py",
-      "symbol": "ProtectedDurableMemoryStore.load",
-      "ordinal": 1,
-      "classification": "fail_closed_boundary",
-      "owner": "orchestrator",
-      "contract": "Reject malformed or unreadable durable profile state, clear in-memory entries, and retain a diagnostic without exposing unvalidated content.",
-      "review_status": "reviewed",
-      "body_sha256": "4ee327e79def70c3eb38a5b2ed8e4268a25ba49b786dddff6495d27bcfdaa479",
-      "failure_signals": [
-        "diagnostic",
         "state_update"
       ]
     },

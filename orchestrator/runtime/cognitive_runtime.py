@@ -35,7 +35,9 @@ from shared.chromie_contracts.semantic_artifact import (
     merge_semantic_artifact_lineage,
     semantic_artifact_ref,
 )
-from shared.chromie_contracts.social_cognition import SocialCognitionRequest, SocialCognitionResolution, answer_awaited
+from shared.chromie_contracts.social_cognition import (
+    SocialCognitionRequest, SocialCognitionResolution, SocialPersonalFact, active_personal_facts, answer_awaited,
+)
 from shared.chromie_contracts.reflex import CancellationDirective
 from shared.chromie_contracts.plan import (
     communication_need_id,
@@ -57,8 +59,12 @@ from shared.chromie_runtime.runtime_trace import TraceModule, runtime_tracer
 
 
 from orchestrator.runtime.situation import build_situation_projection
-from orchestrator.runtime.response_plan import build_social_interaction_response
+from orchestrator.runtime.response_plan import (
+    build_social_interaction_response, covered_social_response_goals,
+    initial_social_response_needs, social_response_answered_refs,
+)
 from orchestrator.runtime.long_running_social_skill import apply_social_skill_decision, with_social_skill_context
+from orchestrator.runtime.capability_runtime import StalePlanningSubmissionError
 from orchestrator.runtime import planner_advance_projection
 
 if TYPE_CHECKING:
@@ -121,6 +127,18 @@ class CognitiveRuntimePolicy:
     # Capabilities whose effects need a Value Judgment proceed verdict before dispatch
     # (owner-editable capabilities/value_review.json). Empty means no value gate.
     value_review_capability_ids: frozenset[str] = frozenset()
+
+
+@dataclass
+class _IngressFactDelivery:
+    request_id: str
+    sid: str
+    turn_id: str
+    write: Callable[[SocialPersonalFact], bool]
+    task: asyncio.Task[Any]
+    replacement_id: str | None = None
+    fact: SocialPersonalFact | None = None
+    played: bool = False
 
 
 def value_judgment_verdict(result: ValueJudgmentResult) -> dict[str, Any]:
@@ -368,6 +386,9 @@ class GoalDrivenRuntimeCoordinator:
         interaction_ledger: Any | None = None,
         workflow_stage_sink: Callable[..., None] | None = None,
         social_task_tracker: Callable[[str | None, asyncio.Task[Any]], None] | None = None,
+        personal_fact_writer: Callable[
+            [str, str, dict[str, dict[str, Any]]], Callable[[SocialPersonalFact], bool] | None
+        ] | None = None,
     ) -> None:
         self.agent_client = agent_client
         self.adapter = adapter
@@ -382,13 +403,16 @@ class GoalDrivenRuntimeCoordinator:
         self.delivered_turn_speech_provider = delivered_turn_speech_provider
         self.workflow_stage_sink = workflow_stage_sink
         self.social_task_tracker = social_task_tracker
+        self.personal_fact_writer = personal_fact_writer
+        self._ingress_fact: _IngressFactDelivery | None = None
         self.interaction_ledger = interaction_ledger or getattr(
             getattr(adapter, "interaction_runtime", None),
             "interaction_ledger",
             None,
         )
         self._auxiliary_execution_tasks: set[asyncio.Task[Any]] = set()
-        self._social_turns: dict[str, tuple[str, asyncio.Task[Any], str]] = {}
+        # request, task, source turn, source session, supplied-Need obligation
+        self._social_turns: dict[tuple[str, str], tuple[str, asyncio.Task[Any], str, str, bool]] = {}
         self._social_dispatches: dict[str, str] = {}
         # Value Judgment verdicts given in a turn, keyed "capability:<id>" or
         # "responsibility:<UMI local_ref>", so a later Plan of the same turn reuses them.
@@ -397,6 +421,10 @@ class GoalDrivenRuntimeCoordinator:
     async def cancel_social_interaction(self) -> None:
         """Deterministic output interruption invalidates pending SC and delivery."""
         tasks = [entry[1] for entry in self._social_turns.values()]
+        pending = self._ingress_fact
+        self._ingress_fact = None
+        if pending and pending.replacement_id and pending.task not in tasks:
+            tasks.append(pending.task)
         self._social_turns.clear()
         for task in tasks:
             task.cancel()
@@ -407,10 +435,36 @@ class GoalDrivenRuntimeCoordinator:
         for interaction_id in ids:
             await self.adapter.interaction_runtime.runtime.cancel_interaction(interaction_id)
 
-    async def _cancel_social_turn(self, previous: tuple[str, asyncio.Task[Any], str] | None) -> None:
+    def record_formal_social_delivery(self, sid: str | None, response: InteractionResponse, played: bool) -> None:
+        pending = self._ingress_fact
+        result = response.metadata.get("social_cognition_resolution")
+        if (pending is None or not pending.replacement_id or pending.sid != sid
+                or not isinstance(result, dict) or pending.replacement_id != result.get("request_id")):
+            return
+        if not played or not any(speech.metadata.get("turn_id") == pending.turn_id
+                                 and speech.metadata.get("wording_owner") == "social_cognition"
+                                 and speech.metadata.get("addressed_need_ids") for speech in response.speech):
+            self._ingress_fact = None
+            return
+        pending.played = True
+        self._commit_ingress_fact(pending)
+
+    def _commit_ingress_fact(self, pending: _IngressFactDelivery) -> None:
+        if not pending.played or pending.fact is None:
+            return
+        self._ingress_fact = None
+        try:
+            kept = pending.write(pending.fact)
+        except (OSError, TypeError, ValueError):
+            logger.exception("ingress_personal_fact_write_failed sid=%s", pending.sid)
+            return
+        logger.info("ingress_personal_fact_delivery sid=%s request_id=%s replacement=%s kept=%s",
+                    pending.sid, pending.request_id, pending.replacement_id, kept)
+
+    async def _cancel_social_turn(self, previous: tuple[str, asyncio.Task[Any], str, str, bool] | None) -> None:
         if previous is None:
             return
-        request_id, task, _ = previous
+        request_id, task, *_ = previous
         if not task.done():
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)
@@ -418,7 +472,7 @@ class GoalDrivenRuntimeCoordinator:
         if interaction_id is not None:
             await self.adapter.interaction_runtime.runtime.cancel_interaction(interaction_id)
 
-    def _work_outran_unanswered_turn(self, key: str, request_id: str, snapshot: dict[str, Any] | None, sid: str) -> bool:
+    def _work_outran_unanswered_turn(self, key: tuple[str, str], request_id: str, snapshot: dict[str, Any] | None, sid: str) -> bool:
         """Only Work progress, not a newer SC decision, made the decision of a turn without any reply stale."""
         entry, spoken = self._social_turns.get(key), {"speech_scheduled", "speech_playback_started", "speech_playback_completed"}
         return bool(entry and entry[0] == request_id and snapshot is not None and self.interaction_ledger is not None
@@ -426,7 +480,7 @@ class GoalDrivenRuntimeCoordinator:
                     and not any(event.event_type in spoken for event in self.interaction_ledger.events(sid)))
 
     async def _finish_or_cancel_social_turn(
-        self, previous: tuple[str, asyncio.Task[Any], str] | None, *, turn_id: str,
+        self, previous: tuple[str, asyncio.Task[Any], str, str, bool] | None, *, turn_id: str,
     ) -> None:
         if previous is not None and previous[2] == turn_id and previous[0] in self._social_dispatches:
             # A same-turn state update does not retract already submitted expression.
@@ -489,11 +543,17 @@ class GoalDrivenRuntimeCoordinator:
                     _semantic_lineage_from_context(social_context), plan,
                 ),
             )
-        pending = plan is None if work_decision_pending is None else work_decision_pending
+        planner_refs = self._cognitive_request_responsibility_refs(work_request, "planner")
+        pending = (
+            plan is None and bool(planner_refs)
+            if work_decision_pending is None else work_decision_pending
+        )
         resolved_trigger = trigger or ("work_state" if plan is not None else "interpretation")
         resolved_source_refs = list(source_refs or ([plan.plan_id] if plan is not None else [turn_id]))
         resolved_goal_ids = list(goal_ids or (list(plan.goal_ids) if plan is not None else []))
         request_identity = "|".join([resolved_trigger, *resolved_source_refs, *resolved_goal_ids, turn_id])
+        if communication_needs is None and resolved_trigger == "interpretation":
+            communication_needs = initial_social_response_needs(work_request, turn_id)
         return SocialCognitionRequest(
             request_id="sc:" + hashlib.sha256(request_identity.encode("utf-8")).hexdigest(),
             trigger=resolved_trigger,
@@ -506,6 +566,9 @@ class GoalDrivenRuntimeCoordinator:
             communication_needs=list(communication_needs or []),
             context=ContextAssembly.project_context({
                 **social_context, "work_decision_pending": pending,
+                "pending_work_responsibility_refs": (
+                    planner_refs or [item.local_ref for item in work_request.responsibilities]
+                ) if pending else [],
                 **({"canonical_plan_resolution": plan.prompt_projection()} if plan is not None else {}),
                 "history": list(work_request.history),
                 "interaction_context": self._interaction_context(sid=sid, context=social_context),
@@ -525,7 +588,39 @@ class GoalDrivenRuntimeCoordinator:
         if self.policy.mode != "apply" or user_turn_prohibits_speech(work_request.context.get("user_turn_envelope")):
             return None
         sid = str(work_request.sid or "")
-        key = self._goal_association_lock_key(work_request.context, sid)
+        conversation = self._goal_association_lock_key(work_request.context, sid)
+        key = (conversation, turn_id)
+        required = bool(communication_needs or (plan is not None and plan.communication_needs))
+        def overtaken(source_sid: str = sid) -> bool:
+            if required or self.context_refresh is None:
+                return False
+            live = self.context_refresh(source_sid)
+            if self._goal_association_lock_key(live, source_sid) != conversation:
+                return False
+            # Admission publishes ordered user rows before UMI. Read their IDs
+            # only: later people's words never enter this older turn's meaning.
+            history = live.get("history")
+            if not isinstance(history, list):
+                return False
+            own = [index for index, row in enumerate(history) if isinstance(row, dict)
+                   and row.get("role") == "user" and row.get("sid") == source_sid]
+            return bool(own and any(isinstance(row, dict) and row.get("role") == "user"
+                                   and row.get("sid") and row.get("sid") != source_sid
+                                   for row in history[own[-1] + 1:]))
+        if overtaken():
+            logger.info("social_state_obsolete_source sid=%s turn=%s", sid, turn_id)
+            return None
+        # Retain pending independent turns and same-turn question continuity,
+        # without accumulating completed entries for older turns.
+        displaced = []
+        for old_key, entry in tuple(self._social_turns.items()):
+            if old_key[0] == conversation and old_key != key and entry[1].done():
+                self._social_turns.pop(old_key, None)
+            elif (old_key[0] == conversation and old_key != key and not required and not entry[4]
+                  and (self.context_refresh is None or overtaken(entry[3]))):
+                # Keep it registered until cancellation finishes: an immediate
+                # protective interrupt must still find both pending tasks.
+                displaced.append((old_key, entry))
         previous = self._social_turns.get(key)
         primary_plan = plan.model_copy(deep=True) if plan is not None else None
         request = self._state_social_request(
@@ -537,12 +632,16 @@ class GoalDrivenRuntimeCoordinator:
         execution_snapshot: dict[str, Any] | None = None
         def current() -> bool:
             entry = self._social_turns.get(key)
-            return entry is not None and entry[0] == request.request_id and (
+            return entry is not None and entry[0] == request.request_id and not overtaken() and (
                 execution_snapshot is None
                 or self.adapter.interaction_runtime.runtime.execution_state_is_current(execution_snapshot)
             )
         async def run() -> None:
             nonlocal execution_snapshot
+            for old_key, entry in displaced:
+                await self._cancel_social_turn(entry)
+                if self._social_turns.get(old_key) is entry:
+                    self._social_turns.pop(old_key, None)
             await self._finish_or_cancel_social_turn(previous, turn_id=turn_id)
             if not current():
                 return
@@ -597,6 +696,12 @@ class GoalDrivenRuntimeCoordinator:
                         raise RuntimeError(
                             f"social_interaction_delivery_failed: status={execution.status} speech_delivered={delivered}"
                         )
+                    pending = self._ingress_fact
+                    if (pending and pending.task is asyncio.current_task() and pending.fact and pending.fact.update
+                            and pending.request_id == request.request_id and not pending.replacement_id
+                            and response.speech):
+                        pending.played = True
+                        self._commit_ingress_fact(pending)
                 except asyncio.CancelledError:
                     cancelled = True
                     raise
@@ -606,7 +711,22 @@ class GoalDrivenRuntimeCoordinator:
                 response.metadata["presentation_already_dispatched"] = True
             return result, response
         task = asyncio.create_task(run(), name="social-interpretation:" + turn_id)
-        self._social_turns[key] = (request.request_id, task, turn_id)
+        self._social_turns[key] = (request.request_id, task, turn_id, sid, required)
+        if request.trigger == "interpretation" and self.personal_fact_writer:
+            writer = self.personal_fact_writer(sid, conversation, active_personal_facts(request))
+            if writer is not None:
+                older = self._ingress_fact
+                if older is not None and older.replacement_id and not older.task.done():
+                    older.task.cancel()
+                self._ingress_fact = _IngressFactDelivery(request.request_id, sid, turn_id, writer, task)
+        def forget_finished(completed: asyncio.Task[Any]) -> None:
+            pending = self._ingress_fact
+            if pending is not None and pending.task is completed and (not pending.replacement_id or not pending.fact):
+                self._ingress_fact = None
+            entry = self._social_turns.get(key)
+            if entry is not None and entry[1] is completed and (required or overtaken()):
+                self._social_turns.pop(key, None)
+        task.add_done_callback(forget_finished)
         self._track_auxiliary_execution_task(task, session_id=sid)
         return task
 
@@ -614,17 +734,29 @@ class GoalDrivenRuntimeCoordinator:
         self, session: Any, *, plan: CanonicalPlan, work_request: CognitiveWorkRequest,
         session_id: str, language: str, context: dict[str, Any],
         evidence_refs: list[str] | None = None,
+        planning_commit: dict[str, Any] | None = None,
     ) -> InteractionResponse:
         """Let SC fulfill established needs without a second Work judgment."""
         if plan.response_text or plan.communicative_acts or plan.auxiliary_activities or any(
             outcome.response_text for outcome in plan.goal_outcomes
         ):
             raise ValueError("SC cannot review or rewrite a Planner-authored communicative decision")
-        key = self._goal_association_lock_key(context, session_id)
+        if planning_commit is not None:
+            self.adapter.interaction_runtime.runtime.require_current_planning_commit(planning_commit)
+        key = (self._goal_association_lock_key(context, session_id),
+               str(work_request.source_turn_provenance.get("turn_id") or session_id))
         previous = self._social_turns.pop(key, None)
-        await self._finish_or_cancel_social_turn(
-            previous, turn_id=str(work_request.source_turn_provenance.get("turn_id") or session_id),
-        )
+        request_id = "sc:" + hashlib.sha256(plan.plan_id.encode("utf-8")).hexdigest()
+        pending = self._ingress_fact
+        if (plan.communication_needs and previous is not None and pending is not None
+                and pending.task is previous[1] and not pending.task.done()
+                and pending.sid == session_id and pending.turn_id == key[1]
+                and previous[0] not in self._social_dispatches):
+            # Popping the state already revokes expression. Only this ingress call's
+            # validated fact may finish, gated by the replacement's playback receipt.
+            pending.replacement_id = request_id
+        else:
+            await self._finish_or_cancel_social_turn(previous, turn_id=key[1])
         # Required communication can wait behind already submitted same-turn
         # speech while Work advances. Refresh the existing state owners before
         # assembling the ledger, preserving the admitted meaning and exact Plan.
@@ -648,7 +780,7 @@ class GoalDrivenRuntimeCoordinator:
             sid=session_id, context=current_context, goal_ids=plan.goal_ids,
         )
         request = SocialCognitionRequest(
-            request_id="sc:" + hashlib.sha256(plan.plan_id.encode("utf-8")).hexdigest(), trigger="evidence" if evidence_refs else "work_state",
+            request_id=request_id, trigger="evidence" if evidence_refs else "work_state",
             source_refs=[plan.plan_id, *(evidence_refs or [])], goal_ids=list(plan.goal_ids),
             language=language, responsibilities=list(work_request.responsibilities),
             meaning_uncertainties=list(work_request.meaning_uncertainties),
@@ -656,6 +788,8 @@ class GoalDrivenRuntimeCoordinator:
             evidence_refs=list(evidence_refs or []), communication_needs=list(plan.communication_needs),
             context=with_social_skill_context(self._social_skill_runtime(), source_context),
         ).model_copy(deep=True)
+        if planning_commit is not None:
+            self.adapter.interaction_runtime.runtime.require_current_planning_commit(planning_commit)
         try:
             result = await self._observe_workflow_stage(
                 sid=session_id, stage="social_cognition", input_payload=request,
@@ -679,6 +813,10 @@ class GoalDrivenRuntimeCoordinator:
                 "error_type": type(exc).__name__,
                 "error": str(exc),
             }) from exc
+        if planning_commit is not None:
+            # The exact model result remains auditable, but an obsolete Work
+            # proposal cannot apply its expression/Skill decision or be adapted.
+            self.adapter.interaction_runtime.runtime.require_current_planning_commit(planning_commit)
         current_interaction = self._interaction_context(sid=session_id, context=current_context, goal_ids=plan.goal_ids)
         for act in result.activities:
             validate_communicative_activity_identity(
@@ -724,6 +862,13 @@ class GoalDrivenRuntimeCoordinator:
             status_resolver=lambda _: "resolved" if snapshot_is_current() else "stale",
         )
         current = snapshot_is_current()
+        pending = self._ingress_fact
+        if pending is not None and pending.task is asyncio.current_task() and pending.request_id == request.request_id:
+            if result.personal_fact is not None and (result.personal_fact.stated or result.personal_fact.update):
+                pending.fact = result.personal_fact
+                self._commit_ingress_fact(pending)
+            else:
+                self._ingress_fact = None
         if not current:
             logger.info("social_cognition_suppressed sid=%s request_id=%s reason=stale_snapshot",
                         session_id, request.request_id)
@@ -1117,9 +1262,10 @@ class GoalDrivenRuntimeCoordinator:
 
     def with_runtime_confirmation_need(self, plan: CanonicalPlan) -> CanonicalPlan:
         """Add the Runtime-owned confirmation need for steps that need the person's yes."""
+        material_change = plan.metadata.get("plan_relation") in {"safe_adjustment", "alternative"}
         confirmation_steps = [step for step in plan.steps
             if not step.metadata.get("value_withheld")
-            and (self.adapter.interaction_runtime.capability_definition(step.capability_id).requires_confirmation
+            and (material_change or self.adapter.interaction_runtime.capability_definition(step.capability_id).requires_confirmation
                  or step.metadata.get("value_confirmation_required"))]
         value_question = next((step.metadata["value_judgment"] for step in confirmation_steps
             if step.metadata.get("value_confirmation_required")), None)
@@ -1130,6 +1276,8 @@ class GoalDrivenRuntimeCoordinator:
                     reference_id=plan.plan_id, source_goal_ids=list(dict.fromkeys(
                         goal_id for step in confirmation_steps for goal_id in step.source_goal_ids)),
                     delivery_phase="pre_action", facts={"provider_confirmation_steps": [step.model_dump(mode="json") for step in confirmation_steps],
+                        **({"plan_relation": plan.metadata["plan_relation"], "reason": plan.metadata.get("reason") or plan.goal_summary}
+                           if material_change else {}),
                         **({"value_question": value_question} if value_question else {})},
                 )]})
         return plan
@@ -1172,6 +1320,16 @@ class GoalDrivenRuntimeCoordinator:
                 output_payload=None,
                 errors=[{"reason": "operation_cancelled"}],
                 attempt=attempt,
+                metadata=metadata,
+            )
+            raise
+        except StalePlanningSubmissionError as exc:
+            self._record_workflow_stage(
+                sid=sid, stage=stage,
+                started_monotonic_ms=started_monotonic_ms,
+                finished_monotonic_ms=time.perf_counter() * 1000.0,
+                status="stale", input_payload=input_payload,
+                output_payload=exc.evidence(), errors=[], attempt=attempt,
                 metadata=metadata,
             )
             raise
@@ -1452,6 +1610,8 @@ class GoalDrivenRuntimeCoordinator:
             if step.reuse_activity_id in retained_by_id
         }
         cancelled = set(plan.cancel_activity_ids).intersection(retained_by_id)
+        if not selected and not cancelled:
+            return plan, "retained_work_unchanged"
         if cancelled.intersection(selected):
             raise ValueError("one Activity cannot be both reused and cancelled")
         checked = set(selected) | cancelled
@@ -1537,7 +1697,7 @@ class GoalDrivenRuntimeCoordinator:
                 **plan.metadata,
                 "retained_work_reconciliation_only": bool(selected) and len(selected) == len(plan.steps),
             },
-        }), "retained_work_delta_applied" if cancelled else "retained_work_reused" if selected else "retained_work_unchanged"
+        }), "retained_work_delta_applied" if cancelled else "retained_work_reused"
 
     @staticmethod
     def _is_direct_spoken_association(
@@ -1547,8 +1707,7 @@ class GoalDrivenRuntimeCoordinator:
             not association.associations
             and bool(association.new_goals)
             and all(
-                str((goal.metadata or {}).get("output_mode") or "") == "speech"
-                and bool(str(goal.goal_id or "").strip())
+                bool(str(goal.goal_id or "").strip())
                 for goal in association.new_goals
             )
         )
@@ -1560,53 +1719,37 @@ class GoalDrivenRuntimeCoordinator:
         interaction: InteractionResponse,
         sid: str,
     ) -> list[dict[str, Any]]:
-        """Close newly materialized speech Goals after their SC act was heard.
-
-        Initial Social Cognition may finish concurrently with Goal Association, so
-        its response carries Responsibility refs before canonical Goal IDs exist.
-        Once GA has committed those IDs, this is the deterministic join already
-        used by Planner.  SC's ``respond`` act remains the semantic completion
-        decision; delivered playback remains the factual completion evidence.
-        """
-
+        """Bind fresh speech Goals to SC-covered, delivered source refs."""
         if (
             self.communicative_goal_completion_apply is None
             or interaction.metadata.get("presentation_already_dispatched") is not True
             or not self._is_direct_spoken_association(association)
         ):
             return []
-        goal_ids_by_responsibility = planner_advance_projection.goal_ids_by_responsibility(association)
         results: list[dict[str, Any]] = []
-        for speech in interaction.speech:
-            metadata = speech.metadata if isinstance(speech.metadata, dict) else {}
-            if (
-                str(metadata.get("wording_owner") or "") != "social_cognition"
-                or str(metadata.get("speech_act") or "") != "respond"
-                or metadata.get("communication_completion_goal_ids")
-            ):
-                continue
-            goal_ids = list(
-                dict.fromkeys(
-                    goal_id
-                    for responsibility_ref in metadata.get(
-                        "source_responsibility_refs", []
-                    )
-                    for goal_id in goal_ids_by_responsibility.get(
-                        responsibility_ref, []
-                    )
-                )
-            )
-            if not goal_ids:
-                continue
+        for goal_id, speeches in covered_social_response_goals(association, interaction).items():
             results.extend(
                 self.communicative_goal_completion_apply(
                     sid,
-                    goal_ids,
+                    [goal_id],
                     metadata={
                         "source": "social_cognition_communicative_completion",
                         "delivery_role": "response",
-                        "speech_event_id": speech.id,
-                        "evidence_refs": list(metadata.get("evidence_refs") or []),
+                        "speech_event_id": speeches[0].id,
+                        "playback_completed": True,
+                        "truth_stages": sorted({item.metadata.get("truth_stage") for item in speeches
+                                                if item.metadata.get("truth_stage")}),
+                        "addressed_need_ids": list(dict.fromkeys(ref for item in speeches
+                            for ref in item.metadata.get("addressed_need_ids") or [])),
+                        "source_responsibility_refs": list(dict.fromkeys(ref for item in speeches
+                            for ref in item.metadata.get("source_responsibility_refs") or [])),
+                        "communication_needs": list((interaction.metadata.get("social_cognition_request") or {}).get("communication_needs") or []),
+                        "evidence_refs": list(dict.fromkeys(
+                            ref for item in speeches for ref in [
+                                f"communicative_delivery:{item.id}",
+                                *(item.metadata.get("evidence_refs") or []),
+                            ]
+                        )),
                     },
                 )
             )
@@ -2108,6 +2251,21 @@ class GoalDrivenRuntimeCoordinator:
             raise
         except CognitiveStageFailure as exc:
             return await self._finish_after_stage_failure(run, exc)
+        except StalePlanningSubmissionError as exc:
+            # This rejects only one no-longer-current proposal. It does not
+            # cancel user meaning, Goals, prepared requirements or newer Work,
+            # and is never a reason for another semantic/model repair call.
+            return self._finish(
+                mode=self.policy.mode, status="skipped", association=run.association,
+                fast_plan=run.fast_plan, terminal_plan=run.terminal_plan,
+                goal_state_results=run.goal_state_results, timings=run.timings,
+                started=run.started, metadata={
+                    **self._resolution_path_metadata(run),
+                    "stage_diagnostics": run.stage_diagnostics,
+                    "host_commit_status": "rejected_stale",
+                    "planning_submission_rejection": exc.evidence(),
+                },
+            )
         except Exception as exc:
             return await self._finish_after_runtime_failure(run, exc)
 
@@ -2450,7 +2608,8 @@ class GoalDrivenRuntimeCoordinator:
         run.ready_fast_capability_status = "prepared_until_canonical_validation"
         capability_activities = [item for item in run.fast_advance.activities
                                  if isinstance(item, FastPlannerCapabilityActivity) and not item.deferred]
-        if self.policy.mode == "apply" and capability_activities and not self._goal_planning_started(run) and not any(
+        if (self.policy.mode == "apply" and run.fast_advance.plan_relation == "exact"
+            and capability_activities and not self._goal_planning_started(run)) and not any(
             item.role != "capability" and item.timing == "sequential" for item in run.fast_advance.activities
         ):
             eligible = await self.adapter.interaction_runtime.prepare_fast_planner_capability_activities(
@@ -3306,6 +3465,7 @@ class GoalDrivenRuntimeCoordinator:
                 run.planning_commit = await runtime.reserve_planning_submission(
                     run.planning_snapshot, plan_id=run.terminal_plan.plan_id,
                     fingerprint=canonical_plan_fingerprint(run.terminal_plan),
+                    covered_goal_ids=list(run.terminal_plan.goal_ids),
                     prepared_activity_ids=[*selected_prepared, *run.terminal_plan.cancel_activity_ids],
                 )
 
@@ -3423,6 +3583,7 @@ class GoalDrivenRuntimeCoordinator:
                 operation=self.resolve_plan_interaction(
                     run.session, plan=run.terminal_plan, work_request=run.work_request,
                     session_id=run.sid, language=run.language, context=planner_response_context,
+                    planning_commit=run.planning_commit,
                 ),
             )
             run.timings["runtime_adapter"] = (time.perf_counter() - run.stage) * 1000.0
@@ -3474,38 +3635,40 @@ class GoalDrivenRuntimeCoordinator:
 
         await self._cancel_uncommitted_fast_work(run, exc.stage)
 
-        # Parallel cognition cannot retroactively turn an already delivered
-        # conversational Responsibility into a user-visible task failure. Once
-        # Social Cognition actually delivered the fresh speech-only turn, GA and
-        # Planner are optional bookkeeping/HOW cognition for that completed social
-        # act. Preserve their diagnostic failure, but do not apologize, retry, or
-        # re-deliver the same answer. Non-speech Work never enters this containment.
+        # Preserve delivered answers with explicit Need coverage. A delivered
+        # question about UMI's unresolved meaning also stands while awaiting the
+        # person, but establishes no Goal completion or successful Work.
         await self._finish_independent_social_interaction(run)
         delivered_current_interaction = bool(
             run.interaction is not None
             and run.interaction.metadata.get("presentation_already_dispatched") is True
             and any(speech.text.strip() for speech in run.interaction.speech)
         )
-        # Only speech that answered every Responsibility completes the turn; an
-        # acknowledgement does not (live 2026-10-12: "Got it." before a value review,
-        # then a failed Plan was suppressed and the person heard nothing more).
-        resolution = (run.interaction.metadata.get("social_cognition_resolution")
-                      if run.interaction is not None else None) or {}
-        answered_refs = {
-            str(ref)
-            for activity in resolution.get("activities") or []
-            if isinstance(activity, dict) and activity.get("function") not in {"acknowledge", "nonverbal"}
-            for ref in activity.get("source_responsibility_refs") or []
-        }
+        # Each Responsibility needs its primary answer coverage when supplied;
+        # a receipt may finish a requested receipt, never an unanswered question.
+        # An act's broader source scope cannot override explicit pending Needs.
+        answered_refs = social_response_answered_refs(run.interaction) if run.interaction is not None else set()
         conversational_only = bool(run.work_request.responsibilities) and all(
-            item.output_mode == "speech" and item.local_ref in answered_refs
+            item.local_ref in answered_refs
             for item in run.work_request.responsibilities
         )
-        if delivered_current_interaction and conversational_only and run.interaction is not None:
+        awaiting_meaning = False
+        if delivered_current_interaction and exc.stage == "goal_association" and not run.planner_refs and run.interaction is not None:
+            request_payload = run.interaction.metadata.get("social_cognition_request")
+            resolution_payload = run.interaction.metadata.get("social_cognition_resolution")
+            if isinstance(request_payload, dict) and isinstance(resolution_payload, dict):
+                request = SocialCognitionRequest.model_validate(request_payload)
+                resolution = SocialCognitionResolution.model_validate(resolution_payload)
+                awaiting_meaning = (
+                    {item.local_ref for item in run.work_request.responsibilities}
+                    <= {item.local_ref for item in request.responsibilities}
+                    and answer_awaited(resolution, request)
+                )
+        if delivered_current_interaction and (conversational_only or awaiting_meaning) and run.interaction is not None:
             run.direct_social_completion_results = (
                 self._reconcile_delivered_direct_social_response(
                     association=run.association, interaction=run.interaction, sid=run.sid,
-                ) if run.association is not None else []
+                ) if conversational_only and run.association is not None else []
             )
             return self._finish(
                 mode=self.policy.mode,

@@ -359,6 +359,279 @@ class PersonalFactTests(unittest.TestCase):
             [kept] = manager.snapshot()["durable_profile_memory"]["entries"]
             self.assertEqual(kept["text"], "The person works in Hangzhou.")
 
+    def test_profile_update_remembers_event_without_old_value_or_revealing_key(self) -> None:
+        from shared.chromie_contracts.social_cognition import SocialPersonalFact
+        for operation in ("correct", "withdraw"):
+            with self.subTest(operation=operation), tempfile.TemporaryDirectory() as directory:
+                state = self.manager(directory)
+                state.record_interaction_response("s1", _updates({**self.FACT, "key": "shanghai_office"}))
+                [entry] = state.session_memory()["active_memory"]["entries"]
+                words = "I now work in Leeds." if operation == "correct" else "Keep my workplace private."
+                state.record_user_turn("s2", words)
+                write = state.personal_fact_writer("s2", state.conversation_id, {entry["id"]: entry})
+                proposal = SocialPersonalFact(
+                    stated=operation == "correct", update=operation, target_id=entry["id"], source_quote=words,
+                    text=words if operation == "correct" else None, source_responsibility_refs=["r1"],
+                )
+                self.assertTrue(write(proposal))
+                self.assertFalse(write(proposal))
+                reloaded = self.manager(directory)
+                [updated] = reloaded.snapshot()["durable_profile_memory"]["entries"]
+                self.assertEqual(updated["update_kind"], operation)
+                self.assertGreaterEqual(updated["updated_ms"], entry["updated_ms"])
+                self.assertEqual(updated["expires_ms"], entry["expires_ms"])
+                active = reloaded.session_memory()["active_memory"]["entries"]
+                self.assertNotIn("shanghai", json.dumps([updated, active]).lower())
+                self.assertEqual("Leeds" in json.dumps(active), operation == "correct")
+                self.assertIn("corrected" if operation == "correct" else "withdrew", active[0]["text"])
+                reloaded.speaker_person_refs = ["person:other"]
+                self.assertEqual([], reloaded.session_memory()["active_memory"]["entries"])
+
+    def test_personal_update_isolates_unfinished_goal_sources_before_and_after_playback(self) -> None:
+        from shared.chromie_contracts.social_cognition import SocialPersonalFact
+
+        for early in (True, False):
+            for operation in ("correct", "withdraw"):
+                with self.subTest(early=early, operation=operation), tempfile.TemporaryDirectory() as directory:
+                    tasks = Path(directory) / "tasks.json"
+                    def load():
+                        return ConversationStateManager(
+                            durable_memory_enabled=True, durable_memory_path=Path(directory) / "profile.json",
+                            task_store_enabled=True, task_store_path=tasks,
+                        )
+
+                    state = load()
+                    def create(sid, name, description):
+                        state.apply_semantic_task_operations_atomically([{
+                            "operation": "create", "operation_id": "create-" + name,
+                            "goal": {"goal_id": name, "description": description, "source_text": description},
+                        }], sid=sid, user_text=description, source="test_goal_association")
+
+                    create("other", "delivery", "Deliver a parcel after confirmation")
+                    state.record_user_turn("s1", self.FACT["text"], metadata={
+                        "task_context_patch": {"goal": "Remember the Shanghai office"},
+                    })
+                    state.record_interaction_response("s1", _updates(self.FACT))
+                    create("s1", "original", self.FACT["text"])
+                    state._discourse_referents.append({
+                        "referent_id": "office", "entity_type": "city", "canonical_value": "Shanghai",
+                        "source_turn_id": "turn-s1", "source_goal_ids": ["original"],
+                    })
+                    state._discourse_focus.append("office")
+                    [entry] = self.kept(state)
+                    words = "I now work in Leeds." if operation == "correct" else "Keep that private."
+                    state.record_user_turn("s2", words)
+                    write = state.personal_fact_writer("s2", state.conversation_id, {entry["id"]: entry})
+                    def commit():
+                        self.assertTrue(write(SocialPersonalFact(
+                            stated=operation == "correct", update=operation, target_id=entry["id"],
+                            source_quote=words, text=words if operation == "correct" else None,
+                            source_responsibility_refs=["r1"],
+                        )))
+                    if early:
+                        commit()
+                    create("s2", "r1", "Update Shanghai information")
+                    create("s2", "r2", "Do not disclose Shanghai information")
+                    if not early:
+                        commit()
+                    self.assertNotIn("Shanghai", tasks.read_text())
+                    self.assertEqual({g["goal_id"] for g in state.runtime_goal_snapshots()},
+                                     {"delivery", "original", "r1", "r2"})
+                    # A delayed terminal response can carry a second copy of
+                    # the original ingress write after playback.
+                    state.record_interaction_response("s1", _updates(self.FACT))
+                    state.record_user_turn("s3", "What changed?")
+                    for current in (state, load()):
+                        for reset in (False, True):
+                            if reset:
+                                current.start_new_conversation(reason="test")
+                            self.assertNotIn("Shanghai", json.dumps(current.snapshot()))
+                            self.assertEqual([g["goal_id"] for g in current.working_goal_memory()], ["delivery"])
+                            [item] = current.session_memory()["active_memory"]["entries"]
+                            self.assertEqual(item["update_kind"], operation)
+                            self.assertEqual("Leeds" in item["text"], operation == "correct")
+                            if operation == "withdraw":
+                                self.assertNotIn("workplace", item["text"])
+                    if operation == "withdraw":
+                        state.record_user_turn("s4", "I work in Paris.")
+                        state.record_interaction_response("s4", _updates({**self.FACT, "text": "I work in Paris."}))
+                        entries = load().session_memory()["active_memory"]["entries"]
+                        [event] = [x for x in entries if x.get("update_kind") == "withdraw"]
+                        self.assertEqual((event["id"], event["updated_ms"]), (item["id"], item["updated_ms"]))
+                        [new] = [x for x in entries if "Paris" in x["text"]]
+                        self.assertNotEqual(event["id"], new["id"])
+
+    def test_repeated_corrections_remain_answerable_after_reload_without_superseded_content(self) -> None:
+        from shared.chromie_contracts.memory import role_memory_entries
+        from shared.chromie_contracts.social_cognition import SocialPersonalFact
+
+        with tempfile.TemporaryDirectory() as directory:
+            self.manager(directory).record_interaction_response("initial", _updates(self.FACT))
+            expected = []
+            for index, value in enumerate(("Leeds", "Bath", None)):
+                manager = self.manager(directory)
+                [current] = manager.session_memory()["active_memory"]["entries"]
+                sid = f"change-{index}"
+                words = f"I now work in {value}." if value else "Please withdraw that."
+                operation = "correct" if value else "withdraw"
+                manager.record_user_turn(sid, words)
+                write = manager.personal_fact_writer(sid, manager.conversation_id, {current["id"]: current})
+                proposal = SocialPersonalFact(
+                    stated=bool(value), update=operation, target_id=current["id"], source_quote=words,
+                    text=words if value else None, source_responsibility_refs=["r1"],
+                )
+                self.assertTrue(write(proposal))
+                self.assertFalse(write(proposal))
+                new_session = self.manager(directory)
+                [entry] = new_session.snapshot()["durable_profile_memory"]["entries"]
+                expected.append({"kind": operation, "at_ms": entry["updated_ms"]})
+                self.assertEqual(entry["update_history"], expected)
+                for role in ("umi", "ga", "planner"):
+                    [fact] = role_memory_entries({"session_memory": new_session.session_memory()}, role=role)
+                    self.assertEqual(fact["text"].count("corrected"), min(index + 1, 2))
+                    self.assertEqual("withdrew" in fact["text"], not value)
+                    if value:
+                        self.assertIn(value, fact["text"])
+                for obsolete in ("Shanghai", "Leeds", "Bath")[:index + 1]:
+                    self.assertNotIn(obsolete, json.dumps(new_session.snapshot()))
+                new_session.speaker_person_refs = ["person:someone-else"]
+                self.assertFalse(new_session.session_memory()["active_memory"]["entries"])
+
+    def test_repeated_delivery_of_a_replacement_is_one_record_change(self) -> None:
+        from shared.chromie_contracts.memory import role_memory_entries
+
+        with tempfile.TemporaryDirectory() as directory:
+            state = self.manager(directory)
+            state.record_interaction_response("start", _updates(self.FACT))
+            update = _updates({**self.FACT, "text": "I now work in York."})
+            state.record_interaction_response("next", update)
+            state.record_interaction_response("next", update)
+            loaded = self.manager(directory)
+            [record] = loaded.snapshot()["durable_profile_memory"]["entries"]
+            self.assertEqual([event["kind"] for event in record["update_history"]], ["replace"])
+            [fact] = role_memory_entries({"session_memory": loaded.session_memory()}, role="planner")
+            self.assertIn("replaced", fact["text"])
+            self.assertIn("York", fact["text"])
+            self.assertNotIn("Shanghai", json.dumps(loaded.snapshot()))
+
+    def test_existing_update_migrates_only_known_time_and_history_has_no_payload(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            state = self.manager(directory)
+            state.record_interaction_response("initial", _updates(self.FACT))
+            path = Path(directory) / "profile.json"
+            data = json.loads(path.read_text())
+            entry = data["entries"][0]
+            entry.update(update_kind="correct", key=None)
+            path.write_text(json.dumps(data))
+            [loaded] = self.manager(directory).snapshot()["durable_profile_memory"]["entries"]
+            self.assertEqual(loaded["update_history"], [{"kind": "correct", "at_ms": entry["updated_ms"]}])
+            entry["update_history"] = [
+                {"kind": "correct", "at_ms": entry["updated_ms"] - i, "text": "discarded"}
+                for i in reversed(range(10))
+            ]
+            path.write_text(json.dumps(data))
+            [loaded] = self.manager(directory).snapshot()["durable_profile_memory"]["entries"]
+            events = loaded["update_history"]
+            self.assertEqual(len(events), 8)
+            self.assertEqual(events[-1], {"kind": "correct", "at_ms": entry["updated_ms"]})
+            self.assertNotIn("discarded", path.read_text())
+
+    def test_failed_task_store_write_cannot_commit_or_hide_a_personal_update(self) -> None:
+        from unittest.mock import patch
+
+        from shared.chromie_contracts.social_cognition import SocialPersonalFact
+        with tempfile.TemporaryDirectory() as directory:
+            state = ConversationStateManager(
+                durable_memory_enabled=True, durable_memory_path=Path(directory) / "profile.json",
+                task_store_enabled=True, task_store_path=Path(directory) / "tasks.json",
+            )
+            state.record_user_turn("source", self.FACT["text"])
+            state.record_interaction_response("source", _updates(self.FACT))
+            [entry] = self.kept(state)
+            state.record_user_turn("update", "Keep that private.")
+            write = state.personal_fact_writer("update", state.conversation_id, {entry["id"]: entry})
+            proposal = SocialPersonalFact(
+                stated=False, update="withdraw", target_id=entry["id"], source_quote="Keep that private.",
+                source_responsibility_refs=["r1"],
+            )
+            with patch.object(state, "persist_task_contexts", return_value=False):
+                self.assertFalse(write(proposal))
+            self.assertEqual(len(state.get_history()), 2)
+            self.assertEqual(self.kept(self.manager(directory)), [entry])
+
+    def test_personal_update_checks_turn_record_version_and_person_before_mutation(self) -> None:
+        from shared.chromie_contracts.social_cognition import SocialPersonalFact
+        for change in ("newer", "speaker", "other_turn", "unrelated", "wrong_id", "old_projection"):
+            with self.subTest(change=change), tempfile.TemporaryDirectory() as directory:
+                state = self.manager(directory)
+                state.record_interaction_response("s1", _updates(self.FACT))
+                [entry] = self.kept(state)
+                words = "Please stop keeping my workplace."
+                state.record_user_turn("s2", words)
+                if change == "old_projection":
+                    entry["updated_ms"] -= 1
+                write = state.personal_fact_writer("s2", state.conversation_id, {entry["id"]: entry})
+                if change == "newer":
+                    self.manager(directory).record_interaction_response("s3", _updates({**self.FACT, "text": "New."}))
+                if change == "speaker":
+                    state.speaker_person_refs = ["person:other"]
+                if change == "other_turn":
+                    state.record_user_turn("s3", "Hello.")
+                proposal = SocialPersonalFact(
+                    stated=False, update="withdraw", target_id="absent" if change == "wrong_id" else entry["id"],
+                    source_quote="Forget my name." if change == "unrelated" else words,
+                    source_responsibility_refs=["r1"],
+                )
+                self.assertFalse(write(proposal))
+                [remaining] = self.kept(self.manager(directory))
+                self.assertEqual(remaining["text"], "New." if change == "newer" else self.FACT["text"])
+
+    def test_two_people_can_update_and_forget_the_same_attribute_independently(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            first, second = self.manager(directory), self.manager(directory)
+            second.speaker_person_refs = ["person:second"]
+            for state, text in [(first, "I work in Leeds."), (second, "I work in Bath.")]:
+                state.record_interaction_response("source", _updates({**self.FACT, "text": text}))
+            self.assertEqual(["I work in Leeds."], [v["text"] for v in self.kept(first)])
+            self.assertEqual(["I work in Bath."], [v["text"] for v in self.kept(second)])
+            self.assertEqual(2, len({v["id"] for v in self.manager(directory)._durable_memory.snapshot()}))
+            self.assertEqual(1, second.forget_durable_memory(key="workplace"))
+            self.assertEqual(["I work in Leeds."], [v["text"] for v in self.kept(self.manager(directory))])
+            self.assertEqual([], self.kept(second))
+
+    def test_clear_preserves_another_person_and_correction_preserves_a_legacy_identifier(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            state = self.manager(directory)
+            state.record_interaction_response("old", _updates(self.FACT))
+            path = Path(directory) / "profile.json"
+            payload = json.loads(path.read_text())
+            payload["entries"][0]["id"] = "old-profile-id"
+            path.write_text(json.dumps(payload))
+            state.record_interaction_response("new", _updates({**self.FACT, "text": "I moved."}))
+            self.assertEqual(["old-profile-id"], [e["id"] for e in self.kept(state)])
+            state.speaker_person_refs = ["person:second"]
+            state.record_interaction_response("theirs", _updates({**self.FACT, "text": "I work in Bath."}))
+            self.assertEqual(1, state.clear_durable_memory())
+            self.assertEqual(["I moved."], [e["text"] for e in self.kept(self.manager(directory))])
+
+    def test_an_unresolved_speaker_cannot_clear_a_persons_profile(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            state = self.manager(directory)
+            state.record_interaction_response("source", _updates(self.FACT))
+            state.speaker_person_refs = ["person:first", "person:second"]
+            self.assertEqual(0, state.clear_durable_memory())
+            self.assertEqual(0, state.forget_durable_memory(key="workplace"))
+            self.assertEqual(1, len(self.kept(self.manager(directory))))
+
+    def test_a_failed_disk_write_does_not_appear_as_a_successful_update(self) -> None:
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as directory:
+            state = self.manager(directory)
+            state.record_interaction_response("initial", _updates(self.FACT))
+            with patch("orchestrator.runtime.memory.atomic_write_json", side_effect=OSError), self.assertRaises(OSError):
+                state.record_interaction_response("correction", _updates({**self.FACT, "text": "I moved."}))
+            self.assertEqual([self.FACT["text"]], [r["text"] for r in state._durable_memory.snapshot()])
+
     def test_without_profile_memory_it_lasts_for_the_conversation(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             manager = self.manager(directory, enabled=False)

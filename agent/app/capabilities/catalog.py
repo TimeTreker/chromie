@@ -16,6 +16,7 @@ from shared.chromie_contracts.soridormi_body_contract import (
     without_body_frame_look_target,
 )
 from shared.chromie_contracts.semantic_capability import normalize_semantic_capability_facade
+from shared.chromie_contracts.interaction import reject_forbidden_low_level_fields
 from shared.chromie_runtime.env_values import parse_bool
 
 from .models import CapabilityRegistry, ToolCapability
@@ -473,7 +474,11 @@ class CapabilityCatalog:
                     body_lane = body_contract["body_lane"]
                     exclusive_group = body_contract["exclusive_group"]
                     resource_claims = body_contract["resource_claims"]
-                    execution_constraints = body_contract["execution_constraints"]
+                    execution_constraints = dict(body_contract["execution_constraints"])
+                    for field in ("semantic_speed_presets_mps", "timeout_s", "interruptible"):
+                        if item.get(field) not in (None, {}):
+                            execution_constraints[field] = item[field]
+                    reject_forbidden_low_level_fields(execution_constraints)
                     canonical_concurrency = body_contract["canonical_concurrency"]
                     semantic_scope = upstream_metadata.get("semantic_scope")
                     if not isinstance(semantic_scope, dict):
@@ -487,12 +492,13 @@ class CapabilityCatalog:
                         input_schema=input_schema,
                     )
 
+                    description = str(item.get("description") or item.get("summary") or "")
+                    # The live provider may repeat its entire description as a usage hint.
+                    usage = item.get("when_to_use")
                     capability = CatalogCapability(
                         capability_id=capability_id,
                         agent_id="soridormi.skill",
-                        description=str(
-                            item.get("description") or item.get("summary") or ""
-                        ),
+                        description=description,
                         input_schema=dict(input_schema),
                         effects=effects,
                         safety_class=safety_class,
@@ -524,7 +530,8 @@ class CapabilityCatalog:
                             else None,
                         ),
                         hints={
-                            "when_to_use": item.get("when_to_use"),
+                            "when_to_use": "" if usage == description else usage,
+                            "when_not_to_use": item.get("when_not_to_use") or "",
                             "examples": item.get("examples"),
                             "safety_sensitive": item.get("safety_sensitive"),
                             "semantic_scope": dict(semantic_scope),

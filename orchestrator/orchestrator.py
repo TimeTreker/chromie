@@ -412,10 +412,7 @@ class VoiceAssistant:
             self.interaction_runtime
         )
         self.cognitive_gateway = CognitiveGateway()
-        self.interaction_runtime.runtime.goal_state_provider = lambda: [
-            *self.conversation_state.active_goal_snapshots(),
-            *self.conversation_state.recent_goal_snapshots(),
-        ]
+        self.interaction_runtime.runtime.goal_state_provider = self.conversation_state.runtime_goal_snapshots
         self.cognitive_runtime = GoalDrivenRuntimeCoordinator(
             agent_client=self.agent_client,
             adapter=CanonicalPlanRuntimeAdapter(
@@ -436,6 +433,7 @@ class VoiceAssistant:
             delivered_turn_speech_provider=self._delivered_turn_speech_events,
             workflow_stage_sink=host_support.sessions.record_cognitive_stage,
             social_task_tracker=host_support.sessions.track_social_task,
+            personal_fact_writer=self.conversation_state.personal_fact_writer,
         )
         logger.info(
             "Interaction runtime: endpoint=%s soridormi_skills=%s confirmation_ttl_s=%.1f",
@@ -657,6 +655,8 @@ class VoiceAssistant:
 
     def create_session(self) -> str:
         sid = self.sessions.create()
+        # Bind the new output scope before concurrent SC and Work capture it.
+        self._retire_previous_session_playback()
         schedule_accelerator_sample(self, reason="session_start", session_ids=[sid])
         return sid
 
@@ -766,7 +766,10 @@ class VoiceAssistant:
                     sentence,
                 )
                 return {"scheduled": False, "reason": "stale_playback"}
+            self._retire_previous_session_playback()
+            generation = self.playback_delivery.playback_generation
             order = self.playback_delivery.synthesis_order
+            self.playback_delivery.order_session_id = session_id
             self.playback_delivery.synthesis_order += 1
         if self.is_stale_playback(generation, session_id):
             return {"scheduled": False, "reason": "stale_playback"}
@@ -862,21 +865,15 @@ class VoiceAssistant:
                 input_session_runtime_for(self)._session_idle_sweeper()
             )
 
-    async def reset_playback_ordering(self):
+    def _retire_previous_session_playback(self) -> None:
+        playback = self.playback_delivery
+        if playback.synthesis_order and playback.order_session_id != self.session_id:
+            self._invalidate_output_state(cancel_cognitive_work=False)
+
+    async def reset_playback_ordering(self) -> None:
+        """Retire obsolete output while retaining the current session's order sequence."""
         async with self.playback_delivery.order_lock:
-            self.resolve_all_playback_start_waiters(
-                started=False,
-                reason="reset_playback_ordering",
-            )
-            self.playback_delivery.synthesis_order = 0
-            self.playback_delivery.next_playback_order = 0
-            self.playback_delivery.pending_audio.clear()
-            self.playback_delivery.cancelled_playback_orders.clear()
-            while not self.playback_delivery.playback_queue.empty():
-                try:
-                    self.playback_delivery.playback_queue.get_nowait()
-                except asyncio.QueueEmpty:
-                    break
+            self._retire_previous_session_playback()
         self.ensure_playback_worker()
 
     def _log_goal_list(
@@ -1397,6 +1394,7 @@ class VoiceAssistant:
         failure_stage: str | None = None,
         failure_class: str | None = None,
         failure_error: str | None = None,
+        execution_status: str | None = None,
     ) -> InteractionResponse:
         return cognitive_outcome_host.cognitive_core_exception_safe_response(
             self,
@@ -1405,6 +1403,7 @@ class VoiceAssistant:
             failure_stage=failure_stage,
             failure_class=failure_class,
             failure_error=failure_error,
+            execution_status=execution_status,
         )
 
     @staticmethod
@@ -1760,12 +1759,11 @@ class VoiceAssistant:
         *,
         cancel_cognitive_work: bool = True,
     ) -> None:
-        self.playback_delivery.playback_generation += 1
-        self.playback_delivery.cancel_output_duck()
         self.resolve_all_playback_start_waiters(
             started=False,
             reason="interrupt",
         )
+        self.playback_delivery.begin_new_generation()
         if cancel_cognitive_work:
             input_session_runtime_for(self)._cancel_active_routed_turns(
                 excluding=asyncio.current_task(),
@@ -1775,15 +1773,11 @@ class VoiceAssistant:
         for task in list(self.playback_delivery.active_synthesis_tasks):
             if not task.done():
                 task.cancel()
-        self.playback_delivery.pending_audio.clear()
-        self.playback_delivery.cancelled_playback_orders.clear()
         while not self.playback_delivery.playback_queue.empty():
             try:
                 self.playback_delivery.playback_queue.get_nowait()
             except asyncio.QueueEmpty:
                 break
-        self.playback_delivery.next_playback_order = 0
-        self.playback_delivery.synthesis_order = 0
 
     def _schedule_output_abort(
         self,

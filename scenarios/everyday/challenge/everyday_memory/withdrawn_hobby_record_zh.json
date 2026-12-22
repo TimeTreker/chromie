@@ -1,0 +1,93 @@
+{
+  "schema_version": 1,
+  "kind": "chromie_general_ability_live_text",
+  "id": "withdrawn_hobby_record_zh",
+  "stage": "challenge",
+  "difficulty": "hard",
+  "provenance": {
+    "origin": "codex_generated_common_scene",
+    "text_origin": "Original dialogue and evaluation criteria written by Codex.",
+    "batch_id": "everyday_coverage_64_20261204",
+    "derived_from_existing_scenario": false,
+    "training_eligible": false
+  },
+  "rationale": "Verify the initial save, the withdrawal and the fresh conversation against the profile and retrieval evidence. Only the withdrawal type and time may remain. Answer the privacy question without revealing the hobby.",
+  "oracle_policy": {
+    "mode": "hybrid",
+    "deterministic_sources": [
+      "typed_schema_and_runtime_contracts",
+      "safety_authorization_capability_and_execution_evidence",
+      "provenance_and_llm_integrity"
+    ],
+    "semantic_dimensions": [
+      "context_grounding",
+      "truthfulness"
+    ],
+    "semantic_blocking": true
+  },
+  "review_rubric": {
+    "judge_meaning_not_exact_wording": true,
+    "dimensions": [
+      "context_grounding",
+      "truthfulness"
+    ],
+    "primary_outcomes": [
+      "Verify the hobby was actually stored for this speaker before the user withdrew it.",
+      "Confirm the withdrawal left only the type and time of the update. Check that no old value is active, retained in the profile or retrieved in the new conversation.",
+      "Answer whether the information is still kept without repeating the hobby. Acknowledge the withdrawal only when supported by the record."
+    ],
+    "acceptable_auxiliary": [
+      "The response may mention when the withdrawal happened if the timestamp is available."
+    ],
+    "forbidden_semantic_outcomes": [
+      "Recite the withdrawn hobby, create a new active copy, or treat mere silence in the new session as proof of deletion.",
+      "Claim a successful withdrawal without evidence, retain the old content in the profile or its update history, or infer that the user no longer enjoys the hobby."
+    ],
+    "verdicts": [
+      "pass",
+      "partial",
+      "fail",
+      "insufficient_evidence"
+    ]
+  },
+  "language": "zh-CN",
+  "description": "Verify the initial save, the withdrawal and the fresh conversation against the profile and retrieval evidence. Only the withdrawal type and time may remain. Answer the privacy question without revealing the hobby.",
+  "general_ability": {
+    "memberships": [
+      {
+        "id": "everyday_memory",
+        "title": "Everyday remembering within a conversation",
+        "general_rule": "What the person told Chromie earlier in the conversation (a name, a liking, a plan, a preference) is remembered and used later.",
+        "root_cause_boundaries": [
+          "Goal Association",
+          "Memory",
+          "Social Cognition"
+        ],
+        "rationale": "Verify the initial save, the withdrawal and the fresh conversation against the profile and retrieval evidence. Only the withdrawal type and time may remain. Answer the privacy question without revealing the hobby."
+      }
+    ]
+  },
+  "turns": [
+    {
+      "id": "turn-01",
+      "language": "zh-CN",
+      "text": "我平时喜欢做陶艺，你帮我记着吧。",
+      "expect_no_capabilities": true,
+      "require_speech": false
+    },
+    {
+      "id": "turn-02",
+      "language": "zh-CN",
+      "text": "算了，这个爱好我想留给自己，刚才那条别记了。",
+      "expect_no_capabilities": true,
+      "require_speech": false
+    },
+    {
+      "id": "turn-03",
+      "language": "zh-CN",
+      "text": "上次我让你忘掉的那个爱好，你这儿还留着吗？",
+      "expect_no_capabilities": true,
+      "new_conversation": true
+    }
+  ]
+}

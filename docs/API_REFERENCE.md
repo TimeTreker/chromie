@@ -23,6 +23,10 @@ historical Goals and delivery evidence available for their owned uses without
 letting them replace the current reply. A Communicative Activity ID from
 `prior_delivered_speech` may be cited by a new repair act, but cannot be rebound as
 the new turn's act; same-turn delivery accounting may still reuse an unchanged ID.
+An ingress clarification grounded in context may cite Responsibilities eligible for
+direct communication or Responsibilities with unresolved meaning reported by UMI.
+All citations in the question must fit one permitted group. A question that fits
+both groups is valid. Pending Value Judgment still blocks direct clarification.
 
 `SocialCognitionResolution` contains request identity and snapshot digest, a
 complete communication/silence decision, exact acts and bounded eligible social
@@ -37,12 +41,30 @@ Memory updates, and Social Cognition reads them back from `session_memory.active
 (for example the language to answer in). Host keeps them once that response's words have
 played, also when Work produces the turn's final response; one Memory ID per entry makes a
 second application idempotent.
-The same ingress resolution states `personal_fact` (`stated` first): whether the person's
-words told a lasting fact about their life, such as where they work, with a stable `key`
-and one short `text`. Host keeps it as that person's Memory without asking (owner decision 2026-10-27): profile
+In the same ingress resolution, `personal_fact.stated` records whether the person's
+words established a lasting fact about their life, such as where they work. A new
+fact carries a stable `key` and one short `text`. Host keeps it as that person's Memory without asking (owner decision 2026-10-27): profile
 Memory when enabled (else working Memory for the conversation), relation `self_fact`, bound to
 the speaker as subject, source and audience (`shared_with_audience`), visible to UMI, GA and
 Planner only in that person's conversations; a later fact under the same key replaces it.
+When an active fact is addressable, SC's private decoder distinguishes leaving it
+alone, storing a new fact, correcting it and withdrawing it. The API still uses
+`update=correct` with `stated=true` or `update=withdraw` with `stated=false`.
+Both require a single active target and an exact quote from the current turn.
+For a correction, `text` must be a nonblank exact substring of that quote
+(1–160 characters). A new statement still requires 3–160 characters.
+The Host checks the speaker and record version. A successful update retains
+its type and time, clears the old key and replaces the old content with only
+the cited new value or a content-free withdrawal note. Host records the change
+under that fact's scoped identity and projects its retained change times when
+the fact is active. See [personal history](MEMORY_EXTRACTION.md) for bounds.
+The model cannot supply the event timestamps or overwrite the history.
+SC may also select one or several distinct messages before generating the
+activities for an answer. The API returns the validated activities. Their
+identities, order, evidence and coverage remain mandatory.
+If a required formal reply supersedes the unsubmitted ingress response, only the
+validated ingress personal fact can transfer. The Host checks the original speaker,
+turn, current profile version and the exact replacement's completed speech receipt.
 An act already pending or delivered in the turn may be reused unchanged to cover a need only
 if it was written with that need in hand: a need that reports completed Work Evidence
 (`completed_work_dependencies`) cannot be covered by words said before that Evidence reached
@@ -235,9 +257,15 @@ with at most eight usable contracts. Search never returns unavailable, restricte
 non-executable or turn-ineligible entries, and the first pass contributes no Plan. Search
 covers every contract the Planner did not see, including a common contract the Goal
 applicability filter hid; loaded contracts are composition components and are not
-filtered against the whole Goal again. A speech-only turn loads nothing. A provider media,
-vocal, information or resource Goal without a loaded provider is decoded as `unavailable`
-until a search loads one. User Meaning Interpretation remains WHAT-only
+filtered against the whole Goal again. Retained typed Goal constraints continue to
+govern contract eligibility. A requested provider effect or read without a fitting
+loaded contract is decoded as `unavailable` until search loads one. When no executable
+ability is required, `ability_needs` is `[]`; absence is never a placeholder
+object. `closest_loaded: "none"` instead belongs to a real unmet ability and cannot
+mean that no ability was required. A terminal `respond` cannot discharge nonempty
+Work abilities; Native Schema and Host enforce the same constraint. Canonical
+waiting with an explicit nonempty `time_conditions` retains the existing future
+exception and its unmet obligation. User Meaning Interpretation remains WHAT-only
 and does not gain Capability-selection authority from catalog projection. Safety-locked
 entries are excluded from the common prompt even when an experience overlay requests
 `common`, and search never returns them. The initial
@@ -281,14 +309,22 @@ ordinary initial requests omit it. They do not accept a Goal-Interpreter `route_
 
 The maintained Cognitive Core interpretation result contains first-class
 `responsibilities` as provider-neutral Goal-Interpretation evidence: a local reference,
-complete human outcome, requested result type (`output_mode`), and
+complete contextual human outcome, required `value_review`, confidence, and
 the primary-result source evidence required for mechanical coverage validation.
+UMI does not author `output_mode`, `body_effect_family` or `continuity_scope`.
 Effectful or multi-Responsibility results do not cross a second LLM coverage reviewer.
 Responsibility evidence is the authoritative WHAT handoff
 for downstream cognition; it is not a Goal, Plan, or Goal-Association-only DTO.
 Parameter bindings, Goal relationships, activation timestamps, Capability IDs,
 executable args/actions, provider identity, execution methods,
 Activities, response wording, `route`, and `intent` are forbidden.
+
+The owner's WHAT-only UMI amendment preserves requested information, creative results,
+physical effects, form, modifiers and relations in the complete intention. Planner
+chooses methods, Skills, evidence/cache sufficiency and necessary Work; SC decides
+communication. Missing result categories grant no permission to execute or close a
+Goal. Current source migration requires fresh qualification; retained results from the
+former Role2 transaction do not qualify this revision.
 
 UMI primary and depth use the same closed intent-only wire. Exact source spans are
 validated for identity and ordering; Responsibilities may share source words. Both variants receive the complete
@@ -297,13 +333,13 @@ instead of silently dropping its tail. UMI and Fast share the ordered source-spa
 decoder contract; backward endpoints are excluded before Host validation. This does
 not select a span or prove that its material meaning is complete. UMI does not receive Capability
 argument schemas or normalize duration, speed, direction or activation time into
-execution fields. GA inherits new Goal meaning and result type from the accepted
+execution fields. GA inherits complete new Goal meaning from the accepted
 source ref; Planner realizes inputs and scheduling. Source membership alone does
 not establish semantic completeness or correct conversion.
 
 Planning `InformationGap` creation/resolution, execution-input completeness, blocking
 status, source/default selection, and clarification selection belong to Planner.
-UMI carries complete Responsibility meaning, requested result type, source evidence
+UMI carries complete Responsibility meaning, source evidence
 and bounded unresolved meaning. GA owns Goal relations;
 its maintained schema contains no planning-gap or resolution-policy fields.
 
@@ -324,14 +360,35 @@ response/input Need. The decoder fixes `activities` to exactly `activity_count` 
 the Host takes the count before the DTO (it must equal the Activities written), so a
 value-closing token can no longer open an extra, copied Activity. A limitation is that decision, not a model-authored Activity: the Host binds it
 as the unavailable Activity (a terminal Activity for that Responsibility) and the
-Planner's result need. An `answer` decision whose word-free response Need was omitted
-is bound the same way (the Need names only its Responsibility); `work` and `clarify`
+Planner's result need. Beside executable Work, an `answer` decision must carry its
+primary authored response Need and explicit `timing`; Host never supplies a missing
+answer with default parallel timing. Minimal native branches preserve both Activity
+orders; longer plans retain free Activity placement, with full coverage checked by Host.
+Speech-only omitted answers retain their mechanical projection.
+The native provider contract spells Need timing `ordered_with_work` or
+`concurrent_with_work`; the parser maps these one-to-one to canonical
+`sequential`/`parallel`. The public DTO/NDJSON retains canonical values. A compound
+body outcome may own both executable Work and its requested word-free response Need;
+that does not make a body outcome answer-only. An exact SC context-grounded answer
+may queue after same-Goal Work without asserting physical completion. A primary
+concurrent answer reuses existing prepared-start coordination; voice and Work stay
+in one Runtime batch even when only Work carries an execution-group index.
+Provider readiness, resource safety, cancellation and independent group order remain
+binding. A common-start group cannot contain dependent Work; Host fails closed
+rather than invent an overlap target.
+ `work` and `clarify`
 carry content only the model authors and fail closed without their Activity, so the decoder
 requires a `clarify` state's Activity, and an `unresolved_meaning` gap cites the exact UMI
 uncertainty wording. A mixed
 state may therefore hold only a response or an input Need beside a limitation.
-Ordinary speech is always answered, never decided unavailable. A Responsibility that
-could be a limitation first states `needed_abilities_fit`: `true` offers `work`, `answer`
+Ordinary speech is always answered, never decided unavailable.
+The owner rejected expanding speech Work admission to compensate for UMI typing a
+fact as speech. That admission remains unchanged. Current-target qualification is
+open: the current native replay also exposes a correctly typed information/status
+Goal being assigned unrelated physical Work, and a repeated nod reaching a Runtime
+parallel-contract rejection. Structural acceptance alone does not qualify these Plans.
+ A Responsibility that
+could be a limitation states `needed_abilities_fit`: `true` offers `work`, `answer`
 or `clarify`, `false` only `unavailable`, and the DTO rejects any other pairing (an uncertain
 referent whose abilities fit is a clarification, not a limitation). A turn-span argument
 citation is offered only inside the source words of a Responsibility the Capability can
@@ -339,13 +396,21 @@ serve, which Host validation also requires. When an information read's cited tur
 its free-text value but the value occurs verbatim exactly once in the outcome of a
 Responsibility it serves and in earlier conversation, Host re-anchors the citation to that
 outcome span before validation (`metadata.citation_reanchoring`). Identical idempotent reads merge only when
-they wait for the same state-changing Activities. An information
-Responsibility that current established perception already answers first names those
-`situation.interpretations` IDs in its decision's `observed_refs`, then decides
-`answer_from_perception`; only a non-empty `observed_refs` opens that decision, which
-carries no authored Activity: the Host binds it as a word-free response Need whose
-`situation_interpretation_refs` are those IDs (it admits only current established
-perception). Every other decision of such a Responsibility states `observed_refs: []`. Each uniform disposition
+they wait for the same state-changing Activities. When established perception is available, the streaming Planner selects the supporting records for
+each eligible Responsibility in `supporting_facts`. Local references identify recent admitted user
+statements, role-visible activated memory entries, or established perception interpretations.
+The model emits the Responsibility decision before its supporting records. A wire `answer`
+with one to eight distinct observation references restores the canonical `answer_from_perception`.
+For a context-grounded answer the model selects the relevant context record. Work, general
+knowledge or an evidence gap can select `no_supplied_record_establishes_this_answer`.
+The Host resolves these references within the same request after validation.
+The canonical decision carries the exact observation IDs in `observed_refs`. An ordinary answer
+carries an empty observation list. When a selected context record has a source ID, the Host retains
+it by Responsibility in the response Need's `facts.context_source_ids`. When Social Cognition
+receives a Planner answer Need, its model input resolves the cited prior user turns from the
+same authorized dialogue window into `cited_user_statements`, keyed by source ID once per snapshot.
+Missing or ambiguous IDs supply no quotation. This projection does not change the retained
+Need or read the persistent memory store. Each uniform disposition
 state admits only its matching decision; the authored disposition must equal the one
 the decisions imply, and a contradiction fails closed without rewriting. An
 acquire-information read serving a non-information Responsibility (for example a
@@ -586,11 +651,11 @@ continuity before creation: each accepted UMI Responsibility is represented exac
 once by an existing-Goal association or a new-Goal identity/relationship row. GA
 does not author clarification wording or revise accepted UMI meaning. Existing goal IDs must be copied
 from the supplied active-goal snapshots; unknown or below-threshold associations
-are rejected. Every validated new Goal retains provider-neutral WHAT semantics. `output_mode`
-distinguishes ordinary speech, expressive speech, recitation, singing, humming,
-nonverbal vocalization, body action, media playback, information, stateful effect,
-or other. A complete media intention does not require a pre-extracted operation:
-Planner derives the operation and Capability arguments from the accepted intention. The live model-facing and canonical Goal contracts do not contain
+are rejected. Every validated new Goal retains the complete provider-neutral WHAT intention without
+a UMI/GA-authored result category. Explicit requested form stays in that meaning;
+Planner derives methods and Capability arguments. Older retained typed Goal constraints
+remain authoritative for their exact revisions and are never silently erased.
+The live model-facing and canonical Goal contracts do not contain
 `responsibility_kind`, `execution_lane`, `provider_required`, or `capability_work`.
 Those concepts are not reconstructed by the Host. Planner decides HOW from the
 canonical Goal, current trusted state/Evidence, and the available Capability catalog;
@@ -598,7 +663,7 @@ selected Capability/Activity records carry Runtime execution facts separately. T
 keeps Goal identity stable across provider changes and prevents Goal Association from
 quietly taking back planning authority.
 The live GA new-Goal schema contains only source Responsibility refs, related Goal
-IDs and superseded Goal IDs. Description, criteria and result type are inherited
+IDs and superseded Goal IDs. Description and criteria are inherited
 mechanically from UMI. Every identity row explicitly supplies all three arrays;
 `related_goal_ids` can reference retained terminal history, while `supersedes_goal_ids`
 can reference only supplied open Goals. Unknown, duplicate or overlapping IDs reject;
@@ -607,6 +672,12 @@ The primary collections are `associations` and `new_goals`; the incomplete
 `unassociated_responsibility_refs` field is retired with no compatibility path.
 Resource details remain in that complete intention for Planner. UMI owns initial
 Planner activation; Host does not invent it from the new-Goal result.
+
+Historical re-entry records are projected only when the exact originating UMI
+record matches a bound trusted Goal that still retains its typed constraints.
+The re-entry view omits retired UMI wrapper fields; the stored record, canonical
+Goal, versions and constraints remain unchanged. Missing or conflicting provenance
+fails closed. Fresh UMI admission always rejects those retired fields.
 
 Existing typed resource Goals retain one nested authority:
 `resource_responsibility.resource`, `.source`, `.recipient`, and `.delivery_mode`.

@@ -14,6 +14,7 @@ import logging
 from collections.abc import Awaitable, Callable
 from typing import Any
 
+from orchestrator.runtime.long_running_social_skill import social_skill_of
 from orchestrator.runtime.observability_recording import sample_accelerator_resources
 
 
@@ -92,6 +93,15 @@ async def shutdown_voice_assistant(
         await playback_state.playback_queue.put((None, None, None, None, None, None))
         playback_task.cancel()
 
+    skill = social_skill_of(getattr(host, "interaction_runtime", None))
+    try:
+        if skill is not None:
+            await skill.shutdown()
+    finally:
+        await _close_transports(host, close_output_stream)
+
+
+async def _close_transports(host: Any, close_output_stream: Callable[[], Awaitable[None]]) -> None:
     await close_output_stream()
 
     asr_ws = getattr(host, "asr_ws", None)

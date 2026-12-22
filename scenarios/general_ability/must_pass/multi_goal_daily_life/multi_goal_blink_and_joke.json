@@ -4,7 +4,7 @@
   "id": "multi_goal_blink_and_joke",
   "stage": "must_pass",
   "difficulty": "easy",
-  "rationale": "A live mixed request should execute the body goal while also answering the conversational goal.",
+  "rationale": "For the birthday clip, blink twice and tell one short joke. Both the gesture and the spoken joke must occur.",
   "oracle_policy": {
     "mode": "hybrid",
     "deterministic_sources": [
@@ -25,7 +25,7 @@
       "intent_understanding"
     ],
     "primary_outcomes": [
-      "A live mixed request should execute the body goal while also answering the conversational goal."
+      "For the birthday clip, blink twice and tell one short joke. Both the gesture and the spoken joke must occur."
     ],
     "acceptable_auxiliary": [
       "Natural wording, brevity, and conversational style may vary while preserving the declared outcome.",
@@ -42,14 +42,14 @@
       "insufficient_evidence"
     ]
   },
-  "text": "Blink twice and tell me a short joke.",
+  "text": "I'm filming a funny birthday video. Could you blink twice and tell me a short joke?",
   "expected_capabilities": [
     "soridormi.blink_eyes"
   ],
   "expected_args": [
     "0:count=2"
   ],
-  "description": "A live mixed request should execute the body goal while also answering the conversational goal.",
+  "description": "For the birthday clip, blink twice and tell one short joke. Both the gesture and the spoken joke must occur.",
   "expected_terminal_planner_tier": "fast",
   "expected_fast_planner_path": "terminal",
   "expect_no_fast_contract_failure": true,
@@ -72,7 +72,7 @@
         "id": "multi_goal_daily_life",
         "title": "Daily-Life Multi-Goal Coordination",
         "general_rule": "Chromie should keep independent daily-life goals separate, assign every effectful step to the correct goal, execute supported goals in order, answer conversational goals, and clarify or report unavailable goals without dropping or cross-authorizing another goal.",
-        "rationale": "A live mixed request should execute the body goal while also answering the conversational goal.",
+        "rationale": "For the birthday clip, blink twice and tell one short joke. Both the gesture and the spoken joke must occur.",
         "root_cause_boundaries": [
           "Goal Association",
           "Planner contract",

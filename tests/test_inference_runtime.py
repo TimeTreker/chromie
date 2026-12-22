@@ -1,4 +1,5 @@
 import asyncio
+import threading
 import json
 from contextlib import aclosing, asynccontextmanager
 from pathlib import Path
@@ -112,7 +113,7 @@ async def test_queue_orders_waiting_work_and_removes_cancelled_waiter():
     assert order == [4, 0] and pool.active == 0
 
 
-def test_rtx5090_routes_only_primary_interpretation_and_warmup_to_basalt(monkeypatch):
+def test_rtx5090_shares_two_basalt_slots_across_roles(monkeypatch):
     from agent.app.cognitive_core.user_meaning_interpreter import engine
     from scripts.generate_runtime_env import parse_env_file
 
@@ -127,13 +128,17 @@ def test_rtx5090_routes_only_primary_interpretation_and_warmup_to_basalt(monkeyp
         inference_provider=settings.llm_provider, sglang_url=settings.sglang_url,
     )
     assert not settings.remote_inference
-    for client in (role.primary, role.warm):
+    planner = build_model_client(model=settings.model, timeout_ms=60000, purpose="fast_planner", service_settings=settings)
+    assert settings.llm_provider == "basalt" and set(settings.inference.models) == {"*"}
+    with pytest.raises(ValueError, match="wildcard Basalt"):
+        Settings(inference={})
+    assert settings.inference.backends["basalt"].max_in_flight == 2
+    for client in (role.primary, role.warm, role.deeper, planner):
+        assert client.admission is planner.admission
         assert client.spec.backend.name == "basalt"
-        assert client.base_url == "http://chromie-basalt:8080/v1"
+        assert client.base_url == "http://chromie-llm:8080/v1"
         assert client.model == "chromie-gemma4-12b"
         assert client.spec.backend.capabilities.native_schema
-    assert role.deeper.spec.backend.name == "sglang"
-    assert settings.inference.resolve_model("fast_planner") is None
 
 
 @pytest.mark.parametrize("engine", ["basalt", "strata"])
@@ -317,6 +322,48 @@ async def test_registry_resolves_logical_model_and_rejects_over_budget_without_d
     assert events[0].receipt.backend_stop == "not_dispatched"
 
 
+@pytest.mark.parametrize("count, served_context, expected", [
+    (800, 4096, "completed"),
+    (800, 830, "prompt_budget_exceeded"),
+    (4080, 8192, "prompt_budget_exceeded"),
+    (True, 4096, "prompt_budget_unverified"),
+    (800, None, "prompt_budget_unverified"),
+])
+@pytest.mark.asyncio
+async def test_basalt_rechecks_estimated_overflow_before_generation(monkeypatch, count, served_context, expected):
+    settings = Settings(
+        llm_context_safety_margin_tokens=16,
+        inference={"backends": {"local": {"type": "basalt", "endpoint": "http://localhost/v1"}},
+                   "models": {"*": {"backend": "local", "model": "fixture", "context_window": 4096}}},
+    )
+    runtime = build_model_client(model="fixture", timeout_ms=1000, purpose="agent_default", service_settings=settings)
+    sent = []
+
+    async def post(client, url, *, json):
+        sent.append((url, json))
+        data = ({"input_tokens": count} if url.endswith("/count_tokens") else
+                {"choices": [{"message": {"content": "result"}, "finish_reason": "stop"}]})
+        return httpx.Response(200, request=httpx.Request("POST", url), json=data)
+
+    async def get(client, url):
+        data = {"data": [{"id": "fixture", "meta": {"n_ctx": served_context}}]}
+        return httpx.Response(200, request=httpx.Request("GET", url), json=data)
+
+    monkeypatch.setattr(httpx.AsyncClient, "post", post)
+    monkeypatch.setattr(httpx.AsyncClient, "get", get)
+    prompt = "Long conversation. " * 1100
+    request = InferenceRequest(prompt, system="retain all messages", options={"num_ctx": 4096, "num_predict": 32})
+    events = [event async for event in runtime.execute(request)]
+    assert events[-1].receipt.state == expected
+    assert sent[0][0].endswith("/v1/messages/count_tokens")
+    assert sent[0][1]["messages"] == [{"role": "system", "content": request.system}, {"role": "user", "content": prompt}]
+    if expected == "completed":
+        assert len(sent) == 2 and sent[1][0].endswith("/v1/chat/completions")
+        assert sent[1][1]["messages"] == sent[0][1]["messages"]
+    else:
+        assert len(sent) == 1
+
+
 @pytest.mark.asyncio
 async def test_health_reports_the_models_selected_by_the_registry(monkeypatch):
     from agent.app import main
@@ -331,3 +378,207 @@ async def test_health_reports_the_models_selected_by_the_registry(monkeypatch):
     report = await main.health()
     assert {report.agent_skill_selection_model, report.goal_association_model,
             report.cognitive_activation_model, report.planner_model} == {"actual-deployed-model"}
+
+def test_basalt_shares_planner_grammar_without_changing_activity_constraints():
+    from copy import deepcopy
+
+    from jsonschema import Draft202012Validator
+
+    from agent.app.clients.openai_client import _basalt_wire_schema
+
+    activity = {"type": "object", "required": ["refs"], "properties": {
+        "refs": {"type": "array", "prefixItems": [{"const": "r1"}], "items": {"enum": ["r2"]},
+                 "minItems": 1, "maxItems": 2},
+    }}
+    schema = {"title": "FastPlannerWorkAdvanceOutput", "type": "object", "oneOf": [
+        {"type": "object", "required": ["mode", "activities"], "properties": {
+            "mode": {"const": name},
+            "activities": {"type": "array", "items": deepcopy(activity), "minItems": 1},
+        }} for name in ("execute", "mixed")
+    ]}
+    original = deepcopy(schema)
+    wire = _basalt_wire_schema(schema)
+    first, second = [state["properties"]["activities"] for state in wire["oneOf"]]
+    assert first["$ref"] == second["$ref"]
+    assert schema == original
+    checked = Draft202012Validator(wire)
+    for mode in ("execute", "mixed", "other"):
+        for refs in ([], ["r1"], ["r1", "r2"], ["r2", "r1"], ["r1", "r1"]):
+            value = {"mode": mode, "activities": [{"refs": refs}]}
+            assert checked.is_valid(value) == Draft202012Validator(original).is_valid(value)
+
+
+def test_basalt_encodes_empty_item_choices_without_changing_the_contract():
+    from copy import deepcopy
+
+    from jsonschema import Draft202012Validator
+
+    from agent.app.clients.openai_client import _basalt_wire_schema
+
+    literal = {"items": {"type": "string", "enum": []}}
+    schema = {"type": "array", "prefixItems": [{"type": "integer"}],
+              "items": deepcopy(literal["items"]), "examples": [literal]}
+    original = deepcopy(schema)
+    wire = _basalt_wire_schema(schema)
+    assert wire["items"] is False and wire["maxItems"] == 1
+    assert wire["examples"] == [literal] and schema == original
+    for value in ([], [2], ["unknown"], [2, "unknown"]):
+        assert Draft202012Validator(wire).is_valid(value) == Draft202012Validator(schema).is_valid(value)
+
+
+def test_basalt_encodes_position_and_tail_as_disjoint_exact_lengths():
+    from itertools import product
+
+    from jsonschema import Draft202012Validator
+
+    from agent.app.clients.openai_client import _basalt_wire_schema
+
+    first, second, tail = {"const": "x"}, {"enum": ["y", "z"]}, {"enum": ["w"]}
+    for prefix, minimum, maximum in (([first], 1, 2), ([first, second], 0, 3), ([first, second], 1, 1)):
+        array = {"type": "array", "prefixItems": prefix, "items": tail, "minItems": minimum, "maxItems": maximum}
+        schema = {"type": "object", "$defs": {"choices": array}, "properties": {"refs": {"$ref": "#/$defs/choices"}}}
+        wire = _basalt_wire_schema(schema)
+        assert "anyOf" not in array
+        choices = wire["$defs"]["choices"]["anyOf"]
+        assert [choice["minItems"] for choice in choices] == list(range(minimum, maximum + 1))
+        for choice in choices:
+            length = choice["maxItems"]
+            assert choice["items"] is False and choice["minItems"] == length
+            assert choice.get("prefixItems", []) == (prefix + [tail] * length)[:length]
+        validator = Draft202012Validator(array)
+        branch_validator = Draft202012Validator({"anyOf": choices})
+        for length in range(maximum + 2):
+            for values in product(("w", "x", "y", "z"), repeat=length):
+                assert branch_validator.is_valid(list(values)) == validator.is_valid(list(values))
+
+
+@pytest.mark.parametrize("required", [("a",), ("a", "b")])
+def test_basalt_required_members_allow_every_position_and_repetition(required):
+    from itertools import product
+    from jsonschema import Draft202012Validator
+    from agent.app.clients.openai_client import _basalt_wire_schema
+
+    schema = {"type": "array", "minItems": 1, "maxItems": 3, "items": {"type": "string", "enum": ["a", "b", "c"]},
+              "allOf": [{"contains": {"const": value}} for value in required]}
+    wire = _basalt_wire_schema(schema)
+    source = Draft202012Validator(schema)
+    native_choices = Draft202012Validator({"oneOf": wire["anyOf"]})
+    for length in range(5):
+        for row in product("abc", repeat=length):
+            assert native_choices.is_valid(list(row)) == source.is_valid(list(row))
+    assert "anyOf" not in schema
+
+
+def test_basalt_refuses_unbounded_required_members():
+    from agent.app.clients.openai_client import _basalt_wire_schema
+    from agent.app.clients.sglang_client import SGLangGenerationError
+
+    with pytest.raises(SGLangGenerationError) as caught:
+        _basalt_wire_schema({"type": "array", "items": {"enum": ["a", "b"]},
+                             "allOf": [{"contains": {"enum": ["a"]}}]})
+    assert caught.value.failure_class == "unsupported_capability"
+
+
+@pytest.mark.parametrize("bounds", [{}, {"maxItems": 1000000}])
+def test_basalt_rejects_unrepresentable_positional_choices(bounds):
+    from agent.app.clients.openai_client import _basalt_wire_schema
+    from agent.app.clients.sglang_client import SGLangGenerationError
+
+    with pytest.raises(SGLangGenerationError) as caught:
+        _basalt_wire_schema({"type": "array", "prefixItems": [{"const": "first"}], "items": {"const": "tail"}, **bounds})
+    assert caught.value.failure_class == "unsupported_capability"
+
+
+@pytest.mark.asyncio
+async def test_slow_schema_preflight_cannot_block_other_roles_or_dispatch_after_timeout(monkeypatch):
+    from jsonschema import Draft202012Validator
+
+    loop = asyncio.get_running_loop()
+    entered = asyncio.Event()
+    release = threading.Event()
+
+    def check_schema(schema):
+        loop.call_soon_threadsafe(entered.set)
+        release.wait(2)
+
+    monkeypatch.setattr(Draft202012Validator, "check_schema", check_schema)
+    receipts = []
+    backend = Backend()
+    backend.release.set()
+    session = runtime(backend, receipts, RequestAdmission(1, 0))
+
+    async def run(request):
+        return [event async for event in session.execute(request)]
+
+    waiting = asyncio.create_task(run(InferenceRequest("planner", response_format={}, timeout_ms=150)))
+    try:
+        await asyncio.wait_for(entered.wait(), timeout=1)
+        result = await run(InferenceRequest("speech"))
+        assert result[-1].receipt.state == "completed"
+        assert (await waiting)[-1].receipt.backend_stop == "not_dispatched"
+        assert receipts[-1].state == "timeout" and backend.calls == 1
+    finally:
+        release.set()
+        await waiting
+
+
+@pytest.mark.parametrize("child", [
+    {"type": "string", "enum": ["first", "second"]}, {"type": 7},
+    {"prefixItems": []}, {"anyOf": [None]}, {"properties": ["x"]},
+    {"required": ["x", "x"]}, {"const": {"properties": ["literal"]}},
+    {"patternProperties": {"[": {}}}, {"not": {"items": {"type": "invalid"}}},
+])
+def test_union_schema_preflight_preserves_original_validity_and_error_path(child):
+    from copy import deepcopy
+
+    from jsonschema import Draft202012Validator, SchemaError
+
+    from agent.app.clients.inference_runtime import _check_response_schema
+
+    branch = {"properties": {"value": {"oneOf": [child]}}}
+    schema = {"oneOf": [branch, {"items": deepcopy(branch)}], "$defs": {"sample": child}}
+    unchanged = deepcopy(schema)
+    try:
+        Draft202012Validator.check_schema(schema)
+    except SchemaError as expected:
+        with pytest.raises(SchemaError) as result:
+            _check_response_schema(schema)
+        assert result.value.json_path == expected.json_path
+    else:
+        _check_response_schema(schema)
+    assert schema == unchanged
+
+@pytest.mark.parametrize("keyword", ["oneOf", "anyOf"])
+def test_basalt_root_type_only_when_implied_by_every_alternative(keyword):
+    from jsonschema import Draft202012Validator
+
+    from agent.app.clients.openai_client import _basalt_wire_schema
+
+    schema = {keyword: [{"type": "object", "required": ["approved"]},
+                        {"type": "object", "required": ["declined"]}]}
+    wire = _basalt_wire_schema(schema)
+    assert wire == {"type": "object", **schema}
+    for obj in (None, [], {}, {"approved": True}, {"declined": True}, {"declined": True, "approved": True}):
+        assert Draft202012Validator(wire).is_valid(obj) == Draft202012Validator(schema).is_valid(obj)
+    mixed = {keyword: [schema[keyword][0], {"type": "array"}]}
+    assert _basalt_wire_schema(mixed) == mixed
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("message", [
+    "grammar: schema: JSON schema conversion failed:",
+    "response_format schema must have type object at its root",
+])
+async def test_basalt_grammar_rejection_records_unsupported_capability(monkeypatch, message):
+    settings = Settings(inference={"backends": {"local": {"type": "basalt", "endpoint": "http://127.0.0.1:8888/v1"}},
+                                   "models": {"*": {"backend": "local", "model": "fixture"}}})
+    client = build_model_client(model="fixture", timeout_ms=1000, purpose="agent_default", service_settings=settings)
+
+    async def reject(*args, **kwargs):
+        return httpx.Response(400, json={"error": {"type": "invalid_request_error", "message": message}})
+
+    monkeypatch.setattr(httpx.AsyncClient, "post", reject)
+    events = [event async for event in client.execute(InferenceRequest("test", response_format={"type": "object"}))]
+    assert len(events) == 1
+    assert events[0].receipt.state == "unsupported_capability"
+    assert events[0].receipt.output_events == 0

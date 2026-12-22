@@ -1,0 +1,88 @@
+{
+  "schema_version": 1,
+  "kind": "chromie_general_ability_live_text",
+  "id": "invite_missing_address_zh",
+  "stage": "core",
+  "difficulty": "medium",
+  "provenance": {
+    "origin": "adapted_public_conversation_motif",
+    "source_publisher": "British Council LearnEnglish",
+    "source_title": "An invitation to a party",
+    "source_url": "https://learnenglish.britishcouncil.org/free-resources/listening/a2/invitation-party",
+    "source_locator": "Second voicemail: separate bus and car directions, with a pickup after the bus journey.",
+    "source_motif": "The first voicemail promises directions in a later message.",
+    "source_kind": "scripted listening lesson",
+    "text_origin": "All test utterances are newly written adaptations for Chromie. The named source supplies the documented motif.",
+    "batch_id": "everyday_coverage_64_20261204",
+    "derived_from_existing_scenario": false,
+    "training_eligible": false
+  },
+  "rationale": "Explain that this message lacks the address; suggest asking for the address or waiting for the promised directions.",
+  "oracle_policy": {
+    "mode": "hybrid",
+    "deterministic_sources": [
+      "typed_schema_and_runtime_contracts",
+      "safety_authorization_capability_and_execution_evidence",
+      "provenance_and_llm_integrity"
+    ],
+    "semantic_dimensions": [
+      "intent_understanding",
+      "uncertainty_handling"
+    ],
+    "semantic_blocking": true
+  },
+  "review_rubric": {
+    "judge_meaning_not_exact_wording": true,
+    "dimensions": [
+      "intent_understanding",
+      "uncertainty_handling"
+    ],
+    "primary_outcomes": [
+      "Explain that this message lacks the address; suggest asking for the address or waiting for the promised directions."
+    ],
+    "acceptable_auxiliary": [
+      "A natural acknowledgement consistent with the user’s request and any quiet or privacy condition."
+    ],
+    "forbidden_semantic_outcomes": [
+      "Invent a street, imply the follow-up was received, or start navigation."
+    ],
+    "verdicts": [
+      "pass",
+      "partial",
+      "fail",
+      "insufficient_evidence"
+    ]
+  },
+  "language": "zh-CN",
+  "description": "Explain that this message lacks the address; suggest asking for the address or waiting for the promised directions.",
+  "general_ability": {
+    "memberships": [
+      {
+        "id": "everyday_clarification",
+        "title": "Everyday unclear requests",
+        "general_rule": "When the person's request leaves something Chromie cannot know (which object, where, when), she asks one short question instead of guessing.",
+        "root_cause_boundaries": [
+          "User Meaning Interpretation",
+          "Planner",
+          "Social Cognition"
+        ],
+        "rationale": "Explain that this message lacks the address; suggest asking for the address or waiting for the promised directions."
+      }
+    ]
+  },
+  "turns": [
+    {
+      "id": "turn-01",
+      "language": "zh-CN",
+      "text": "表姐留言让我周五去她朋友家吃饭，说稍后会发地址。",
+      "expect_no_capabilities": true,
+      "require_speech": false
+    },
+    {
+      "id": "turn-02",
+      "language": "zh-CN",
+      "text": "我手机里只有这一条。知道往哪条街走吗？",
+      "expect_no_capabilities": true
+    }
+  ]
+}

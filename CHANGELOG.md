@@ -5,14 +5,254 @@ remains available in Git history.
 
 ## Unreleased
 
+- Restore source-first interpretation across input paths while retaining
+  profile guidance before responsibility construction. Bind the Planner's
+  ability match to the providers available for its
+  timing choice. Use verified read scope for same-Goal method discovery.
+  Remove redundant scheduling data from the assignment, expose ordinary
+  speech's empty external need list and pair SC questions with current
+  evidence or limitation facts. The SC checkpoint precedes the pending
+  nine-case simulator comparison.
+
+- Retain dated personal-fact changes and content-free withdrawals.
+  Carry provider preconditions, execution limits and scheduling facts
+  into planning and eligible social expressions. Scope weather measurements
+  and method disclosure. Refresh reviewed offline requests. The combined
+  simulator revision regressed from 211 to 195 strict passes out of 285.
+
+- Preserve independent action and live information requests, distinguish
+  personal updates from no change and constrain single-purpose replies.
+  Bind corrections to the exact new value while preserving pending receipts.
+  The SC simulator passed both checks on 198/285 updated cases. Twenty-one
+  integrity failures remain open.
+
+- Constrain Basalt Goal Association requests and distinguish dialogue,
+  grounded answers and pending receipts. The SC simulator diagnostic
+  passed both checks in 182 of 285 cases, with 29 blocking failures.
+- Separate concurrent effects for consent, scope the question to proposed
+  actions and count messages when reporting an evidence-backed answer.
+  Support full diagnostic scoring with independent MuJoCo scene checks.
+
+- Restore independent MuJoCo scenes, release sustained attention at shutdown
+  and preserve concurrent requested actions without an extra reply. Count
+  messages across completed action receipts and timestamp pre-dispatch refusals consistently.
+
+- Read both assigned outcomes before timing a spoken response against Work. Verify complete task playback, order and overlap against the matching provider receipt.
+
+- Preserve the requested motion during a speech stop, validate Planner ability fit, and ground single failure or cancellation reports in the current receipt. Social Cognition keeps a delivered clarification and gives each optional expression a distinct purpose.
+- Preserve the requested timing between spoken content and provider work. Reconcile a terminal report with its execution receipt and bind single-message output to one communicative act.
+
+### Run all RTX 5090 cognitive roles on Basalt
+
+- Share a single Gemma 4 12B FP8 deployment with two inference slots. Speech playback can overlap planning. The five matched simulator cases include a completed water delivery and a correctly asked clarification.
+
+### Keep concurrent cognitive requests responsive on Basalt
+
+- Reuse identical activity choices within each Planner request. Diagnostic bundles now bound both Agent HTTP reads and retain their errors when an unresponsive Agent still accepts connections.
+- Allow the primary Planner to offer a grounded subset of a combined action. Social Cognition binds the changed scope to a spoken question, and Runtime holds that Work for the person's answer. The simulator scenarios check the scope and whether motion started before consent.
+- Time each queued speech chunk when it can play, while preserving interruption and timeout checks.
+- Require delivery evidence before counting proposed speech as played in simulator acceptance.
+- Let a requested gesture carry its own acknowledgement. Separately requested words keep their place alongside the movement in the primary Planner's timeline. Social Cognition binds speech to the planned action and cites a supplied receipt for every expression it labels as based on an observed result.
+- Check estimated Basalt context overflows against the serving tokenizer and deployed model limit before declining a request.
+
+- Validate large Planner schemas within the request deadline without blocking other roles.
+  Encode empty choices, all-object unions and bounded positional literal lists for Basalt while retaining the role’s validation. Gemma now assigns the joke and wave to their correct responsibilities in both frozen request replays.
+  Preserve mandatory members in bounded source lists and distinguish an existing same-turn
+  question from a second communicative act. The focused and aggregate Chinese clarification
+  cases now ask once and await the answer.
+- Close fixed Planner activity tuples, constrain the first executable dependency and require an accepted loaded ability for executable Work. Ground mixed speech and movement in the requested order and carry completed same-turn playback into a new terminal Social Cognition update.
+
+### Retain an ingress personal fact after same-turn formal playback
+
+- Join the originating fact proposal to the verified replacement reply for the same
+  speaker and turn. In the focused live replay, a new conversation used the allergy
+  record to explain why the person should avoid the cookie.
+
+### Qualify Planner evidence binding for a narrow LoRA pilot
+
+- Retain the 103/128 feature. The receipt and concurrent-work experiment scored 97/128 versus 94/128 on main and 1/6 on the separate holdout. It delivered water once but gave unsafe advice after a missed allergy memory.
+- Target only entity/property evidence binding for independent annotation. No training or model change was performed.
+
+### Extend everyday conversation coverage
+
+- Add six held-out Core scenarios adapted from public lessons and an interview. Cover
+  silence and reopening, keeping in touch, evidence-based time, revised arrangements,
+  recalled directions and lost-property advice.
+
 ### Pluggable Inference Runtime
 
 - Start Gemma 4 12B on Basalt for primary interpretation and its warmup on RTX 5090. Deep interpretation and other roles continue to use SGLang.
 
 - Select Gemma 4 12B on Basalt with its original primary interpretation prompt. The RTX 5090 frozen comparison and citation review are recorded in [accelerator evidence](docs/ACCELERATOR_LATENCY_EVIDENCE.md#gemma-4-12b-on-basalt-for-primary-interpretation).
 
-- Route cognitive model calls through a common execution contract with capability checks, admission, deadlines and per-request receipts.
-- Support deployment bindings for Ollama, Basalt, SGLang and Strata.
+- Route cognitive model requests through one execution contract with explicit
+  capabilities, deadlines, admission and correlated terminal receipts.
+- Bind local model deployments by role and compare actual frozen cognitive
+  requests using the existing workflow replay runner.
+
+### Reduce routine social deliberation and repeated replies
+
+- Let SC acknowledge a received request directly and ground result updates in
+  newly completed work. Qualify Planner response counting for work that alone
+  fulfills the request.
+- The common simulator cohort scored 103/128 versus 99 on the previous feature
+  and 94 on main. Deep SC calls fell from 86 to zero and exact duplicate cases
+  from 18 to seven. Routine waiting phrases increased and five prior passes regressed.
+
+### Evaluate Planner citations of the current utterance
+
+- Retain the 103/128 feature implementation after the citation candidate
+  delivered 95/128 on the same cases. The candidate improved 12/23 to 20/23
+  on frozen Planner requests and scored 2/6 on the separate everyday holdout.
+
+### Preserve Planner work decisions, evidence and archive identity
+
+- Select the required effect before its supporting record, retain canonical
+  observation references, and short-circuit nested validation for valid plans.
+- Preserve plan identity during no-op retained-work reconciliation. Enforce GA
+  referent preconditions during native decoding and bind material proposals to
+  the existing confirmation path.
+- Complete the original replay and both simulator cohorts. The feature delivered
+  99/128 shared cases against 94/128 on main, with remaining integrity, memory,
+  consent and duplicate-speech failures recorded in the handoff.
+
+### Ground speech-only delivery in Planner evidence decisions
+
+- Identify missing providers for requested effects when an ordinary answer cannot fulfill
+  the request. Standalone singing and reminders recovered in fixed-input and simulator
+  runs. Compound-work coverage and early SC promises remain open.
+
+### Preserve personal facts across household profiles
+
+- Scope updates and forget operations to the established person. Serialize profile-file
+  updates across managers and roll back failed writes. Retain the independent
+  conversation-close evaluation and its summary-quality blocker.
+
+### Ground Planner answers in identifiable source records
+
+- Carry selected dialogue, activated personal memory and distinct observed objects into
+  the formal answer. Verify same-session dog recall and visible-object counting on fixed
+  inputs and in the simulator. Preserve the failed outcomes from both regression cohorts.
+
+### Prevent unrelated Planner capability lookups
+
+- Strip English possessive suffixes when matching Planner needs against capability contracts.
+  Unrelated descriptions previously matched on the suffix alone.
+
+### Enforce acquisition stages before provisional Work
+
+- Constrain the Planner's native activity choices for a single Work owner and check
+  overlapping Responsibility refs before publishing a Plan. A dependent effect waits for
+  evidence re-entry. Ordered communication can bind only to executable Work.
+
+### Diagnose the paired live regression
+
+- Trace 28 lost main successes through UMI, GA, Planner, Social Cognition and Runtime. Retain
+  the existing application after eight fixed-model trials and an unsuccessful full-cohort
+  candidate. Record the original episode, 207 simulator cases and the separate preflight
+  recovery window.
+
+### Scope weather evidence to the requested forecast
+
+- Separate next-day and part-day forecasts from present conditions. Report a
+  missing next-day date explicitly and render the forecast date and range.
+- Complete eight fixed-model experiments, two original replays and two paired
+  128-case runs. Replay the additional 79 functional probes on the retained
+  patch. The Planner and SC experiments remain outside runtime code.
+
+### Playback and terminal Evidence delivery
+
+- Preserve pending playback orders and reject stale generation releases. Reuse
+  speech only after its actual completion.
+- Defer same-Goal read answers to terminal Evidence. Consume an incremental rejection
+  once while allowing independent pending Evidence and the existing failure notice.
+- Complete three frozen full reruns and all three original episodes. The third
+  replay gives a terminal food limitation, with Planner outcome adequacy and target
+  qualification still open.
+
+### Preserve functional probes and compare Main fairly
+
+- Keep all prior scenario IDs; classify pure action/control demos as functional Smoke
+  and artificial combinations as Core, separate from plausible daily interactions.
+- Add two retained ordering contrasts; fix false oracle assumptions and elapsed generated
+  time windows before freezing both arms. Opaque IDs keep reviewer labels out of context.
+- Complete Main/branch128 each plus original10 each on fixed models/budgets/services.
+  Functional94/128 vs84/128 confirms observed regression; both remain unqualified.
+- Retain exact workflow, native/context/playback and engineering-versus-inference diagnosis.
+  No new production behavior change, intrinsic model limit, physical proof or Main merge.
+
+### Engineering-first native scope and qualified re-entry repairs
+
+- Preserve GA's authoritative supersedable range in native disjoint branches; permit
+  independent terminal results only with established existing completion qualification.
+- Carry original typed completion proof into scoped Planner guards without inventing an
+  aggregate or relaxing provenance/stage/permission rules. Keep model and budgets fixed.
+- Complete six rounds, original10 and frozen128 live scenarios plus local/Level A/strict
+  gates. Reject all semantic prompt candidates; retain failures and source-bound evidence.
+- Keep target qualification open: raw communication-authority violations, SC readiness,
+  same-Evidence retry, Memory/Goal lifecycle, temporal/provider and delivery defects remain.
+  No new weight-capacity limit, main merge, physical acceptance or release is claimed.
+
+### WHAT-only UMI and downstream contract repairs (qualification in progress)
+
+- Deliver the owner-authorized WHAT-only migration with fixed model/budgets: UMI owns
+  complete contextual intent/provenance/uncertainty, GA identity, Planner HOW/Skills and
+  SC wording. Preserve need-first meaning through lookup, fitting-need validation,
+  provider concurrency, truthful Work/Need/Playback completion and exact source re-entry.
+- Share equivalent grounded Schema branches before native expansion; retain pinned compiler
+  backports and native GA ownership/merge-shape repairs. Keep visited objects alive during
+  projection so allocator address reuse cannot create unstable wire/cache identities.
+- Preserve admitted dialogue order, qualified stale-proposal containment, source-scoped
+  asynchronous SC lifecycle, required notifications and exact played-word Memory. Carry
+  trusted quiet controls through both terminal SC paths and response transport; quiet+nod
+  now completes with zero speech. Retain non-quiet failure notifications.
+- Propagate existing diagnostic keep-going through the multi-turn loop; preserve failures,
+  attempt all later inputs, and report abandoned interrupted sessions promptly. Honor an
+  outstanding ambient-poll cancellation even when a dependency swallows its first cancel;
+  the old native teardown's precise blocked await remains unknown.
+- Finish before/current126-case cohorts and original10. Current main cohort attempts163/163
+  main inputs plus stop; automatic108/126, Codex53 pass/9 partial/64 fail. Two additional
+  parked cases also finish4/4 admitted inputs and fail semantics; a failed startup attempt
+  is retained separately. Local gates, strict6,000 and45 Level A pass; native qualification
+  fails. Reject all GA/Planner prompt candidates rather than adopting score-only gains.
+- Retain exact-case native admission failure for terminal supersede, forecast TLS timeouts,
+  absent Memory proposals, ignored supplied preference, unbacked commitments, duplicate speech,
+  stale independent clock delivery and missing time/Skill contracts. Do not diagnose these as
+  model-weight defects alone. Branch-only diagnostic delivery is authorized; no main merge,
+  physical acceptance or release is claimed.
+- Apply existing ownership and size-review policy consistently; keep safety/configuration
+  checks blocking and treat length/count deltas as review measurements.
+
+
+### Delivered dialogue and execution-order repairs (2026-11-11)
+
+- Retain fully played SC dialogue in both detached consumers, conserve compound meaning,
+  require primary mixed-Work answer Needs/timing, and preserve before/after/concurrent
+  execution through native Schema, canonical projection, SC joining and Runtime batching.
+- Correct playback chronology, reused chunk identities and scripted fixture encoding/phase
+  projections. Withdraw prior count-only compound verdicts; freeze51 preserves all reference
+  responses/expectations and exact replay matching. Keep model and budgets unchanged.
+- Retain an unqualified UMI result-versus-response-form clarification, following the owner's
+  UMI-first direction without expanding Planner permissions or changing model/budgets.
+  Ten candidates yield no qualified fix; private wire alternatives are rejected.
+- Local gates, all 45 Level A cases and strict 6,000-case replay pass on current Role2.
+  Native cohort stops at seven complete (six pass / one parallel-contract failure), 119
+  unstarted. Original ten inputs: nine complete (seven manual pass / one partial / one
+  unsupported-promise fail), tenth interrupted for physical Work on a correct information
+  Goal. Final private UMI batch: 76 structural passes, two type regressions. Target,
+  full native regression, physical and release qualification remain open; no new delivery.
+
+### Context-budget and workflow qualification repairs (2026-11-07)
+
+- Share repeated Social Cognition identity and Planner ability-needs contracts; verify full SC
+  requests with serving tokens, retain explicit failure notices, and avoid repeated traversal of
+  shared Schema objects. Keep model, context/output limits and deadlines unchanged.
+- Join primary SC coverage with fully delivered speech Goals, preserve grouped/pending answers,
+  and remove conflicting pending-review ingress guidance. Distinguish ordinary speech from Work
+  in Planner need-first search; correct prefix cancellation and handoff timing evidence.
+- Explicit workflow request freeze49 preserves authored references and exact replay matching.
+  Canonical checks pass, but the 124-case target and original food workflow remain unqualified.
+  Ten total iterations reached; later unqualified UMI prompt candidates were reverted.
 
 ### Optimization loop turn 2: deliberation while the social skill runs (2026-10-29)
 

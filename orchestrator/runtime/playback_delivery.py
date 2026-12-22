@@ -40,6 +40,7 @@ class PlaybackDeliveryLifecycle:
     next_playback_order: int = 0
     synthesis_order: int = 0
     playback_generation: int = 0
+    order_session_id: str | None = None
     pending_audio: dict[int, PendingAudio] = field(default_factory=dict)
     tts_text_by_generation: dict[int, list[str]] = field(default_factory=dict)
     playback_start_waiters: dict[PlaybackKey, asyncio.Future[bool]] = field(
@@ -119,6 +120,9 @@ class PlaybackDeliveryLifecycle:
         addressed_need_ids: list[str] | None = None,
         source_responsibility_refs: list[str] | None = None,
         wording_owner: str = "",
+        truth_stage: str | None = None,
+        truth_stages: list[str] | None = None,
+        progress_kind: str | None = None,
         turn_id: str | None = None,
         source_goal_ids: list[str] | None = None,
         canonical_plan_id: str = "",
@@ -154,6 +158,9 @@ class PlaybackDeliveryLifecycle:
             "addressed_need_ids": self._normalized_text_values(addressed_need_ids),
             "source_responsibility_refs": self._normalized_text_values(source_responsibility_refs),
             "wording_owner": str(wording_owner or "").strip(),
+            **({"truth_stage": truth_stage} if truth_stage is not None else {}),
+            **({"truth_stages": list(truth_stages)} if truth_stages else {}),
+            **({"progress_kind": progress_kind} if progress_kind is not None else {}),
         }
         normalized_claims = self._normalized_text_values(claims)
         normalized_subject_refs = self._normalized_text_values(subject_refs)
@@ -406,6 +413,7 @@ class PlaybackDeliveryLifecycle:
         self._update_speech_order(
             generation=generation, order=order, session_id=session_id,
             state="playback_completed" if completed else "not_delivered", reason=reason,
+            retain_fact=generation >= self.playback_generation,
         )
         self.execution_starts.pop((generation, order, session_id), None)
         self.resolve_playback_release_waiter(generation=generation, order=order,
@@ -414,7 +422,7 @@ class PlaybackDeliveryLifecycle:
     async def wait_for_speech_completion(
         self, session_id: str | None, scheduled: dict[str, Any], *, timeout_s: float = 30.0,
     ) -> bool:
-        """Qualify one exact delivery attempt after its scheduling/start receipt."""
+        """Wait for the exact attempt, allowing each ordered chunk time to finish."""
         events = self.turn_speech_events.get(str(session_id or ""), [])
         event = next((item for item in reversed(events)
             if item.get("event_id") == scheduled.get("speech_event_id")), None)
@@ -434,9 +442,13 @@ class PlaybackDeliveryLifecycle:
             key = self.key(generation, order, playback_session_id)
             if key not in self.playback_released_keys:
                 self.create_playback_release_waiter(generation=generation, order=order, session_id=playback_session_id)
-        await asyncio.gather(*(self.wait_for_playback_release(
-            generation=generation, order=order, session_id=playback_session_id, timeout_s=timeout_s,
-        ) for order in orders))
+        # Output is serialized. A later chunk cannot finish until earlier ones
+        # release the speaker. Start its stall timeout when its turn arrives.
+        for order in orders:
+            if not await self.wait_for_playback_release(
+                generation=generation, order=order, session_id=playback_session_id, timeout_s=timeout_s,
+            ):
+                break
         return event.get("delivery_attempt_id") == attempt_id and event.get("status") == "playback_completed"
 
     def _update_speech_order(
@@ -586,7 +598,8 @@ class PlaybackDeliveryLifecycle:
         reason: str,
     ) -> bool:
         key = self.key(generation, order, session_id)
-        self.playback_released_keys.add(key)
+        if generation >= self.playback_generation:
+            self.playback_released_keys.add(key)
         waiter = self.playback_release_waiters.pop(key, None)
         if waiter is None or waiter.done():
             return False
@@ -650,6 +663,7 @@ class PlaybackDeliveryLifecycle:
         self.speech_order_facts.clear()
         self.synthesis_order = 0
         self.next_playback_order = 0
+        self.order_session_id = None
         self.pending_audio.clear()
         self.execution_starts.clear()
         self.cancelled_playback_orders.clear()

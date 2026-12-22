@@ -93,6 +93,12 @@ class SocialCognitionRequest(BaseModel):
         refs = {item.local_ref for item in self.responsibilities}
         if len(refs) != len(self.responsibilities):
             raise ValueError("Social Cognition Responsibility refs must be unique")
+        pending_refs = self.context.get("pending_work_responsibility_refs")
+        if pending_refs is not None and (
+            not isinstance(pending_refs, list)
+            or any(not isinstance(ref, str) or ref not in refs for ref in pending_refs)
+        ):
+            raise ValueError("pending Work widens Responsibility scope")
         for uncertainty in self.meaning_uncertainties:
             if set(uncertainty.responsibility_refs) - refs:
                 raise ValueError(
@@ -205,6 +211,31 @@ class SocialPreferenceMemoryCandidate(BaseModel):
 MEMORY_KEY_PATTERN = r"^[a-z][a-z_]{1,40}$"
 
 
+def active_personal_facts(request: SocialCognitionRequest) -> dict[str, dict[str, Any]]:
+    """Only individually attributed facts from this turn's active projection are addressable."""
+    if request.trigger != "interpretation" or not request.responsibilities or request.meaning_uncertainties:
+        return {}
+    memory = request.context.get("session_memory")
+    active = memory.get("active_memory") if isinstance(memory, dict) else None
+    entries = active.get("entries") if isinstance(active, dict) else None
+    if not isinstance(entries, list):
+        return {}
+    result: dict[str, dict[str, Any]] = {}
+    for item in entries:
+        if not isinstance(item, dict) or item.get("relation") != "self_fact" or item.get("kind") != "fact":
+            continue
+        person = item.get("subject_refs")
+        ref = item.get("id")
+        if (not isinstance(person, list) or len(person) != 1 or not person[0]
+                or person != item.get("source_person_refs") or person != item.get("audience_refs")
+                or item.get("disclosure_scope") != "shared_with_audience"
+                or item.get("scope") not in {"profile", "session"} or not item.get("updated_ms")
+                or not isinstance(ref, str) or not ref or ref in result):
+            return {}
+        result[ref] = item
+    return result
+
+
 class SocialPersonalFact(BaseModel):
     """Whether the person's own words told a lasting fact about their life, such as where they work.
 
@@ -216,14 +247,39 @@ class SocialPersonalFact(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     stated: bool
     key: str | None = Field(default=None, pattern=MEMORY_KEY_PATTERN)
-    text: str | None = Field(default=None, min_length=3, max_length=160)
+    text: str | None = Field(default=None, min_length=1, max_length=160)
     source_responsibility_refs: list[str] = Field(default_factory=list, max_length=4)
+    update: Literal["correct", "withdraw"] | None = None
+    target_id: str | None = Field(default=None, min_length=1, max_length=160)
+    source_quote: str | None = Field(default=None, min_length=2, max_length=500)
 
     @model_validator(mode="after")
     def validate_stated_fact(self) -> "SocialPersonalFact":
-        if self.stated != bool(self.key and self.text and self.source_responsibility_refs):
+        if self.update:
+            if (not self.target_id or not self.source_quote or self.key is not None
+                    or len(self.source_responsibility_refs) != 1 or self.stated != (self.update == "correct")
+                    or self.stated != (self.text is not None)):
+                raise ValueError("a personal update requires one target, source and only the replacement value")
+        elif self.target_id is not None or self.source_quote is not None or (
+            self.stated != bool(self.key and self.text and self.source_responsibility_refs)
+            or self.text is not None and len(self.text) < 3
+            or not self.stated and (self.key or self.text or self.source_responsibility_refs)
+        ):
             raise ValueError("a stated personal fact has a key, text and source; an unstated one has none")
         return self
+
+    def validate_source(self, request: SocialCognitionRequest) -> None:
+        if not self.update and not self.stated:
+            return
+        refs = {item.local_ref for item in request.responsibilities}
+        if request.trigger != "interpretation" or not set(self.source_responsibility_refs) <= refs:
+            raise ValueError("a personal fact is kept only at ingress from the person's own Responsibility")
+        if self.update:
+            original = request.source_turn.get("original_text")
+            if (self.target_id not in active_personal_facts(request) or not isinstance(original, str)
+                    or not self.source_quote or not self.source_quote.strip() or self.source_quote not in original
+                    or self.text is not None and (not self.text.strip() or self.text not in self.source_quote)):
+                raise ValueError("personal update requires an active target and exact current words")
 
 
 ATTEND_TO_PERSON_CAPABILITY_ID = "soridormi.attend_to_person"
@@ -303,7 +359,7 @@ class SocialCognitionOutput(BaseModel):
             raise ValueError("unresolved cognition cannot decide the long-running social skill")
         if self.disposition == "deliberate" and (
             self.memory_candidates or self.self_memory_candidates or self.preference_memory_candidates
-            or (self.personal_fact and self.personal_fact.stated)
+            or (self.personal_fact and (self.personal_fact.stated or self.personal_fact.update))
         ):
             raise ValueError("unresolved cognition cannot author a Memory decision")
         if self.disposition == "deliberate" and self.need_outcomes:
@@ -373,7 +429,7 @@ def earlier_acknowledgement_ids(context: Any) -> set[str]:
 
 
 def earlier_speech_replies(request: "SocialCognitionRequest") -> dict[str, set[str]]:
-    """Earlier acknowledgements that replied to speech Responsibilities only, with the refs they cited.
+    """Earlier grounded replies to Responsibilities with no pending Work, with the refs they cited.
 
     Replying to what the person said ("辛苦了，快休息一下吧。" for "我今天好累啊。") is the whole
     answer to that speech Responsibility, not a receipt said before an answer existed. Live
@@ -381,7 +437,7 @@ def earlier_speech_replies(request: "SocialCognitionRequest") -> dict[str, set[s
     spoken again as a new act in 19 of 156 turns with speech.
     """
 
-    speech_refs = {item.local_ref for item in request.responsibilities if item.output_mode == "speech"}
+    speech_refs = {item.local_ref for item in request.responsibilities} - pending_work_responsibility_refs(request) - work_responsibility_refs(request)
     acknowledgements = earlier_acknowledgement_ids(request.context)
     interaction = request.context.get("interaction_context")
     replies: dict[str, set[str]] = {}
@@ -391,7 +447,8 @@ def earlier_speech_replies(request: "SocialCognitionRequest") -> dict[str, set[s
             if not isinstance(metadata, dict):
                 continue
             cited = {str(ref) for ref in metadata.get("source_responsibility_refs") or []}
-            if cited and cited <= speech_refs:
+            stages = metadata.get("truth_stages") or [metadata.get("truth_stage")]
+            if cited and cited <= speech_refs and set(stages) <= {"context_grounded", "post_evidence"}:
                 for identity in metadata.get("communicative_activity_ids") or []:
                     if str(identity).strip() in acknowledgements:
                         replies.setdefault(str(identity).strip(), set()).update(cited)
@@ -416,12 +473,17 @@ def completed_work_need_ids(request: "SocialCognitionRequest") -> set[str]:
             if need.facts.get("completed_work_dependencies")}
 
 
+def confirms_changed_scope(need: SocialCommunicationNeed) -> bool:
+    return need.kind == "confirmation" and need.facts.get("plan_relation") in {"alternative", "safe_adjustment"}
+
+
 def must_say_now_need_ids(request: "SocialCognitionRequest") -> set[str]:
-    """Limitations and value questions Social Cognition must say in this turn.
+    """Limitations and questions Social Cognition must say in this turn.
 
     A Planner result whose Goal is unavailable or refused, Chromie's own value
     decline, or the value question that replaces a withheld answer is the reply the
-    person is waiting for: leaving it pending left them with only an acknowledgement
+    person is waiting for. An offered material change also needs a question before Work.
+    Leaving the need pending left the person with only an acknowledgement
     (live 2026-10-11). A need an earlier act already said is not repeated, and a
     protective silence request is honored.
     """
@@ -437,8 +499,10 @@ def must_say_now_need_ids(request: "SocialCognitionRequest") -> set[str]:
         )
     } | {
         need.need_id for need in request.communication_needs
-        if need.kind == "input" and need.owner == "runtime" and need.need_id not in said
-        and bool(need.facts.get("value_question"))
+        if need.need_id not in said and (
+            confirms_changed_scope(need) or
+            (need.kind == "input" and need.owner == "runtime" and bool(need.facts.get("value_question")))
+        )
     }
 
 
@@ -448,8 +512,30 @@ def value_withheld_need_ids(request: "SocialCognitionRequest") -> set[str]:
     return {need.need_id for need in request.communication_needs if need.facts.get("value_withheld") is True}
 
 
+def pending_work_responsibility_refs(request: "SocialCognitionRequest") -> set[str]:
+    """Actual pending planning cannot be completed by an ingress reply category."""
+    if request.context.get("work_decision_pending") is True:
+        own = {item.local_ref for item in request.responsibilities}
+        refs = request.context.get("pending_work_responsibility_refs")
+        return own & set(refs) if isinstance(refs, list) and refs else own
+    return set()
+
+
+def work_responsibility_refs(request: "SocialCognitionRequest") -> set[str]:
+    """Current canonical Work is a truth boundary, irrespective of UMI wording."""
+    work = request.context.get("work")
+    if isinstance(work, list) and any(isinstance(item, dict) and item.get("id") in request.source_refs for item in work):
+        return {item.local_ref for item in request.responsibilities}
+    plan = request.context.get("canonical_plan_resolution")
+    if not isinstance(plan, dict) or not plan.get("steps"):
+        return set()
+    if plan.get("plan_id") not in request.source_refs and not set(plan.get("goal_ids") or []) & set(request.goal_ids):
+        return set()
+    return {item.local_ref for item in request.responsibilities}
+
+
 def value_review_responsibility_refs(request: "SocialCognitionRequest") -> set[str]:
-    """Speech UMI marked value_review: answered only after Value Judgment.
+    """Responsibilities marked value_review: answered only after Value Judgment.
 
     Live 2026-10-10: a requested pretense was performed at the interpretation trigger
     before any Planner or Value Judgment decision. Unmarked speech stays immediate.
@@ -468,7 +554,8 @@ def uncertain_task_responsibility_refs(request: "SocialCognitionRequest") -> set
 
     if value_review_responsibility_refs(request):
         return set()
-    task_refs = {item.local_ref for item in request.responsibilities if item.output_mode != "speech"}
+    task_refs = {item.local_ref for item in request.responsibilities}
+    task_refs.update(pending_work_responsibility_refs(request))
     named = {ref for item in request.meaning_uncertainties for ref in item.responsibility_refs}
     return task_refs & named
 
@@ -512,13 +599,22 @@ def pre_evidence_act_violation(act: "SocialCommunicativeAct", request: "SocialCo
     read, then repeated it after Evidence said Thursday. Interpretation ingress keeps its own rule.
     """
 
+    pending = pending_work_responsibility_refs(request)
+    if pending and (not act.source_responsibility_refs or pending.intersection(act.source_responsibility_refs)):
+        if request.trigger == "interpretation" and asks_about_uncertain_meaning(act, request):
+            return None
+        if act.function not in {"acknowledge", "nonverbal"} or act.truth_stage != "pre_evidence":
+            return "task result cannot be communicated while a Planner decision is pending; only a pre-evidence receipt is established"
+        if act.progress_kind not in {"acknowledge_work", "check_information", "think"}:
+            return "pending planning establishes neither an execution method nor started Work"
+        return None
     if request.trigger == "interpretation" or act.function in {"nonverbal", "acknowledge"} or act.addressed_need_ids:
         return None
-    if not any(item.output_mode != "speech" for item in request.responsibilities):
+    if not work_responsibility_refs(request):
         return None
     if act.truth_stage in {"pre_evidence", "post_evidence"}:
         return None
-    speech_refs = {item.local_ref for item in request.responsibilities if item.output_mode == "speech"}
+    speech_refs = {item.local_ref for item in request.responsibilities} - pending_work_responsibility_refs(request) - work_responsibility_refs(request)
     cited = set(act.source_responsibility_refs)
     if cited and cited.issubset(speech_refs):
         return None
@@ -550,7 +646,7 @@ class SocialCognitionResolution(SocialCognitionOutput):
         needs = {need.need_id: need for need in request.communication_needs}
         if set(self.need_outcomes) != set(needs):
             raise ValueError("Social Cognition must account for every supplied communication need")
-        required_failure_need_ids = {
+        required_failure_need_ids = set() if user_turn_prohibits_speech(request.context.get("user_turn_envelope")) else {
             need.need_id for need in request.communication_needs
             if need.owner == "runtime" and need.kind == "result"
             and need.facts.get("status") == "failed"
@@ -587,10 +683,8 @@ class SocialCognitionResolution(SocialCognitionOutput):
             skill_error = social_skill_decision_error(self.social_skill, request.context)
             if skill_error:
                 raise ValueError(skill_error)
-        own_refs = {resp.local_ref for resp in request.responsibilities}
-        fact = self.personal_fact if self.personal_fact and self.personal_fact.stated else None
-        if fact and (request.trigger != "interpretation" or not set(fact.source_responsibility_refs) <= own_refs):
-            raise ValueError("a personal fact is kept only at ingress from the person's own Responsibility")
+        if self.personal_fact:
+            self.personal_fact.validate_source(request)
         evidence_need_ids = completed_work_need_ids(request)
         earlier_bindings_all = earlier_act_need_bindings(request.context)
         earlier_bindings = earlier_bindings_all if evidence_need_ids else {}
@@ -613,6 +707,8 @@ class SocialCognitionResolution(SocialCognitionOutput):
             if not set(self_candidate.subject_refs).issubset(subjects | {"self:chromie"}):
                 raise ValueError("social self-context widens Situation subjects")
         for act in self.activities:
+            if act.truth_stage == "pre_evidence" and act.addressed_need_ids:
+                raise ValueError("a pre-evidence receipt cannot cover a communication need")
             early = pre_evidence_act_violation(act, request)
             if early:
                 raise ValueError(early)
@@ -620,7 +716,7 @@ class SocialCognitionResolution(SocialCognitionOutput):
                 turn_local_refs = {
                     item.local_ref
                     for item in request.responsibilities
-                    if item.continuity_scope == "turn"
+                    if item.local_ref not in pending_work_responsibility_refs(request)
                 }
                 cited_refs = set(act.source_responsibility_refs)
                 if not asks_about_uncertain_meaning(act, request) and (
@@ -628,7 +724,7 @@ class SocialCognitionResolution(SocialCognitionOutput):
                 ):
                     raise ValueError(
                         "interpretation-triggered respond/ask cannot fulfill an unestablished "
-                        "Work communication need unless it cites only turn-local "
+                        "Work communication need unless it cites only established "
                         "Responsibility provenance"
                     )
             for name, values in scopes.items():

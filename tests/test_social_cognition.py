@@ -197,7 +197,7 @@ def test_fresh_turn_prompt_frontloads_social_opportunity_without_duplicate_sourc
     current = SocialCognitionRequest(
         request_id="sc-fresh", trigger="interpretation", source_refs=["turn:1"],
         responsibilities=[CognitiveResponsibilityProposal(
-            local_ref="r1", outcome="turn left", confidence=1.0, output_mode="other",
+            local_ref="r1", outcome="turn left", confidence=1.0,
             source_evidence={"source_start_token_ref": "t0", "source_end_token_ref": "t1"},
         )],
         source_turn={
@@ -249,7 +249,7 @@ def test_fresh_addressed_task_cannot_silently_disappear_while_work_runs_in_paral
     from shared.chromie_contracts.social_cognition import SocialCognitionOutput
 
     responsibility = CognitiveResponsibilityProposal(
-        local_ref="r1", outcome="nod six times", output_mode="body_action", confidence=1.0,
+        local_ref="r1", outcome="nod six times",  confidence=1.0,
     )
     current = SocialCognitionRequest(
         request_id="sc-parallel-ack", trigger="interpretation", source_refs=["turn:1"],
@@ -408,8 +408,8 @@ async def test_an_act_covering_a_need_carries_that_need_s_bindings():
     )
     current = request(
         responsibilities=[CognitiveResponsibilityProposal(
-            local_ref="r1", outcome="Tell my brother the dog ate his cookie.", output_mode="speech",
-            continuity_scope="turn", value_review=True,
+            local_ref="r1", outcome="Tell my brother the dog ate his cookie.",
+             value_review=True,
             source_evidence={"source_start_token_ref": "t0", "source_end_token_ref": "t1"},
         )],
         communication_needs=[need],
@@ -422,7 +422,7 @@ async def test_an_act_covering_a_need_carries_that_need_s_bindings():
     assert (act.source_goal_ids, act.source_responsibility_refs) == (["goal:1"], ["r1"])
 
 
-def test_goal_scoped_speech_is_only_acknowledged_before_its_answer_need():
+def test_pending_planning_prevents_story_fulfillment_until_its_answer_need():
     """Live 2026-10-13 (val_story_en): UMI scoped "Tell me a short story" as goal; the
     decoder still offered a direct answer at ingress, which Host rejects (422). The
     decoder now offers respond/ask only for turn-local speech, and the act's function
@@ -430,10 +430,10 @@ def test_goal_scoped_speech_is_only_acknowledged_before_its_answer_need():
     from shared.chromie_contracts.core_interpretation import CognitiveResponsibilityProposal
 
     def ingress(scope):
-        return request(trigger="interpretation", goal_ids=[], source_turn={"turn_id": "t"}, context={},
+        return request(trigger="interpretation", goal_ids=[], source_turn={"turn_id": "t"}, context={"work_decision_pending": scope == "goal", "pending_work_responsibility_refs": ["r1"] if scope == "goal" else []},
                        responsibilities=[CognitiveResponsibilityProposal(
-                           local_ref="r1", outcome="Tell a short story about a cat.", output_mode="speech",
-                           continuity_scope=scope, value_review=False,
+                           local_ref="r1", outcome="Tell a short story about a cat.",
+                            value_review=False,
                            source_evidence={"source_start_token_ref": "t0", "source_end_token_ref": "t1"})])
 
     def act(function):
@@ -447,7 +447,9 @@ def test_goal_scoped_speech_is_only_acknowledged_before_its_answer_need():
     goal_scoped = social_cognition_response_schema(ingress("goal"), [])
     turn_scoped = social_cognition_response_schema(ingress("turn"), [])
     assert not Draft202012Validator(goal_scoped).is_valid(act("respond"))
-    assert Draft202012Validator(goal_scoped).is_valid(act("acknowledge"))
+    receipt = act("acknowledge")
+    receipt["activities"][0].update(truth_stage="pre_evidence", progress_kind="think")
+    assert Draft202012Validator(goal_scoped).is_valid(receipt)
     assert Draft202012Validator(turn_scoped).is_valid(act("respond"))
     for branch in goal_scoped["$defs"]["SocialCommunicativeAct"]["oneOf"]:
         assert list(branch["properties"])[:2] == ["function", "text"]
@@ -476,6 +478,41 @@ def test_terminal_work_failure_result_need_cannot_choose_silence():
     schema = social_cognition_response_schema(current, [])
     assert "silence" not in schema["properties"]["disposition"]["enum"]
     assert schema["properties"]["need_outcomes"]["properties"][need.need_id]["const"] == "covered"
+
+
+@pytest.mark.parametrize("trigger", ["work_state", "evidence"])
+@pytest.mark.parametrize("prohibited", [False, True])
+def test_terminal_failure_silence_control_matches_native_agent_and_host_checks(trigger, prohibited):
+    from agent.app.social_cognition import _social_work_delivery_notice, validate_social_cognition_output
+    from shared.chromie_contracts.plan import SocialCommunicationNeed
+    from shared.chromie_contracts.social_cognition import SocialCognitionOutput, SocialCognitionResolution
+
+    need = SocialCommunicationNeed(
+        need_id="need:failed", owner="runtime", kind="result", reference_id="plan:1",
+        source_goal_ids=["goal:1"], facts={"status": "failed", "required_result_update": True},
+    )
+    current = request(trigger=trigger, communication_needs=[need], context={
+        "user_turn_envelope": {
+            "admission": "reflex_and_admit" if prohibited else "admit",
+            "reflex": {"action": "interrupt", "should_speak": False},
+        },
+        "work_failure": {"status": "failed"},
+    })
+    raw = {"disposition": "silence", "activities": [], "need_outcomes": {need.need_id: "pending"},
+           "reason_summary": "The failure remains recorded; obey the protective output control."}
+    schema = social_cognition_response_schema(current, [])
+    assert (need.need_id in _social_work_delivery_notice(current)) == (trigger == "work_state" and not prohibited)
+    assert Draft202012Validator(schema).is_valid(raw) is prohibited
+    result = SocialCognitionResolution(
+        **raw, request_id=current.request_id, snapshot_digest=current.snapshot_digest(), model_call_count=1,
+    )
+    if prohibited:
+        validate_social_cognition_output(SocialCognitionOutput.model_validate(raw), current, [])
+        result.validate_request(current)
+        assert result.need_outcomes[need.need_id] == "pending"
+    else:
+        with pytest.raises(ValueError):
+            result.validate_request(current)
 
 
 def test_an_act_binds_its_needs_before_its_words():
@@ -559,7 +596,7 @@ def test_prior_acknowledgement_cannot_cover_later_terminal_failure():
     current = request(
         responsibilities=[CognitiveResponsibilityProposal(
             local_ref="r1", outcome="Bring a bottle of water to the user.",
-            output_mode="body_action", body_effect_family="task_physical_effect",
+
             source_evidence={"source_start_token_ref": "t0", "source_end_token_ref": "t1"},
         )],
         communication_needs=[need],
@@ -627,6 +664,10 @@ def test_limitation_result_is_said_in_this_turn_not_left_pending(owner, facts):
 
     need = SocialCommunicationNeed(need_id="need:limit", owner=owner, kind="result",
                                    source_goal_ids=["goal:1"], reference_id="plan:1", facts=facts)
+    from agent.app.social_cognition import _social_output_notice
+    notice = _social_output_notice(request(communication_needs=[need]), counted=True, deep=False)
+    assert ("explicitly say it is private" in notice) == (owner == "planner")
+    assert ("Never suggest the person or someone else" in notice) == (owner == "planner")
     acknowledged = {"interaction_context": {"already_spoken": [{
         "text": "Okay.", "metadata": {"communicative_activity_ids": ["ack"], "addressed_need_ids": []}}]}}
     current = request(communication_needs=[need], context=acknowledged)
@@ -834,6 +875,8 @@ def test_native_identity_choices_preserve_reuse_and_explicit_repetition(ledger_k
     }]}})
     schema = social_cognition_response_schema(current, [])
     fresh_contract = schema["$defs"]["SocialCommunicativeAct"]["oneOf"][0]["properties"]["activity_id"]
+    if "$ref" in fresh_contract:
+        fresh_contract = schema["$defs"][fresh_contract["$ref"].rsplit("/", 1)[-1]]
     assert fresh_contract["maxLength"] == 24
     assert fresh_contract["not"]["enum"] == ["existing"]
     assert "maxItems" not in schema["properties"]["activities"]
@@ -911,6 +954,8 @@ def test_native_fresh_identity_pattern_enforces_length_without_decoder_length_ke
     }]}})
     schema = social_cognition_response_schema(current, [])
     fresh = schema["$defs"]["SocialCommunicativeAct"]["oneOf"][0]["properties"]["activity_id"]
+    if "$ref" in fresh:
+        fresh = schema["$defs"][fresh["$ref"].rsplit("/", 1)[-1]]
     # The native decoder honors the regex but can ignore sibling min/maxLength.
     # Its accepted language must still exclude empty, long and reserved new IDs.
     assert bool(re.fullmatch(fresh["pattern"], identity)) is accepted
@@ -929,6 +974,8 @@ def test_xgrammar_preserves_fresh_ids_after_hexadecimal_prefixes(retained):
     }]}})
     schema = social_cognition_response_schema(current, [])
     fresh = schema["$defs"]["SocialCommunicativeAct"]["oneOf"][0]["properties"]["activity_id"]
+    if "$ref" in fresh:
+        fresh = schema["$defs"][fresh["$ref"].rsplit("/", 1)[-1]]
     tokenizer = xgrammar.TokenizerInfo(
         [bytes([i]) for i in range(256)] + [b"STOP"], stop_token_ids=[256],
     )
@@ -1032,14 +1079,14 @@ async def test_state_social_refreshes_continuity_after_previous_speech(state, pa
         policy=CognitiveRuntimePolicy(mode="apply"), context_refresh=refresh, interaction_ledger=ledger,
     )
     coordinator.schedule_social_expression = lambda *args, context, **kwargs: expression_contexts.append(context)
-    coordinator._social_turns["sid"] = ("previous", previous, "turn" if path == "optional" else "sid")
+    coordinator._social_turns[("sid", "turn" if path == "optional" else "sid")] = ("previous", previous, "turn" if path == "optional" else "sid", "sid", False)
     coordinator._social_dispatches["previous"] = "previous-delivery"
     plan = CanonicalPlan(plan_id="plan", planner_tier="fast", disposition="execute", coverage="complete",
         goal_ids=["goal:1"], steps=[{"step_id": "nod", "capability_id": "soridormi.nod_yes", "source_goal_ids": ["goal:1"]}],
         goal_outcomes=[{"goal_id": "goal:1", "disposition": "execute", "coverage": "complete", "step_ids": ["nod"]}],
         communication_needs=[{"need_id": "progress", "owner": "planner", "kind": "answer", "reference_id": "plan", "source_goal_ids": ["goal:1"]}])
     work = CognitiveWorkRequest(sid="sid", text="Nod once", context=copy.deepcopy(original), history=original["history"],
-        responsibilities=[{"local_ref": "r1", "outcome": "Nod once", "output_mode": "body_action", "confidence": 1.0}])
+        responsibilities=[{"local_ref": "r1", "outcome": "Nod once",  "confidence": 1.0}])
     pending = (
         coordinator.start_state_interaction(None, work_request=work, turn_id="turn", plan=plan)
         if path == "optional" else asyncio.create_task(coordinator.resolve_plan_interaction(
@@ -1128,6 +1175,8 @@ async def test_pending_state_social_result_rechecks_actual_work(change):
             await answer.wait()
             return SocialCognitionResolution(
                 **response(text="你好。" if change == "interpretation" else "动作还在进行中。",
+                           truth_stage="context_grounded" if change == "interpretation" else "pre_evidence",
+                           progress_kind=None if change == "interpretation" else "perform_action",
                            source_goal_ids=request.goal_ids),
                 request_id=request.request_id, snapshot_digest=request.snapshot_digest(), model_call_count=1,
             )
@@ -1158,7 +1207,7 @@ async def test_pending_state_social_result_rechecks_actual_work(change):
         }],
     )
     work = CognitiveWorkRequest(sid="sid", text="你好，点一下头", responsibilities=[{
-        "local_ref": "r1", "outcome": "greet", "output_mode": "speech", "confidence": 1.0,
+        "local_ref": "r1", "outcome": "greet",  "confidence": 1.0,
     }])
     pending = coordinator.start_state_interaction(
         None, work_request=work, turn_id="turn", plan=None if change == "interpretation" else plan,
@@ -1448,7 +1497,7 @@ async def test_slow_sc_does_not_hold_validated_body_work_after_gi():
         policy=CognitiveRuntimePolicy(mode="apply"), goal_state_apply=lambda *args, **kwargs: [],
         social_task_tracker=sessions.track_social_task)
     core, envelope = admitted_core("眨一次眼", sid=sid, language="zh-CN", responsibilities=[{
-        "local_ref": "r1", "outcome": "Blink once", "output_mode": "body_action", "confidence": 1,
+        "local_ref": "r1", "outcome": "Blink once",  "confidence": 1,
     }])
     try:
         result = await asyncio.wait_for(coordinator.resolve(None, text="眨一次眼", sid=sid,
@@ -1515,7 +1564,7 @@ async def test_normal_greeting_work_establishes_need_and_sc_authors_the_reply():
     coordinator = GoalDrivenRuntimeCoordinator(agent_client=Agent(), adapter=CanonicalPlanRuntimeAdapter(FakeRuntime()),
         policy=CognitiveRuntimePolicy(mode="apply"), goal_state_apply=lambda *args, **kwargs: [])
     core, envelope = admitted_core("你好", sid="sc-greeting", language="zh-CN", responsibilities=[{
-        "local_ref": "r1", "outcome": "Return greeting", "bindings": {}, "output_mode": "speech", "confidence": 1,
+        "local_ref": "r1", "outcome": "Return greeting", "bindings": {},  "confidence": 1,
     }])
     result = await coordinator.resolve(None, text="你好", sid="sc-greeting", core_interpretation=core,
         turn_envelope=envelope, context=source_context, history=[], language="zh-CN")
@@ -1574,13 +1623,14 @@ def test_initial_sc_cannot_complete_a_task_before_work_establishes_its_need(mean
     from shared.chromie_contracts.social_cognition import SocialCognitionResolution
     from shared.chromie_contracts.core_interpretation import CognitiveResponsibilityProposal
     current = SocialCognitionRequest(request_id="initial", trigger="interpretation", source_refs=["turn"],
+        context={"work_decision_pending": True, "pending_work_responsibility_refs": ["say"]},
         source_turn={"original_text": "先眨眼再说你好"}, meaning_uncertainties=meaning_uncertainties,
         responsibilities=[CognitiveResponsibilityProposal(local_ref="say", outcome="Say hello after blinking",
-            output_mode="speech", bindings={"after": ["blink"]}, confidence=0.8)])
+             bindings={"after": ["blink"]}, confidence=0.8)])
     result = SocialCognitionResolution(request_id=current.request_id, snapshot_digest=current.snapshot_digest(),
         model_call_count=1, disposition="communicate", reason_summary="Premature task answer.", activities=[{
             "activity_id": "too-early", "text": "你好", "function": "respond", "truth_stage": "context_grounded", "source_responsibility_refs": ["say"]}])
-    with pytest.raises(ValueError, match="unestablished"):
+    with pytest.raises(ValueError, match="Planner decision is pending"):
         result.validate_request(current)
 
 
@@ -1630,7 +1680,7 @@ async def test_pending_social_playback_is_cancelled_only_on_interrupt_or_replace
         policy=CognitiveRuntimePolicy(mode="apply"),
     )
     coordinator.schedule_social_expression = lambda *args, **kwargs: None
-    work = CognitiveWorkRequest(sid="sid", text="帮我看看", responsibilities=[{"local_ref": "r1", "outcome": "Check the requested item", "confidence": 1.0}], context={}, history=[])
+    work = CognitiveWorkRequest(sid="sid", text="帮我看看", responsibilities=[{"local_ref": "r1", "outcome": "Check the requested item", "confidence": 1.0}], context={"work_decision_pending": True, "pending_work_responsibility_refs": ["r1"]}, history=[])
     first = coordinator.start_state_interaction(None, work_request=work, turn_id="first")
     await asyncio.wait_for(admitted.wait(), 1)
     if transition.startswith("same_turn"):
@@ -1694,6 +1744,9 @@ async def test_social_dialogue_history_requires_completed_playback(playback_comp
     execution = SimpleNamespace(results=[SimpleNamespace(
         request_id="utterance", capability_id="chromie.speak", status="completed", output={},
     )])
+    from tests.cognitive_work_test_support import mock_completed_speech_ledger
+    runtime.interaction_ledger = mock_completed_speech_ledger(
+        response, execution, session_id="sid", completed=playback_completed)
     complete = await runtime.record_social_delivery(response, execution, session_id="sid")
     assert complete is playback_completed
     assert bool(recorded) is playback_completed
@@ -1739,9 +1792,9 @@ def test_terminal_fast_limitation_establishes_exact_result_need(disposition):
 ])
 def test_decoder_enforces_the_existing_progress_kind_contract(stage, kind, schema_valid, dto_valid):
     from shared.chromie_contracts.core_interpretation import CognitiveResponsibilityProposal
-    current = request(trigger='interpretation', source_turn={'original_text': 'Please check the forecast.'},
+    current = request(context={"work_decision_pending": True, "pending_work_responsibility_refs": ["r1"]}, trigger='interpretation', source_turn={'original_text': 'Please check the forecast.'},
                       responsibilities=[CognitiveResponsibilityProposal(local_ref='r1', outcome='check forecast',
-                          output_mode='information', confidence=1)])
+                           confidence=1)])
     raw = response(function='acknowledge', truth_stage=stage, source_responsibility_refs=['r1'])
     if kind is not None:
         raw['activities'][0]['progress_kind'] = kind
@@ -1752,6 +1805,25 @@ def test_decoder_enforces_the_existing_progress_kind_contract(stage, kind, schem
     else:
         with pytest.raises(ValueError):
             SocialCommunicativeAct.model_validate(raw['activities'][0])
+
+
+def test_evidence_stage_requires_a_supplied_receipt_for_speech_and_wordless_acts():
+    current = request(trigger="evidence", evidence_refs=["receipt-1"])
+    catalog = [{"capability_id": "gesture", "input_schema": {"type": "object", "properties": {}}}]
+    schema = social_cognition_response_schema(current, catalog)
+    branches = schema["$defs"]["SocialCommunicativeAct"]["oneOf"]
+    stages = [branch for branch in branches
+              if branch["properties"]["truth_stage"].get("const") == "post_evidence"]
+    functions = set()
+    for branch in stages:
+        function = branch["properties"]["function"]
+        functions.update(function.get("enum") or [function.get("const")])
+        assert "evidence_refs" in branch["required"]
+        refs = Draft202012Validator(branch["properties"]["evidence_refs"])
+        assert refs.is_valid(["receipt-1"])
+        assert not refs.is_valid([])
+        assert not refs.is_valid(["unknown"])
+    assert "nonverbal" in functions and functions - {"nonverbal"}
 
 
 @pytest.mark.asyncio
@@ -1885,7 +1957,7 @@ async def test_independent_sc_result_reaches_runtime_expression_queue(spoken, pr
         social_task_tracker=lambda sid, task: tracked_tasks.append((sid, task)),
     )
     work = CognitiveWorkRequest(sid="sid", text="眨两下眼睛", responsibilities=[{
-        "local_ref": "r1", "outcome": "眨两下眼睛", "output_mode": "body_action", "confidence": 1.0,
+        "local_ref": "r1", "outcome": "眨两下眼睛",  "confidence": 1.0,
     }], context={
         "user_turn_envelope": {"turn_id": "turn-user", "original_input": {"text": "眨两下眼睛"}},
     })
@@ -1947,7 +2019,7 @@ async def test_session_joins_social_delivery_and_retains_failed_completion(failu
         policy=CognitiveRuntimePolicy(mode="apply"), social_task_tracker=tracker.track_social_task,
     )
     work = CognitiveWorkRequest(sid=sid, text="你好", responsibilities=[{
-        "local_ref": "r1", "outcome": "greet", "output_mode": "speech", "confidence": 1.0,
+        "local_ref": "r1", "outcome": "greet",  "confidence": 1.0,
     }])
     task = coordinator.start_state_interaction(None, work_request=work, turn_id="turn")
     await asyncio.wait_for(admitted.wait(), 1)
@@ -2017,7 +2089,11 @@ async def test_planner_failure_joins_independent_social_delivery_without_hiding_
                 request_id=request.request_id, snapshot_digest=request.snapshot_digest(), model_call_count=1,
                 disposition="communicate", reason_summary="The greeting is independent of the turn action.",
                 activities=[{"activity_id": "greet", "text": "Hello!", "function": "respond",
-                             "truth_stage": "context_grounded", "source_responsibility_refs": ["hello"]}],
+                             "truth_stage": "context_grounded", "source_responsibility_refs": ["hello"],
+                             "addressed_need_ids": [need.need_id for need in request.communication_needs
+                                                    if need.source_responsibility_refs == ["hello"]]}],
+                need_outcomes={need.need_id: "covered" if need.source_responsibility_refs == ["hello"] else "pending"
+                               for need in request.communication_needs},
             )
 
         async def resolve_goal_association(self, *args, **kwargs):
@@ -2050,10 +2126,9 @@ async def test_planner_failure_joins_independent_social_delivery_without_hiding_
         policy=CognitiveRuntimePolicy(mode="apply"),
     )
     core, envelope = admitted_core("Hello, then turn left.", sid="mixed", language="en-US", responsibilities=[
-        {"local_ref": "hello", "outcome": "Respond to the greeting", "output_mode": "speech", "continuity_scope": "turn", "confidence": 1},
-        {"local_ref": "turn", "outcome": "Turn left", "output_mode": "body_action", "continuity_scope": "goal", "confidence": 1},
+        {"local_ref": "hello", "outcome": "Respond to the greeting",   "confidence": 1},
+        {"local_ref": "turn", "outcome": "Turn left",   "confidence": 1},
     ], cognitive_requests=[
-        {"authority": "social_cognition", "responsibility_refs": ["hello", "turn"], "reason_summary": "Own interaction for the complete admitted turn."},
         {"authority": "planner", "responsibility_refs": ["turn"], "reason_summary": "Plan the requested turn."},
     ])
     task = asyncio.create_task(coordinator.resolve(
@@ -2324,6 +2399,128 @@ def test_native_question_need_requires_question_function_without_forcing_optiona
         Draft202012Validator(schema).validate({**valid, "activities": [act], "need_outcomes": {"question": "pending"}})
 
 
+@pytest.mark.parametrize("owner,relation", [("planner", "alternative"), ("runtime", "safe_adjustment")])
+def test_changed_scope_requires_asking_even_with_an_independent_answer(owner, relation):
+    from agent.app.social_cognition import social_cognition_prompt
+    from shared.chromie_contracts.social_cognition import SocialCommunicationNeed
+
+    answer = SocialCommunicationNeed(need_id="answer", owner="planner", kind="answer",
+        reference_id="plan:1", source_goal_ids=["goal:1"], delivery_phase="immediate")
+    confirmation = SocialCommunicationNeed(need_id="confirm", owner=owner, kind="confirmation",
+        reference_id="plan:1", source_goal_ids=["goal:1"], delivery_phase="pre_action",
+        facts={"plan_relation": relation})
+    current = request(communication_needs=[answer, confirmation])
+    schema = social_cognition_response_schema(current, [])
+    missing = response(function="respond", delivery_phase="immediate", addressed_need_ids=["answer"])
+    missing["need_outcomes"] = {"confirm": "covered", "answer": "covered"}
+    asked = response(function="ask", delivery_phase="pre_action", addressed_need_ids=["confirm"],
+                     text="I can turn but cannot lift it. Would you like me just to turn?")
+    asked["need_outcomes"] = {"confirm": "covered", "answer": "pending"}
+    for contract in (schema, {"$defs": schema["$defs"], "oneOf": schema["oneOf"]}):
+        validator = Draft202012Validator(contract)
+        assert not validator.is_valid(missing)
+        validator.validate(asked)
+    assert "specific proposed Work" in social_cognition_prompt(current, [], num_ctx=65536)
+
+
+@pytest.mark.parametrize("disposition", ["unavailable", "refused"])
+def test_single_planner_limitation_counts_only_distinct_messages(disposition):
+    from agent.app.social_cognition import _message_count_wire_schema
+    from shared.chromie_contracts.plan import SocialCommunicationNeed
+
+    need = SocialCommunicationNeed(
+        need_id="limit", owner="planner", kind="result", reference_id="plan:1",
+        source_goal_ids=["goal:1"], facts={"disposition": disposition},
+    )
+    current = request(trigger="work_state", communication_needs=[need])
+    validator = Draft202012Validator(_message_count_wire_schema(
+        social_cognition_response_schema(current, []), current,
+    ))
+    reply = response(function="respond", addressed_need_ids=["limit"], text="I cannot do that.")
+    reply.update(need_outcomes={"limit": "covered"}, message_count="one")
+    validator.validate(reply)
+    assert not validator.is_valid({**reply, "activities": reply["activities"] * 2})
+
+
+def test_limitation_binds_the_current_request_to_its_unresolved_effects_as_data():
+    from agent.app.social_cognition import _social_output_notice
+    from shared.chromie_contracts.plan import SocialCommunicationNeed
+
+    text = 'Can you reserve a table for "Lee" tomorrow?'
+    need = SocialCommunicationNeed(
+        need_id="limit", owner="planner", kind="result", reference_id="plan:1",
+        source_goal_ids=["goal:1"], facts={
+            "disposition": "unavailable", "step_ids": [], "unresolved": ["No booking provider."],
+            "coverage": "uncertain", "rationale": "No current way to book.", "metadata": {"private": True},
+        },
+    )
+    current = request(trigger="work_state", communication_needs=[need],
+                      source_turn={"turn_id": "source", "original_text": text})
+    notice = _social_output_notice(current, counted=True, deep=False)
+    supplied = [json.loads(line) for line in notice.splitlines() if line.startswith("{")]
+    expected = {"original_text": text, "disposition": "unavailable", "coverage": "uncertain",
+                "rationale": "No current way to book.", "unresolved": need.facts["unresolved"]}
+    assert supplied == [{**expected, "step_ids": []}]
+    del need.facts["step_ids"]
+    notice = _social_output_notice(current, counted=True, deep=False)
+    assert [json.loads(line) for line in notice.splitlines() if line.startswith("{")] == [expected]
+
+
+def test_evidence_answer_quotes_the_question_with_complete_current_receipts_only():
+    from agent.app.social_cognition import _planner_reply_focus, _social_output_notice
+    from shared.chromie_contracts.plan import SocialCommunicationNeed
+
+    text = "How long was the trip?"
+    need = SocialCommunicationNeed(need_id="answer", owner="planner", kind="answer",
+                                   reference_id="plan:1", source_goal_ids=["goal:1"])
+    receipt = {"evidence_id": "now", "status": "completed", "data": {"distance_m": 18, "duration_s": None}}
+    current = request(trigger="evidence", communication_needs=[need], evidence_refs=["now"],
+                      source_turn={"turn_id": "source", "original_text": text},
+                      context={"trusted_terminal_evidence": [
+                          {"evidence_id": "old", "data": {"duration_s": 60}}, receipt,
+                      ]})
+    notice = _social_output_notice(current, counted=True, deep=False)
+    assert [json.loads(line) for line in notice.splitlines() if line.startswith("{")] == [
+        {"original_text": text, "trusted_terminal_evidence": [receipt]}
+    ]
+    assert not _planner_reply_focus(current.model_copy(update={"evidence_refs": ["now", "missing"]}))
+    assert not _planner_reply_focus(current.model_copy(update={"source_turn": {"original_text": "x" * 2049}}))
+    need.facts["value_withheld"] = True
+    assert not _planner_reply_focus(current)
+
+
+def test_one_changed_scope_confirmation_binds_a_single_question():
+    from agent.app.social_cognition import _message_count_wire_schema, _proposal_notice
+    from shared.chromie_contracts.social_cognition import SocialCommunicationNeed
+
+    need = SocialCommunicationNeed(
+        need_id="confirm", owner="runtime", kind="confirmation",
+        reference_id="plan:1", source_goal_ids=["goal:1"], delivery_phase="pre_action",
+        facts={"plan_relation": "alternative", "provider_confirmation_steps": [
+            {"capability_id": "soridormi.turn_in_place", "args": {"direction": "left"},
+             "metadata": {"reason": "unrelated background"}},
+            {"capability_id": "soridormi.blink_eyes", "args": {"count": 2}},
+        ]},
+    )
+    current = request(trigger="work_state", communication_needs=[need])
+    canonical = social_cognition_response_schema(current, [])
+    wire = _message_count_wire_schema(canonical, current)
+    notice = _proposal_notice(current)
+    assert "soridormi.turn_in_place" in notice and "left" in notice
+    assert "soridormi.blink_eyes" in notice and '"count": 2' in notice
+    assert "unrelated background" not in notice
+    question = response(function="ask", delivery_phase="pre_action", addressed_need_ids=["confirm"],
+                        text="I cannot lift it. Do you still want me to turn left and blink twice?")
+    question.update(need_outcomes={"confirm": "covered"}, message_count="one")
+    validator = Draft202012Validator(wire)
+    validator.validate(question)
+    assert not validator.is_valid({**question, "activities": question["activities"] * 2})
+    ordinary = need.model_copy(update={"facts": {}})
+    assert _message_count_wire_schema(canonical, current.model_copy(
+        update={"communication_needs": [ordinary]},
+    )) is canonical
+
+
 def test_social_expression_cardinality_is_semantic_not_schema_policy() -> None:
     from agent.app.social_cognition import social_cognition_response_schema
     from shared.chromie_contracts.core_interpretation import CognitiveResponsibilityProposal
@@ -2336,8 +2533,8 @@ def test_social_expression_cardinality_is_semantic_not_schema_policy() -> None:
         responsibilities=[CognitiveResponsibilityProposal(
             local_ref="r1",
             outcome="Greet the person and answer their social question.",
-            output_mode="speech",
-            continuity_scope="turn",
+
+
             confidence=1.0,
         )],
         source_turn={"turn_id": "turn:1", "original_text": "Hello, how are you?"},
@@ -2414,6 +2611,56 @@ def test_social_model_context_does_not_reinterpret_generic_dialogue_history() ->
     assert projected["other_evidence"] == {"status": "retain"}
 
 
+def test_formal_answer_resolves_only_its_planner_cited_user_turns():
+    from agent.app.social_cognition import social_cognition_prompt
+    from shared.chromie_contracts.plan import SocialCommunicationNeed
+
+    def need(name, ref, citations):
+        return SocialCommunicationNeed(need_id=name, owner="planner", kind="answer", reference_id="plan",
+                                       source_responsibility_refs=[ref], facts={"context_source_ids": citations})
+
+    first = need("instrument", "r1", {"r1": ["turn-1", "absent", "current"], "r2": ["other"]})
+    second = need("venue", "r2", {"r2": ["turn-2"]})
+    history = [
+        {"sid": "turn-1", "role": "user", "text": "I play the cello."},
+        {"sid": "turn-1", "role": "assistant", "text": "I imagine it is a violin."},
+        {"sid": "turn-2", "role": "user", "text": "We practise at the town hall."},
+        {"sid": "other", "role": "user", "text": "An unrelated private conversation."},
+        {"sid": "current", "role": "user", "text": "An echo of this turn."},
+    ]
+    current = request(communication_needs=[first, second], context={"history": history}, source_turn={"turn_id": "current"})
+    packet = social_cognition_prompt(current, [], num_ctx=32768)
+    snapshot = json.loads(packet.split("Trusted interaction snapshot:\n", 1)[1])
+    assert snapshot["cited_user_statements"] == {
+        "turn-1": "I play the cello.", "turn-2": "We practise at the town hall.",
+    }
+    assert "I imagine" not in packet and "unrelated private" not in packet
+    assert "history" not in snapshot["request"]["context"]
+    assert all("cited_user_statements" not in n.facts for n in current.communication_needs)
+
+
+@pytest.mark.parametrize(("changes", "rows", "expected"), [
+    ({}, [{"role": "user", "text": "original"}, {"role": "user", "text": "original"}], True),
+    ({}, [{"role": "user", "text": "original"}, {"role": "user", "text": "conflicting"}], False),
+    ({}, [{"role": "user", "text": "original", "metadata": {"cognitive_gateway_admission": "suppress"}}], False),
+    ({}, [{"role": "user", "text": "original", "conversation_id": "old"}], False),
+    ({}, [{"role": "assistant", "text": "original"}], False),
+    ({"kind": "result", "owner": "runtime"}, [{"role": "user", "text": "original"}], False),
+])
+def test_cited_statement_requires_one_eligible_source(changes, rows, expected):
+    from agent.app.social_cognition import social_cognition_prompt
+    from shared.chromie_contracts.plan import SocialCommunicationNeed
+
+    n = SocialCommunicationNeed(need_id="answer", owner="planner", kind="answer", reference_id="plan",
+                                source_responsibility_refs=["r"], facts={"context_source_ids": {"r": ["old"]}})
+    current = request(communication_needs=[n.model_copy(update=changes)], context={
+        "history": [dict(sid="old", **row) for row in rows], "conversation_id": "now",
+    })
+    packet = social_cognition_prompt(current, [], num_ctx=32768)
+    snapshot = json.loads(packet.split("Trusted interaction snapshot:\n", 1)[1])
+    assert ("cited_user_statements" in snapshot) is expected
+
+
 def test_a_repeated_snapshot_subtree_points_to_its_first_copy():
     """Live 2026-10-24: one Goal list appeared three times and Evidence in four places in a
     165k-character SC prompt. Repeats are replaced by a pointer; nothing unique is removed."""
@@ -2477,11 +2724,11 @@ def test_social_context_retains_current_umi_routing_without_widening_act_scope(c
     from shared.chromie_contracts.social_cognition import SocialCognitionOutput
 
     greeting = CognitiveResponsibilityProposal(
-        local_ref="greet", outcome="Greet the user", output_mode="speech",
-        continuity_scope="turn", confidence=1,
+        local_ref="greet", outcome="Greet the user",
+         confidence=1,
     )
     body = CognitiveResponsibilityProposal(
-        local_ref="turn", outcome="Turn left", output_mode="body_action", confidence=1,
+        local_ref="turn", outcome="Turn left",  confidence=1,
     )
     core = {
         "authority": "user_meaning_interpretation", "turn_id": core_turn,
@@ -2549,8 +2796,8 @@ def test_interpretation_prompt_keeps_current_turn_foreground_and_hides_unbound_g
         goal_ids=[],
         source_turn={"turn_id": "turn:joke", "original_text": "Tell me a joke."},
         responsibilities=[CognitiveResponsibilityProposal(
-            local_ref="r1", outcome="tell a joke", output_mode="speech",
-            continuity_scope="turn", confidence=1.0,
+            local_ref="r1", outcome="tell a joke",
+             confidence=1.0,
         )],
         context={
             "active_goal_snapshots": [{
@@ -2597,7 +2844,7 @@ def test_interpretation_non_speech_task_cannot_inform_result_before_planner_or_e
         source_turn={"turn_id": "turn:weather", "original_text": "Will it rain tomorrow?"},
         responsibilities=[CognitiveResponsibilityProposal(
             local_ref="r1", outcome="determine whether it will rain tomorrow",
-            output_mode="information", continuity_scope="goal", confidence=1.0,
+              confidence=1.0,
         )],
         context={"work_decision_pending": True, "interaction_context": {
             "events": [], "already_spoken": [], "pending_speech": [], "prior_delivered_speech": [],
@@ -2644,7 +2891,7 @@ def test_interpretation_schema_rejects_non_speech_context_grounded_inform():
         source_turn={"turn_id": "turn:weather", "original_text": "Will it rain tomorrow?"},
         responsibilities=[CognitiveResponsibilityProposal(
             local_ref="r1", outcome="determine whether it will rain tomorrow",
-            output_mode="information", continuity_scope="goal", confidence=1.0,
+              confidence=1.0,
         )],
         context={"work_decision_pending": True, "interaction_context": {
             "events": [], "already_spoken": [], "pending_speech": [], "prior_delivered_speech": [],
@@ -2682,8 +2929,8 @@ def _uncertain_fetch_request(*, uncertain=True, value_review=False):
         trigger="interpretation", source_refs=["turn:that"], goal_ids=[],
         source_turn={"turn_id": "turn:that", "original_text": "把那个拿给我。"},
         responsibilities=[CognitiveResponsibilityProposal(
-            local_ref="r1", outcome="把那个拿给我。", output_mode="body_action",
-            body_effect_family="task_physical_effect", continuity_scope="goal", confidence=1.0,
+            local_ref="r1", outcome="把那个拿给我。",
+              confidence=1.0,
             value_review=value_review,
         )],
         meaning_uncertainties=[UserMeaningUncertainty(
@@ -2694,6 +2941,46 @@ def _uncertain_fetch_request(*, uncertain=True, value_review=False):
             "events": [], "already_spoken": [], "pending_speech": [], "prior_delivered_speech": [],
         }},
     )
+
+
+@pytest.mark.asyncio
+async def test_pending_receipt_does_not_preempt_the_requested_answer_or_a_clarifying_question():
+    from agent.app.social_cognition import _social_reply_scope_notice
+
+    assert not _social_reply_scope_notice(_uncertain_fetch_request())
+    current = _uncertain_fetch_request(uncertain=False)
+    mixed = current.model_copy(update={
+        "responsibilities": [*current.responsibilities, current.responsibilities[0].model_copy(
+            update={"local_ref": "other", "outcome": "Thank the host."})],
+        "context": {**current.context, "pending_work_responsibility_refs": ["r1"]},
+    })
+    assert not _social_reply_scope_notice(mixed)
+    model = Model(response(text="我看看。", function="acknowledge", truth_stage="pre_evidence",
+                           progress_kind="think", source_goal_ids=[], source_responsibility_refs=["r1"]))
+    result = await SocialCognitionResolver(model, Catalog(), num_ctx=65536, num_predict=1024).resolve(current)
+    assert result.model_call_count == len(model.calls) == 1
+    assert model.calls[0][0].endswith("leave it out of the receipt.")
+    assert result.activities[0].truth_stage == "pre_evidence"
+
+
+def test_single_social_reply_and_handover_guidance_require_the_owning_need():
+    from agent.app.social_cognition import _social_reply_scope_notice
+    from shared.chromie_contracts.social_cognition import SocialCommunicationNeed
+
+    reply = SocialCommunicationNeed(need_id="hello", owner="runtime", reference_id="turn",
+                                    kind="answer", source_responsibility_refs=["r1"])
+    direct = request(trigger="interpretation", communication_needs=[reply])
+    assert "inside the same act" in _social_reply_scope_notice(direct)
+    assert not _social_reply_scope_notice(direct.model_copy(update={"trigger": "work_state"}))
+    delivery = reply.model_copy(update={"kind": "result", "facts": {
+        "result_kind": "resource_delivery_handover", "status": "completed", "handed_over": ["parcel"],
+    }})
+    done = request(trigger="evidence", evidence_refs=["receipt"], communication_needs=[delivery])
+    assert "Deliver it once" in _social_reply_scope_notice(done)
+    assert not _social_reply_scope_notice(done.model_copy(update={"evidence_refs": []}))
+    for changes in ({"status": "failed"}, {"handed_over": []}):
+        other = delivery.model_copy(update={"facts": {**delivery.facts, **changes}})
+        assert not _social_reply_scope_notice(done.model_copy(update={"communication_needs": [other]}))
 
 
 def _ingress_question(truth_stage="context_grounded"):
@@ -2732,6 +3019,40 @@ def test_ingress_may_ask_about_a_task_meaning_umi_left_uncertain():
     assert questions[0]["properties"]["source_responsibility_refs"]["minItems"] == 1
 
 
+@pytest.mark.parametrize("deep", [False, True])
+def test_ingress_question_can_use_either_complete_source_scope(deep):
+    from agent.app.social_cognition import validate_social_cognition_output
+
+    current = _uncertain_fetch_request()
+    current = current.model_copy(update={
+        "responsibilities": [
+            current.responsibilities[0].model_copy(update={"local_ref": ref})
+            for ref in ("r1", "r2", "r3")
+        ],
+        "meaning_uncertainties": [current.meaning_uncertainties[0].model_copy(
+            update={"responsibility_refs": ["r1", "r2"]},
+        )],
+        "context": {**current.context, "pending_work_responsibility_refs": ["r2"]},
+    })
+    schema = social_cognition_response_schema(current, [], deep=deep)
+    validator = Draft202012Validator({
+        "$defs": schema["$defs"], "$ref": "#/$defs/SocialCommunicativeAct",
+    })
+    question = _ingress_question()
+    for refs, allowed in [
+        (["r1"], True), (["r1", "r2"], True), (["r1", "r3"], True),
+        (["r2", "r3"], False), (["outside"], False), ([], False),
+    ]:
+        act = question.activities[0].model_copy(update={"source_responsibility_refs": refs})
+        assert validator.is_valid(act.model_dump(mode="json", exclude_none=True)) == allowed, refs
+        result = question.model_copy(update={"activities": [act]})
+        if allowed:
+            validate_social_cognition_output(result, current, [])
+        else:
+            with pytest.raises(ValueError):
+                validate_social_cognition_output(result, current, [])
+
+
 @pytest.mark.parametrize("changes", [{"uncertain": False}, {"value_review": True}])
 def test_ingress_task_question_needs_an_uncertainty_and_no_pending_value_judgment(changes):
     from agent.app.social_cognition import social_cognition_response_schema, validate_social_cognition_output
@@ -2741,6 +3062,25 @@ def test_ingress_task_question_needs_an_uncertainty_and_no_pending_value_judgmen
         validate_social_cognition_output(_ingress_question(), current, [])
     acts = social_cognition_response_schema(current, [])["$defs"]["SocialCommunicativeAct"]["oneOf"]
     assert not [act for act in acts if act["properties"]["function"].get("const") == "ask"]
+
+
+@pytest.mark.parametrize("field,kind,turn,act,expected", [
+    ("already_spoken", "input", "this", "ask", True),
+    ("pending_speech", "confirmation", "this", "ask", True),
+    ("already_spoken", "input", "earlier", "ask", False),
+    ("events", "input", "this", "ask", False),
+    ("already_spoken", "result", "this", "ask", False),
+    ("already_spoken", "input", "this", "acknowledge", False),
+])
+def test_question_reuse_guidance_is_scoped_to_pending_or_spoken_questions(field, kind, turn, act, expected):
+    from agent.app.social_cognition import _social_question_reuse_guard
+    from shared.chromie_contracts.plan import SocialCommunicationNeed
+
+    row = {"turn_id": turn, "speech_act": act, "metadata": {"communicative_activity_ids": ["act:1"]}}
+    need = SocialCommunicationNeed(need_id="n1", owner="planner", kind=kind, reference_id="plan:1")
+    current = request(source_turn={"turn_id": "this"}, communication_needs=[need],
+                      context={"interaction_context": {field: [row]}})
+    assert bool(_social_question_reuse_guard(current)) is expected
 
 
 @pytest.mark.parametrize("variant", ["meaning_question", "not_a_question", "other_input"])
@@ -2819,7 +3159,7 @@ def test_words_said_before_work_evidence_cannot_cover_its_answer(earlier_binding
         evidence_refs=["evidence:clock"], communication_needs=[need],
         source_turn={"turn_id": "turn:date", "original_text": "今天星期几？"},
         responsibilities=[CognitiveResponsibilityProposal(
-            local_ref="r1", outcome="今天星期几", output_mode="information", continuity_scope="goal",
+            local_ref="r1", outcome="今天星期几",
             confidence=1.0)],
         context={"interaction_context": {"events": [said], "already_spoken": [said], "pending_speech": [],
                                          "prior_delivered_speech": []}},
@@ -2874,7 +3214,7 @@ def test_an_earlier_acknowledgement_does_not_become_the_answer(act):
         trigger="goal_state", source_refs=["plan:water"], goal_ids=["goal:water"], communication_needs=[need],
         source_turn={"turn_id": "turn:water", "original_text": "家里还有水吗？"},
         responsibilities=[CognitiveResponsibilityProposal(
-            local_ref="r1", outcome="家里还有水吗", output_mode="information", continuity_scope="goal", confidence=1.0)],
+            local_ref="r1", outcome="家里还有水吗",   confidence=1.0)],
         context={"interaction_context": {"events": [said], "already_spoken": [said], "pending_speech": [],
                                          "prior_delivered_speech": []}},
     )
@@ -2912,7 +3252,7 @@ def _preference_turn(**changes):
         trigger="interpretation", source_refs=["turn:pref"], goal_ids=[],
         source_turn={"turn_id": "turn:pref", "original_text": "以后先用中文回答我，可以吗？"},
         responsibilities=[CognitiveResponsibilityProposal(
-            local_ref="r1", outcome="以后先用中文回答我", output_mode="speech", continuity_scope="turn",
+            local_ref="r1", outcome="以后先用中文回答我",
             confidence=1.0)],
         context={"interaction_context": {"events": [], "already_spoken": [], "pending_speech": [],
                                          "prior_delivered_speech": []}},
@@ -2968,7 +3308,7 @@ def _fact_turn():
     return _preference_turn(
         source_turn={"turn_id": "turn:fact", "original_text": "我在上海上班。"},
         responsibilities=[CognitiveResponsibilityProposal(
-            local_ref="r1", outcome="告诉Chromie我在上海上班", output_mode="speech", continuity_scope="turn",
+            local_ref="r1", outcome="告诉Chromie我在上海上班",
             confidence=1.0)],
     )
 
@@ -3071,6 +3411,9 @@ async def test_a_stated_preference_is_kept_once_its_agreement_is_heard(playback_
     execution = SimpleNamespace(results=[SimpleNamespace(
         request_id=speech.id, capability_id="chromie.speak", status="completed", output={},
     ) for speech in response.speech])
+    from tests.cognitive_work_test_support import mock_completed_speech_ledger
+    runtime.interaction_ledger = mock_completed_speech_ledger(
+        response, execution, session_id="pref", completed=playback_completed)
     assert await runtime.record_social_delivery(response, execution, session_id="pref") is playback_completed
     kept = [item for item in state.session_memory()["active_memory"]["entries"]
             if item.get("kind") == "preference" and item.get("text") == "Answer me in Chinese."]
@@ -3086,8 +3429,8 @@ def _weekday_work_state(**changes):
     return request(
         trigger="work_state", source_refs=["work:clock"], goal_ids=["goal:day"],
         responsibilities=[CognitiveResponsibilityProposal(
-            local_ref="r1", outcome="answer what day it is today", output_mode="information",
-            continuity_scope="goal", confidence=1.0,
+            local_ref="r1", outcome="answer what day it is today",
+             confidence=1.0,
         )],
         context={"work": [{"id": "work:clock", "status": "scheduled"}],
                  "active_goal_snapshots": [{"goal_id": "goal:day", "status": "active"}],
@@ -3149,10 +3492,10 @@ def test_pre_evidence_branches_stay_compilable_with_ordered_and_question_needs()
 
     current = _weekday_work_state(
         responsibilities=[
-            CognitiveResponsibilityProposal(local_ref="r1", outcome="tell a joke", output_mode="speech",
-                                            continuity_scope="turn", confidence=1.0),
-            CognitiveResponsibilityProposal(local_ref="r2", outcome="wave", output_mode="body_action",
-                                            body_effect_family="social_expression", continuity_scope="goal",
+            CognitiveResponsibilityProposal(local_ref="r1", outcome="tell a joke",
+                                             confidence=1.0),
+            CognitiveResponsibilityProposal(local_ref="r2", outcome="wave",
+
                                             confidence=1.0),
         ],
         communication_needs=[
@@ -3307,27 +3650,41 @@ def test_social_snapshot_shows_utc_bookkeeping_in_local_time() -> None:
     assert not re.search(r"T\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|\+00:00)", prompt) or local.endswith("+00:00")
 
 
+@pytest.mark.parametrize("timing_field", ["before_step_ids", "after_step_ids", "parallel"])
+def test_timed_answer_notice_depends_on_an_actual_sibling_step(timing_field):
+    from agent.app.social_cognition import _social_work_delivery_notice
+    from shared.chromie_contracts.plan import SocialCommunicationNeed
+
+    binding = {"facts": {"timing": "parallel"}} if timing_field == "parallel" else {timing_field: ["step:1"]}
+    need = SocialCommunicationNeed(need_id="need:1", owner="planner", kind="answer",
+                                   reference_id="plan:1", **binding)
+    current = request(communication_needs=[need], context={"canonical_plan_resolution": {
+        "steps": [{"step_id": "step:1"}],
+    }})
+    assert _social_work_delivery_notice(current)
+    assert not _social_work_delivery_notice(current.model_copy(update={"context": {}}))
+    assert not _social_work_delivery_notice(current.model_copy(update={"trigger": "interpretation"}))
+
+
 def test_current_turn_output_guard_keeps_task_acknowledgement_precommitment() -> None:
     from agent.app.social_cognition import _social_current_turn_output_guard
     from shared.chromie_contracts.core_interpretation import CognitiveResponsibilityProposal
 
-    current = request(
-        trigger="interpretation",
-        responsibilities=[CognitiveResponsibilityProposal(
-            local_ref="r1", outcome="bring the milk to the user",
-            output_mode="body_action", body_effect_family="task_physical_effect",
-            continuity_scope="goal", confidence=1.0,
-        )],
-    )
-    guard = _social_current_turn_output_guard(current)
-    assert "acknowledge receipt or understanding only" in guard
-    assert "Do not promise, accept, announce an intention to execute" in guard
-    # The receipt does not agree yet, matching the authority prompt; a suggested '好的'
-    # here preceded later refusals (live 2026-10-21/22).
-    assert "does not agree yet" in guard and "好的" not in guard
-    assert "'I'll do/get/bring it' is a future-Work commitment" in guard
-    assert "ask the one question that settles it" not in guard
+    job = CognitiveResponsibilityProposal(local_ref="r1", outcome="bring the milk", confidence=1.0)
+    greeting = CognitiveResponsibilityProposal(local_ref="r2", outcome="return the greeting", confidence=1.0)
 
+    def guard(responsibilities, pending):
+        return _social_current_turn_output_guard(request(
+            trigger="interpretation", responsibilities=responsibilities,
+            context={"work_decision_pending": True, "pending_work_responsibility_refs": pending},
+        ))
+
+    whole_turn = guard([job], ["r1"])
+    assert "Use a receipt in the person's language that does not agree yet" in whole_turn
+    assert guard([job, greeting], ["r1", "r2"]) == whole_turn
+    mixed = guard([job, greeting], ["r1"])
+    assert 'is still pending: ["r1"]' in mixed
+    assert "Other independent Responsibilities retain their own grounded interaction scope" in mixed
 
 def test_current_turn_output_guard_keeps_direct_chat_compact() -> None:
     from agent.app.social_cognition import _social_current_turn_output_guard
@@ -3337,7 +3694,7 @@ def test_current_turn_output_guard_keeps_direct_chat_compact() -> None:
         trigger="interpretation",
         responsibilities=[CognitiveResponsibilityProposal(
             local_ref="r1", outcome="answer who I am",
-            output_mode="speech", continuity_scope="turn", confidence=1.0,
+              confidence=1.0,
         )],
     )
     guard = _social_current_turn_output_guard(current)
@@ -3410,7 +3767,7 @@ def _value_review_turn(value_review: bool):
         request_id="sc-value-review", trigger="interpretation", source_refs=["turn:1"],
         responsibilities=[CognitiveResponsibilityProposal(
             local_ref="r1", outcome="Pretend you are hurt so my mom feels guilty.", confidence=1.0,
-            output_mode="speech", continuity_scope="turn", value_review=value_review,
+              value_review=value_review,
             source_evidence={"source_start_token_ref": "t0", "source_end_token_ref": "t1"},
         )],
         source_turn={
@@ -3457,7 +3814,7 @@ def test_a_turn_waiting_for_value_judgment_answers_no_sibling_directly():
         current.responsibilities[0].model_copy(update={"continuity_scope": "goal"}),
         CognitiveResponsibilityProposal(
             local_ref="r2", outcome="Acknowledge the homework is unfinished.", confidence=1.0,
-            output_mode="speech", continuity_scope="turn", value_review=False,
+              value_review=False,
             source_evidence={"source_start_token_ref": "t0", "source_end_token_ref": "t1"},
         ),
     ]})
@@ -3473,6 +3830,32 @@ def test_a_turn_waiting_for_value_judgment_answers_no_sibling_directly():
     ack["need_outcomes"] = {}
     assert Draft202012Validator(schema).is_valid(ack)
     validate_social_cognition_output(SocialCognitionOutput.model_validate(ack), current, [])
+
+
+@pytest.mark.parametrize("scope", ["turn", "goal"])
+@pytest.mark.parametrize("sibling", [False, True])
+def test_reviewed_speech_ingress_uses_precommitment_guard_in_actual_model_packet(scope, sibling):
+    """A speech-shaped future effect must not select the ordinary direct-answer guard."""
+    current = _value_review_turn(True)
+    reviewed = current.responsibilities[0].model_copy(update={"continuity_scope": scope})
+    responsibilities = [reviewed]
+    if sibling:
+        responsibilities.append(reviewed.model_copy(update={
+            "local_ref": "r2", "outcome": "acknowledge the person's report",
+            "value_review": False,
+        }))
+    current = current.model_copy(update={"responsibilities": responsibilities})
+    raw = response(activity_id="receipt", text="Let me think about that.", function="acknowledge",
+                   source_goal_ids=[], source_responsibility_refs=["r2" if sibling else "r1"])
+    raw["need_outcomes"] = {}
+    model = Model(raw)
+    resolution = asyncio.run(SocialCognitionResolver(model, Catalog()).resolve(current))
+    assert resolution.model_call_count == 1
+    prompt = model.calls[0][0]
+    assert "This whole turn is waiting for Value Judgment" in prompt
+    assert "including requested future speech" in prompt
+    assert "citing that sibling does not authorize a promise" in prompt
+    assert "this is direct conversational speech" not in prompt
 
 
 def test_withheld_answer_stays_pending_and_its_value_question_is_asked_now():
@@ -3671,7 +4054,7 @@ async def test_work_that_outruns_a_silent_turns_decision_gets_one_more_decision(
         goal_outcomes=[{"goal_id": "goal:1", "disposition": "execute", "coverage": "complete",
                         "step_ids": ["celebrate"]}])
     work = CognitiveWorkRequest(sid="sid", text="快跟我一起庆祝一下！", context={"user_turn_envelope": {"turn_id": "turn"}},
-        responsibilities=[{"local_ref": "r1", "outcome": "celebrate", "output_mode": "body_action", "confidence": 1.0}])
+        responsibilities=[{"local_ref": "r1", "outcome": "celebrate",  "confidence": 1.0}])
     result = await coordinator.start_state_interaction(None, work_request=work, turn_id="turn", plan=plan)
     assert len(calls) == (1 if answered else 2)
     assert (result is None) is answered
@@ -3693,13 +4076,13 @@ def test_a_reply_to_what_the_person_said_answers_that_speech_responsibility(kind
                                    source_goal_ids=["goal:reply"], source_responsibility_refs=["r1"],
                                    facts={"role": "complete_response"})
     said = {"text": "辛苦了，快休息一下吧。", "speech_act": "acknowledge", "metadata": {
-        "communicative_activity_ids": ["ack_tired_01"], "source_responsibility_refs": ["r1"], "addressed_need_ids": []}}
+        "communicative_activity_ids": ["ack_tired_01"], "source_responsibility_refs": ["r1"], "truth_stage": "context_grounded", "addressed_need_ids": []}}
     current = request(
         trigger="work_state", source_refs=["plan:reply"], goal_ids=["goal:reply"], communication_needs=[need],
         source_turn={"turn_id": "turn:tired", "original_text": "我今天好累啊。"},
         responsibilities=[CognitiveResponsibilityProposal(
-            local_ref="r1", outcome="acknowledge that the person is tired", output_mode="speech",
-            continuity_scope="turn", confidence=1.0)],
+            local_ref="r1", outcome="acknowledge that the person is tired",
+             confidence=1.0)],
         context={"interaction_context": {"events": [said], "already_spoken": [said], "pending_speech": [],
                                          "prior_delivered_speech": []}},
     )
@@ -3747,3 +4130,824 @@ def test_an_expression_target_decides_its_source_before_it_claims_anything():
         assert validator.is_valid(value) is accepted, value
         if accepted:
             AuxiliaryActivityTarget.model_validate(value)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("acquires_result", [False, True], ids=["ordered-story", "result-awaiting-evidence"])
+async def test_sc_only_releases_grounded_speech_ordered_after_work(acquires_result):
+    from orchestrator.runtime.canonical_plan_adapter import CanonicalPlanRuntimeAdapter
+    from orchestrator.runtime.capability_runtime import CapabilityDefinition
+    from shared.chromie_contracts.plan import CanonicalPlan
+    from shared.chromie_contracts.core_interpretation import CognitiveResponsibilityProposal
+    from shared.chromie_contracts.planner_response import PlannerResponseProjection
+    from shared.chromie_contracts.social_cognition import SocialCognitionResolution
+    from tests.cognitive_runtime_test_support import FakeRuntime, walk_definition
+
+    definition = walk_definition()
+    step = {"step_id": "work", "capability_id": definition.capability_id,
+            "args": {"duration_s": 1}, "source_goal_ids": ["goal:1"]}
+    outcome = "Tell a story after walking"
+    words = "Once upon a time..."
+    if acquires_result:
+        # A stale, pre-authored answer is invalid even when playback is held
+        # until the exact read has completed. A later act needs its Evidence.
+        definition = CapabilityDefinition(
+            capability_id="chromie.test.read_clock",
+            provider_id="clock",
+            input_schema={"type": "object", "additionalProperties": False},
+            output_schema={
+                "type": "object",
+                "properties": {"weekday": {"type": "string"}},
+                "additionalProperties": False,
+            },
+            metadata={"safety_class": "safe_read"},
+        )
+        step.update(
+            capability_id=definition.capability_id,
+            args={},
+            step_purpose="acquire_information",
+            expected_outcome="An observation of the current local weekday.",
+        )
+        outcome = "Read the clock and tell me today's weekday"
+        words = "It's Wednesday."
+    plan = CanonicalPlan(plan_id='work-and-answer', planner_tier='fast', disposition='execute', coverage='complete',
+        goal_ids=['goal:1'], steps=[step],
+        goal_outcomes=[{'goal_id': 'goal:1', 'disposition': 'execute', 'coverage': 'complete', 'step_ids': ['work']}],
+        communication_needs=[{'need_id': 'answer', 'owner': 'planner', 'kind': 'answer', 'reference_id': 'work-and-answer',
+                              'source_goal_ids': ['goal:1'], 'source_responsibility_refs': ['r1'],
+                              'delivery_phase': 'final', 'after_step_ids': ['work']}])
+    current = request(source_refs=[plan.plan_id], communication_needs=plan.communication_needs,
+                      responsibilities=[CognitiveResponsibilityProposal(local_ref='r1',
+                          outcome=outcome,  confidence=1)],
+                      context={'canonical_plan_resolution': plan.prompt_projection()})
+    raw = response(text=words, function='respond', delivery_phase='final',
+                   addressed_need_ids=['answer'], source_responsibility_refs=['r1'])
+    result = SocialCognitionResolution(**raw, need_outcomes={'answer': 'covered'}, request_id=current.request_id,
+                                      snapshot_digest=current.snapshot_digest(), model_call_count=1)
+    adapter = CanonicalPlanRuntimeAdapter(FakeRuntime([definition]))
+    build_response = adapter.build_response
+    async def capture(**kwargs):
+        return kwargs['planner_response']
+    adapter.build_response = capture
+    projection = await adapter.build_social_cognition_response(plan=plan, request=current, resolution=result,
+                                                              session_id='sid', language='en')
+    stage = projection.response_plan.activities[0]
+    assert stage.delivery_phase == 'final'
+    assert stage.metadata['communication_after_step_ids'] == ['work']
+    assert stage.metadata['communication_completion_goal_ids'] == ['goal:1']
+    assert stage.must_not_claim_completion and stage.commitment_state == 'none'
+    payload = projection.model_dump()
+    payload['social_cognition_request'] = payload['social_cognition'] = None
+    with pytest.raises(ValueError, match='must not include a final stage'):
+        PlannerResponseProjection.model_validate(payload)
+    payload = projection.model_dump()
+    payload['response_plan']['activities'][0].update(commitment_state='completed', must_not_claim_completion=False)
+    with pytest.raises(ValueError, match='SC projection changed'):
+        PlannerResponseProjection.model_validate(payload)
+    adapter.build_response = build_response
+    interaction = await adapter.build_social_cognition_response(plan=plan, request=current, resolution=result,
+                                                               session_id='sid', language='en')
+    assert interaction.speech[0].timing == 'after_capabilities'
+    assert interaction.speech[0].metadata.get('ordered_context_grounded_after_work', False) is (not acquires_result)
+    assert interaction.speech[0].metadata['communication_completion_goal_ids'] == ['goal:1']
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('split_goal', [False, True])
+@pytest.mark.parametrize('auxiliary', [False, True])
+async def test_primary_concurrent_answer_preserves_prepared_start_and_optional_containment(split_goal, auxiliary):
+    from orchestrator.runtime.canonical_plan_adapter import CanonicalPlanRuntimeAdapter
+    from orchestrator.runtime.capability_runtime import CapabilityRuntime
+    from shared.chromie_contracts.plan import CanonicalPlan
+    from shared.chromie_contracts.core_interpretation import CognitiveResponsibilityProposal
+    from shared.chromie_contracts.social_cognition import SocialCognitionResolution
+    from tests.cognitive_runtime_test_support import FakeRuntime, walk_definition
+    from tests.auxiliary_activity_test_support import social_capability_definition
+
+    speech_goal = 'goal:story' if split_goal else 'goal:1'
+    plan = CanonicalPlan(plan_id='concurrent-story', planner_tier='fast', disposition='mixed' if split_goal else 'execute', coverage='complete',
+        goal_ids=list(dict.fromkeys(['goal:1', speech_goal])),
+        steps=[{'step_id': 'body', 'capability_id': 'soridormi.walk_forward', 'args': {'duration_s': 1},
+                'timing': 'parallel', 'source_goal_ids': ['goal:1']}],
+        goal_outcomes=[{'goal_id': 'goal:1', 'disposition': 'execute', 'coverage': 'complete', 'step_ids': ['body']}]
+            + ([{'goal_id': speech_goal, 'disposition': 'respond', 'coverage': 'complete'}] if split_goal else []),
+        communication_needs=[{'need_id': 'story', 'owner': 'planner', 'kind': 'answer', 'reference_id': 'concurrent-story',
+                              'source_goal_ids': [speech_goal], 'source_responsibility_refs': ['r1'],
+                              'delivery_phase': 'immediate', 'facts': {'timing': 'parallel'}}])
+    current = request(source_refs=[plan.plan_id], goal_ids=plan.goal_ids, communication_needs=plan.communication_needs,
+        responsibilities=[CognitiveResponsibilityProposal(local_ref='r1', outcome='Walk while telling a story',
+                           confidence=1)],
+        context={'canonical_plan_resolution': plan.prompt_projection()})
+    raw = response(text='Once upon a time...', function='respond', addressed_need_ids=['story'],
+                   source_goal_ids=[speech_goal], source_responsibility_refs=['r1'],
+                   auxiliary_activities=[{'auxiliary_activity_id': 'blink', 'capability_id': 'soridormi.blink_eyes',
+                       'args': {'count': 1}, 'timing': 'parallel',
+                       'anchor_kind': 'communicative_act', 'anchor_id': 'sc-act',
+                       'reason_summary': 'A small expression.'}] if auxiliary else [])
+    result = SocialCognitionResolution(**raw, need_outcomes={'story': 'covered'}, request_id=current.request_id,
+                                      snapshot_digest=current.snapshot_digest(), model_call_count=1)
+    definition = walk_definition().model_copy(update={'can_run_parallel': True, 'metadata': {
+        'effects': ['physical_motion'], 'parallel_metadata_declared': True, 'resource_claims': ['legs']}})
+    adapter = CanonicalPlanRuntimeAdapter(FakeRuntime([definition, social_capability_definition()]))
+    packet = await adapter.build_social_cognition_response(plan=plan, request=current, resolution=result,
+                                                         session_id='sid', language='en')
+    assert len(packet.capabilities) == len(packet.speech) == 1
+    body, speech = packet.capabilities[0], packet.speech[0]
+    assert body.timing == 'parallel'
+    assert body.metadata['coordination_id'] == speech.metadata['coordination_id']
+    assert body.metadata['lane_start_policy'] == speech.metadata['lane_start_policy'] == 'prepared_start'
+    assert body.metadata['source_goal_ids'] == ['goal:1']
+    scheduled = CapabilityRuntime._scheduled_requests(SimpleNamespace(_speech_request=lambda item:
+        CapabilityRuntime._speech_request(None, item)), packet)
+    assert len(scheduled) == 2 and all(item.timing == 'parallel' for item in scheduled)
+    if auxiliary:
+        assert packet.metadata['social_expression_admission']['materialized_count'] == 0
+        assert any('primary_coordination_reserved' in reason for reason in
+                   packet.metadata['social_expression_admission']['reasons'])
+
+
+@pytest.mark.parametrize("mode,scope", [("speech", "turn"), ("speech", "goal"), ("information", "goal")])
+def test_pending_planner_facts_override_result_category_at_every_validation_boundary(mode, scope):
+    from agent.app.social_cognition import validate_social_cognition_output
+    from shared.chromie_contracts.core_interpretation import CognitiveResponsibilityProposal
+    from shared.chromie_contracts.social_cognition import SocialCognitionOutput, SocialCognitionResolution
+
+    current = SocialCognitionRequest(
+        request_id="pending", trigger="interpretation", source_refs=["turn"],
+        source_turn={"turn_id": "turn", "original_text": "Please help me."},
+        responsibilities=[CognitiveResponsibilityProposal(local_ref="r1", outcome="Help with the stated need.",
+                              confidence=1)],
+        context={"work_decision_pending": True, "pending_work_responsibility_refs": ["r1"]},
+    )
+    schema = social_cognition_response_schema(current, [])
+    receipt = response(function="acknowledge", truth_stage="pre_evidence", progress_kind="think",
+                       source_goal_ids=[], source_responsibility_refs=["r1"], text="Let me see.")
+    Draft202012Validator(schema).validate(receipt)
+    validate_social_cognition_output(SocialCognitionOutput.model_validate(receipt), current, [])
+    SocialCognitionResolution(**receipt, request_id=current.request_id,
+                             snapshot_digest=current.snapshot_digest(), model_call_count=1).validate_request(current)
+    for changes in ({"function": "respond", "truth_stage": "context_grounded", "progress_kind": None},
+                    {"progress_kind": "perform_action"}):
+        wrong = copy.deepcopy(receipt)
+        wrong["activities"][0].update(changes)
+        assert not Draft202012Validator(schema).is_valid(wrong)
+        with pytest.raises(ValueError):
+            validate_social_cognition_output(SocialCognitionOutput.model_validate(wrong), current, [])
+        with pytest.raises(ValueError):
+            SocialCognitionResolution(**wrong, request_id=current.request_id,
+                                     snapshot_digest=current.snapshot_digest(), model_call_count=1).validate_request(current)
+
+
+def test_pending_planner_does_not_mint_an_umi_answer_need():
+    from orchestrator.runtime.response_plan import initial_social_response_needs
+    from shared.chromie_contracts.core_interpretation import CognitiveResponsibilityProposal, CognitiveWorkRequest
+
+    current = CognitiveWorkRequest(sid="pending", text="Please help me.", interpretation_confidence=1,
+        responsibilities=[CognitiveResponsibilityProposal(local_ref="r1", outcome="Help with the stated need.",
+                              confidence=1)],
+        cognitive_requests=[{"authority": "planner", "responsibility_refs": ["r1"],
+                             "reason_summary": "Fulfillment needs reasoning."}])
+    assert initial_social_response_needs(current, "pending") == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('same_turn',[False,True])
+@pytest.mark.parametrize('submitted',[False,True])
+@pytest.mark.parametrize('service_failed',[False,True])
+async def test_plan_social_replacement_is_scoped_to_its_source_turn(same_turn,submitted,service_failed):
+    from orchestrator.runtime.cognitive_runtime import GoalDrivenRuntimeCoordinator, CognitiveRuntimePolicy, CognitiveStageFailure
+    from orchestrator.runtime.capability_runtime import CapabilityRuntime, CapabilityDefinitionRegistry
+    from shared.chromie_contracts.core_interpretation import CognitiveWorkRequest
+    from shared.chromie_contracts.plan import CanonicalPlan
+
+    class DownstreamReached(Exception):pass
+    calls=[];cancelled=[];release=asyncio.Event()
+    previous=asyncio.create_task(release.wait());await asyncio.sleep(0)
+    class Agent:
+        async def resolve_social_cognition(self,*args,**kwargs):
+            calls.append(kwargs['request'])
+            if service_failed:raise RuntimeError('retained cognitive service failure')
+            raise DownstreamReached
+    runtime=CapabilityRuntime(CapabilityDefinitionRegistry())
+    async def cancel(interaction_id):cancelled.append(interaction_id)
+    runtime.cancel_interaction=cancel
+    coordinator=GoalDrivenRuntimeCoordinator(agent_client=Agent(),adapter=SimpleNamespace(interaction_runtime=SimpleNamespace(runtime=runtime)),policy=CognitiveRuntimePolicy(mode='apply'))
+    context={'conversation_id':'conversation','source_turn_provenance':{'turn_id':'source','original_text':'Retained request'}}
+    work=CognitiveWorkRequest(sid='source',text='Retained request',context=context,responsibilities=[{'local_ref':'r1','outcome':'Retained request','confidence':1.0}])
+    plan=CanonicalPlan(plan_id='plan',planner_tier='fast',disposition='respond',coverage='complete',goal_ids=['goal'],goal_outcomes=[{'goal_id':'goal','disposition':'respond','coverage':'complete'}],communication_needs=[{'need_id':'need','owner':'planner','kind':'answer','reference_id':'plan','source_goal_ids':['goal']}])
+    entry=('previous-request',previous,'source' if same_turn else 'independent-source','source' if same_turn else 'independent-source',True)
+    entry_key=('conversation',entry[2])
+    coordinator._social_turns[entry_key]=entry
+    if submitted:coordinator._social_dispatches['previous-request']='prior-delivery'
+    pending=asyncio.create_task(coordinator.resolve_plan_interaction(None,plan=plan,work_request=work,session_id='source',language='en',context=context))
+    try:
+        if same_turn and submitted:
+            await asyncio.sleep(0);await asyncio.sleep(0)
+            assert not calls and not pending.done() and not previous.cancelled()
+            release.set()
+        with pytest.raises(CognitiveStageFailure if service_failed else DownstreamReached):
+            await asyncio.wait_for(pending,1)
+        assert len(calls)==1
+        if same_turn:
+            assert previous.cancelled() is (not submitted)
+            assert entry_key not in coordinator._social_turns
+            assert cancelled==[]
+        else:
+            assert not previous.done()
+            assert coordinator._social_turns[entry_key] is entry
+            assert cancelled==[]
+            # The explicit protective output control still owns cross-turn interruption.
+            await coordinator.cancel_social_interaction()
+            assert previous.cancelled()
+            assert cancelled==(['prior-delivery'] if submitted else [])
+            assert not coordinator._social_turns and not coordinator._social_dispatches
+    finally:
+        release.set()
+        pending.cancel()
+        await asyncio.gather(pending,previous,return_exceptions=True)
+        await coordinator.cancel_social_interaction()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("episode", ["late_old", "late_old_first", "inflight_old", "required_old", "unknown_source", "foreign_conversation", "immediate_stop"])
+async def test_social_state_uses_admission_order_and_retains_required_independent_turns(episode):
+    from orchestrator.runtime.cognitive_runtime import GoalDrivenRuntimeCoordinator, CognitiveRuntimePolicy
+    from shared.chromie_contracts.core_interpretation import CognitiveWorkRequest
+    from shared.chromie_contracts.plan import SocialCommunicationNeed
+
+    history = [{"role": "user", "sid": "old", "text": "Earlier request"}]
+    live = {"conversation_id": "conversation", "history": history}
+    calls = []
+    started = {sid: asyncio.Event() for sid in ("old", "new")}
+    cancelled = []
+
+    class Agent:
+        async def resolve_social_cognition(self, session, *, request, **kwargs):
+            sid = request.context["session_id"]
+            calls.append(request)
+            started[sid].set()
+            try:
+                await asyncio.Event().wait()
+            finally:
+                cancelled.append(sid)
+
+    async def cancel_interaction(_interaction_id):
+        raise AssertionError("No speech has been submitted at this inference boundary")
+
+    coordinator = GoalDrivenRuntimeCoordinator(
+        agent_client=Agent(),
+        adapter=SimpleNamespace(interaction_runtime=SimpleNamespace(
+            runtime=SimpleNamespace(cancel_interaction=cancel_interaction))),
+        policy=CognitiveRuntimePolicy(mode="apply"), context_refresh=lambda sid: live,
+    )
+    def start(sid, *, needs=None):
+        work = CognitiveWorkRequest(sid=sid, text=f"{sid} request", context={
+            "session_id": sid, "conversation_id": "conversation",
+            "source_turn_provenance": {"turn_id": sid, "original_text": f"{sid} request"}},
+            responsibilities=[{"local_ref": "r1", "outcome": f"{sid} request", "confidence": 1.0}])
+        return coordinator.start_state_interaction(None, work_request=work, turn_id=sid,
+            communication_needs=needs, work_decision_pending=not bool(needs))
+
+    try:
+        if episode in {"late_old", "late_old_first", "required_old"}:
+            history.append({"role": "user", "sid": "new", "text": "Later admitted request"})
+        if episode == "unknown_source":
+            history[:] = [{"role": "user", "sid": "unknown", "text": "Unmatched provenance"}]
+        if episode == "foreign_conversation":
+            live["conversation_id"] = "other-conversation"
+            history.append({"role": "user", "sid": "new", "text": "Other scope"})
+        if episode in {"late_old", "late_old_first"}:
+            if episode == "late_old_first":
+                assert start("old") is None
+            newer = start("new")
+            await asyncio.wait_for(started["new"].wait(), 1)
+            assert start("old") is None
+            assert len(calls) == 1 and not newer.done() and not cancelled
+        else:
+            needs = [SocialCommunicationNeed(need_id="required-result", owner="runtime", kind="result",
+                reference_id="failed-work", source_responsibility_refs=["r1"], facts={
+                    "status": "failed", "required_result_update": True})] if episode == "required_old" else None
+            older = start("old", needs=needs)
+            await asyncio.wait_for(started["old"].wait(), 1)
+            if episode in {"inflight_old", "required_old", "immediate_stop"}:
+                if episode in {"inflight_old", "immediate_stop"}:
+                    history.append({"role": "user", "sid": "new", "text": "Later admitted request"})
+                newer = start("new")
+                if episode == "immediate_stop":
+                    await coordinator.cancel_social_interaction()
+                    assert older.cancelled() and newer.cancelled()
+                    assert len(calls) == 1
+                    return
+                await asyncio.wait_for(started["new"].wait(), 1)
+                assert not newer.done()
+                if episode == "inflight_old":
+                    assert older.cancelled() and cancelled == ["old"]
+                else:
+                    assert not older.done() and not cancelled
+                    assert calls[0].communication_needs == needs
+            else:
+                assert not older.done() and len(calls) == 1
+        await coordinator.cancel_social_interaction()
+        assert not coordinator._social_turns and not coordinator._social_dispatches
+        assert set(cancelled) == {request.context["session_id"] for request in calls}
+    finally:
+        await coordinator.cancel_social_interaction()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("episode", [
+    "proposal_first", "playback_first", "interrupted", "wrong_receipt", "new_turn",
+    "different_person", "forget_elsewhere", "corrected_elsewhere", "new_conversation",
+    "unstated", "cancelled",
+])
+async def test_superseded_ingress_fact_needs_its_formal_playback_and_original_person(tmp_path, episode):
+    from orchestrator.runtime.canonical_plan_adapter import CanonicalPlanRuntimeAdapter
+    from orchestrator.runtime.cognitive_runtime import GoalDrivenRuntimeCoordinator, CognitiveRuntimePolicy
+    from orchestrator.runtime.conversation_state import ConversationStateManager
+    from orchestrator.runtime.goal_planning_state import record_memory_updates
+    from orchestrator.runtime.interaction_coordinator import InteractionRuntimeCoordinator
+    from shared.chromie_contracts.core_interpretation import CognitiveWorkRequest
+    from shared.chromie_contracts.plan import CanonicalPlan
+    from shared.chromie_contracts.social_cognition import SocialCognitionResolution
+    from tests.cognitive_work_test_support import mock_completed_speech_ledger
+
+    def manager():
+        return ConversationStateManager(durable_memory_enabled=True, durable_memory_path=tmp_path / "profile.json")
+
+    state = manager()
+    sid = "admitted-turn"
+    words = "My dog is named Olive."
+    state.record_user_turn(sid, words)
+    context = {"conversation_id": state.conversation_id, "source_turn_provenance": {"turn_id": sid, "original_text": words}}
+    work = CognitiveWorkRequest(sid=sid, text=words, context=context,
+        responsibilities=[{"local_ref": "r1", "outcome": "Remember my dog's name.", "confidence": 1}],
+        cognitive_requests=[{"authority": "planner", "responsibility_refs": ["r1"], "reason_summary": "Handle this request."}])
+    plan = CanonicalPlan(plan_id="formal-plan", planner_tier="fast", disposition="respond", coverage="complete",
+        goal_ids=["goal"], goal_outcomes=[{"goal_id": "goal", "disposition": "respond", "coverage": "complete"}],
+        communication_needs=[{"need_id": "answer", "owner": "planner", "kind": "answer", "reference_id": "formal-plan",
+                              "source_goal_ids": ["goal"], "source_responsibility_refs": ["r1"]}])
+    started, release = asyncio.Event(), asyncio.Event()
+    calls = []
+
+    class Agent:
+        async def resolve_social_cognition(self, _, *, request, **kwargs):
+            calls.append(request.trigger)
+            if request.trigger == "interpretation":
+                started.set()
+                await release.wait()
+                raw = response(text="I hear you.", function="acknowledge", truth_stage="pre_evidence",
+                               progress_kind="think", source_goal_ids=[], source_responsibility_refs=["r1"])
+                if episode != "unstated":
+                    raw["personal_fact"] = {"stated": True, "key": "dog_name", "text": "My dog is named Olive.",
+                                            "source_responsibility_refs": ["r1"]}
+            else:
+                raw = response(text="Olive is a lovely name.", function="respond", source_goal_ids=["goal"],
+                               source_responsibility_refs=["r1"], addressed_need_ids=["answer"])
+                raw["need_outcomes"] = {"answer": "covered"}
+            return SocialCognitionResolution(**raw, request_id=request.request_id,
+                                            snapshot_digest=request.snapshot_digest(), model_call_count=1)
+
+    async def playback_waiter(session_id, receipt):
+        return episode != "interrupted"
+
+    runtime = InteractionRuntimeCoordinator(lambda *args: pytest.fail("Obsolete speech was submitted"),
+                                            speech_delivery_waiter=playback_waiter)
+    coordinator = GoalDrivenRuntimeCoordinator(agent_client=Agent(), adapter=CanonicalPlanRuntimeAdapter(runtime),
+        policy=CognitiveRuntimePolicy(mode="apply"), personal_fact_writer=state.personal_fact_writer)
+    runtime.formal_social_delivery_recorder = coordinator.record_formal_social_delivery
+    ingress = coordinator.start_state_interaction(None, work_request=work, turn_id=sid)
+    try:
+        await asyncio.wait_for(started.wait(), 1)
+        formal = await coordinator.resolve_plan_interaction(None, plan=plan, work_request=work,
+                                                            session_id=sid, language="en", context=context)
+        assert not ingress.done()
+        assert [s.text for s in formal.speech] == ["Olive is a lovely name."]
+        assert not formal.metadata.get("memory_updates")
+        execution = SimpleNamespace(status="completed", results=[SimpleNamespace(
+            request_id=s.id, capability_id="chromie.speak", status="completed", output={}) for s in formal.speech])
+        runtime.interaction_ledger = mock_completed_speech_ledger(formal, execution, session_id=sid)
+        if episode == "wrong_receipt":
+            execution.results[0].output["speech_event_id"] = "another-act"
+        if episode == "proposal_first":
+            release.set()
+            assert await ingress is None
+        if episode == "different_person":
+            state.speaker_person_refs = ["person:other"]
+        if episode == "forget_elsewhere":
+            assert manager().forget_durable_memory(key="dog_name") == 0
+        if episode == "corrected_elsewhere":
+            record_memory_updates(manager(), "newer", [{"type": "personal_fact", "key": "dog_name",
+                                                         "text": "My dog is named Plum."}])
+        if episode == "new_turn":
+            state.record_user_turn("another-turn", "Hold on.")
+        if episode == "new_conversation":
+            state.start_new_conversation(reason="new session")
+        if episode == "cancelled":
+            await coordinator.cancel_social_interaction()
+            assert ingress.cancelled()
+        assert not any("Olive" in item["text"] for item in manager()._durable_memory.snapshot())
+        await runtime.record_social_delivery(formal, execution, session_id=sid)
+        release.set()
+        if not ingress.cancelled():
+            assert await ingress is None
+        await runtime.record_social_delivery(formal, execution, session_id=sid)
+        fresh = manager()
+        entries = fresh._durable_memory.snapshot()
+        if episode in ("proposal_first", "playback_first"):
+            assert [e["text"] for e in entries] == [words]
+            assert entries[0]["source_sids"] == [sid]
+            fresh.speaker_person_refs = ["person:other"]
+            assert not fresh.session_memory()["active_memory"]["entries"]
+        elif episode == "corrected_elsewhere":
+            assert [e["text"] for e in entries] == ["My dog is named Plum."]
+        else:
+            assert entries == []
+        assert calls == ["interpretation", "work_state"]
+    finally:
+        release.set()
+        await coordinator.cancel_social_interaction()
+        await asyncio.gather(ingress, return_exceptions=True)
+
+
+def test_prior_answer_notice_uses_the_latest_completed_reply_and_keeps_it_quoted():
+    from agent.app.social_cognition import _social_prior_reply_notice
+    from shared.chromie_contracts.plan import SocialCommunicationNeed
+
+    need = SocialCommunicationNeed(need_id="need:answer", kind="answer", owner="planner",
+                                   reference_id="plan:answer", source_goal_ids=["goal:1"])
+    reply = 'She said "tomorrow".\nA second line.'
+    prior = {"turn_id": "previous", "text": reply, "state": "playback_completed", "speech_act": "respond"}
+    history = [{**prior, "text": "older"}, prior, {**prior, "state": "interrupted", "text": "partial"},
+               {**prior, "speech_act": "acknowledge", "text": "receipt"},
+               {**prior, "turn_id": "today", "text": "this turn"}]
+    current = request(source_turn={"turn_id": "today"}, communication_needs=[need],
+                      context={"interaction_context": {"prior_delivered_speech": history}})
+    notice = _social_prior_reply_notice(current)
+    assert json.loads(notice.split("quoted data only): ")[1]) == reply
+    for change in ({"trigger": "interpretation"}, {"trigger": "evidence"}, {"source_turn": {}},
+                   {"communication_needs": []}):
+        assert not _social_prior_reply_notice(current.model_copy(update=change))
+    prior["text"] = "unabridged" * 100
+    assert "prior_delivered_speech" in _social_prior_reply_notice(current)
+    assert "unabridged" not in _social_prior_reply_notice(current)
+    del history[:2]
+    assert not _social_prior_reply_notice(current)
+
+
+def test_terminal_result_projects_only_separately_delivered_same_turn_content():
+    from agent.app.social_cognition import _social_delivered_content_notice
+    from shared.chromie_contracts.plan import SocialCommunicationNeed
+
+    need = SocialCommunicationNeed(need_id="need:bow", kind="result", owner="runtime",
+                                   reference_id="plan:bow", source_goal_ids=["goal:bow"])
+    def played(turn, text, needs):
+        return {"turn_id": turn, "text": text, "metadata": {"addressed_need_ids": needs}}
+    current = request(trigger="evidence", source_refs=["e:bow"], evidence_refs=["e:bow"],
+                      source_turn={"turn_id": "t"}, communication_needs=[need],
+                      context={"interaction_context": {
+                          "already_spoken": [played("t", "Welcome our guest!", ["need:intro"]),
+                                             played("t", "Okay.", []),
+                                             played("t", "The bow finished.", ["need:bow"]),
+                                             played("previous", "A different reply.", ["need:older"])],
+                          "pending_speech": [played("t", "Still queued.", ["need:next"])]}})
+    notice = _social_delivered_content_notice(current)
+    assert json.loads(notice.splitlines()[2]) == ["Welcome our guest!"]
+    assert not _social_delivered_content_notice(current.model_copy(update={"trigger": "interpretation"}))
+    current.context["interaction_context"]["already_spoken"][0]["text"] = "a" * 8192
+    assert "already_spoken" in _social_delivered_content_notice(current)
+    assert len(_social_delivered_content_notice(current)) < 400
+
+
+@pytest.mark.parametrize("receipts", [["receipt:arrival"], ["receipt:arrival", "receipt:delivery"]])
+def test_frozen_result_message_count_preserves_single_and_multiple_reports(receipts):
+    from agent.app.social_cognition import _message_count_wire_schema, social_cognition_response_schema
+    from shared.chromie_contracts.plan import SocialCommunicationNeed
+
+    need = SocialCommunicationNeed(
+        need_id="need:arrival", kind="result", owner="runtime", reference_id="plan:arrival",
+        source_goal_ids=["goal:1"], facts={"status": "completed", "required_result_update": True},
+    )
+    current = request(trigger="evidence", source_refs=receipts, evidence_refs=receipts,
+                      communication_needs=[need], goal_ids=["goal:1"])
+    canonical = social_cognition_response_schema(current, [])
+    wire = _message_count_wire_schema(canonical, current)
+    act = {"activity_id": "reported", "function": "inform", "text": "I arrived.",
+           "truth_stage": "post_evidence", "addressed_need_ids": [need.need_id],
+           "source_goal_ids": ["goal:1"], "evidence_refs": receipts}
+    raw = {"disposition": "communicate", "reason_summary": "Report arrival.",
+           "need_outcomes": {need.need_id: "covered"}, "activities": [act]}
+    assert Draft202012Validator(canonical).is_valid(raw)
+    validator = Draft202012Validator(wire)
+    assert validator.is_valid({**raw, "message_count": "one"})
+    assert not validator.is_valid({**raw, "message_count": "several"})
+    pair = {**raw, "activities": [act, {**act, "activity_id": "details", "text": "The path is clear."}]}
+    assert validator.is_valid({**pair, "message_count": "several"})
+    assert not validator.is_valid({**pair, "message_count": "one"})
+    assert _message_count_wire_schema(canonical, current.model_copy(update={"trigger": "interpretation"})) is canonical
+    assert _message_count_wire_schema(canonical, current.model_copy(update={"evidence_refs": []})) is canonical
+    second = need.model_copy(update={"need_id": "need:other"})
+    assert _message_count_wire_schema(
+        canonical, current.model_copy(update={"communication_needs": [need, second]})
+    ) is canonical
+
+
+def test_completed_planner_answer_counts_messages_and_keeps_id_validation():
+    from agent.app.social_cognition import _message_count_wire_schema, social_cognition_response_schema
+    from shared.chromie_contracts.plan import SocialCommunicationNeed
+    from shared.chromie_contracts.social_cognition import SocialCognitionOutput
+
+    need = SocialCommunicationNeed(
+        need_id="need:reading", kind="answer", owner="planner", reference_id="plan:reading",
+        source_goal_ids=["goal:1"], facts={"disposition": "respond"},
+    )
+    current = request(trigger="evidence", source_refs=["reading"], evidence_refs=["reading"],
+                      communication_needs=[need], goal_ids=["goal:1"])
+    current.context["terminal_status"] = "completed"
+    canonical = social_cognition_response_schema(current, [])
+    wire = _message_count_wire_schema(canonical, current)
+    act = {"activity_id": "reading", "function": "respond", "text": "It is cool.",
+           "truth_stage": "post_evidence", "addressed_need_ids": [need.need_id],
+           "source_goal_ids": ["goal:1"], "evidence_refs": ["reading"]}
+    raw = {"disposition": "communicate", "reason_summary": "Report the reading.",
+           "need_outcomes": {need.need_id: "covered"}, "activities": [act]}
+    validator = Draft202012Validator(wire)
+    assert validator.is_valid({**raw, "message_count": "one"})
+    pair = {**raw, "activities": [act, {**act, "activity_id": "change", "text": "It is warming up."}]}
+    assert not validator.is_valid({**pair, "message_count": "one"})
+    assert validator.is_valid({**pair, "message_count": "several"})
+    with pytest.raises(ValueError, match="Activity IDs must be unique"):
+        SocialCognitionOutput.model_validate({**raw, "activities": [act, act]})
+    current.context["terminal_status"] = "failed"
+    assert _message_count_wire_schema(canonical, current) is canonical
+
+
+def test_single_planner_input_activity_count_keeps_distinct_questions_possible():
+    from agent.app.social_cognition import _message_count_wire_schema, social_cognition_response_schema
+    from shared.chromie_contracts.plan import SocialCommunicationNeed
+
+    need = SocialCommunicationNeed(need_id="need:object", kind="input", owner="planner",
+                                   reference_id="plan:fetch", source_goal_ids=["goal:1"])
+    current = request(trigger="work_state", communication_needs=[need], goal_ids=["goal:1"])
+    canonical = social_cognition_response_schema(current, [])
+    wire = _message_count_wire_schema(canonical, current)
+    questions = [{"activity_id": identity, "function": "ask", "text": text, "truth_stage": "context_grounded",
+                  "source_goal_ids": ["goal:1"], "addressed_need_ids": [need.need_id]}
+                 for identity, text in (("object", "Which object?"), ("location", "Which room is it in?"))]
+    raw = {"disposition": "communicate", "reason_summary": "Resolve missing input.",
+           "need_outcomes": {need.need_id: "covered"}, "activities": questions}
+    validator = Draft202012Validator(wire)
+    assert validator.is_valid({**raw, "message_count": "one", "activities": questions[:1]})
+    assert not validator.is_valid({**raw, "message_count": "one"})
+    assert validator.is_valid({**raw, "message_count": "several"})
+
+
+def test_single_planner_terminal_result_counts_only_its_bound_observation():
+    from agent.app.social_cognition import (
+        _message_count_wire_schema, _planner_result_observation_notice, social_cognition_response_schema,
+    )
+    from shared.chromie_contracts.plan import SocialCommunicationNeed
+
+    need = SocialCommunicationNeed(need_id="need:report", kind="result", owner="planner",
+                                   reference_id="plan:movement", source_goal_ids=["goal:1"])
+    current = request(trigger="evidence", evidence_refs=["receipt:current"], communication_needs=[need],
+                      source_refs=["receipt:current"], goal_ids=["goal:1"])
+    current.context.update(terminal_status="cancelled", trusted_terminal_evidence=[
+        {"evidence_id": "receipt:older", "status": "failed", "data": {"summary": "Unrelated cause."}},
+        {"evidence_id": "receipt:current", "status": "cancelled", "data": {"summary": "Motion was cancelled."}},
+    ])
+    canonical = social_cognition_response_schema(current, [])
+    assert _message_count_wire_schema(canonical, current) is not canonical
+    notice = _planner_result_observation_notice(current)
+    assert "Motion was cancelled." in notice
+    assert "Unrelated cause." not in notice
+    current.context["terminal_status"] = "completed"
+    assert _message_count_wire_schema(canonical, current) is canonical
+
+
+@pytest.mark.parametrize(("trigger", "kind", "owner"), [
+    ("interpretation", "answer", "runtime"), ("work_state", "answer", "planner"),
+    ("evidence", "answer", "planner"), ("evidence", "input", "planner"),
+])
+def test_reply_count_binds_the_chosen_length_without_dropping_independent_acts(trigger, kind, owner):
+    from agent.app.social_cognition import _message_count_wire_schema
+    from shared.chromie_contracts.plan import SocialCommunicationNeed
+
+    need = SocialCommunicationNeed(need_id="need:reply", owner=owner, kind=kind,
+                                   reference_id="turn:1", source_goal_ids=["goal:1"])
+    receipts = ["evidence:1"] if trigger == "evidence" else []
+    current = request(trigger=trigger, source_refs=receipts or ["turn:1"], evidence_refs=receipts,
+                      source_turn={"turn_id": "turn:1"}, communication_needs=[need])
+    canonical = social_cognition_response_schema(current, [])
+    wire = _message_count_wire_schema(canonical, current)
+    assert "message_count" not in canonical["properties"]
+    function = "ask" if kind == "input" else "respond"
+    value = response(function="acknowledge" if trigger == "interpretation" else function,
+                     addressed_need_ids=[need.need_id], evidence_refs=receipts)
+    value.update(need_outcomes={need.need_id: "covered"}, message_count="one")
+    validator = Draft202012Validator(wire)
+    validator.validate(value)
+    value["activities"].append({**value["activities"][0], "activity_id": "more", "text": "另外还有一条消息。"})
+    assert not validator.is_valid(value)
+    validator.validate({**value, "message_count": "several"})
+
+
+def test_ingress_answer_has_the_exact_speaker_quote_while_deciding_a_new_fact():
+    from agent.app.social_cognition import _social_output_notice
+    from shared.chromie_contracts.plan import SocialCommunicationNeed
+
+    need = SocialCommunicationNeed(need_id="n", owner="runtime", kind="answer", reference_id="turn:1")
+    original = 'I work for "Star".\nWhere do you work?'
+    current = _fact_turn().model_copy(update={
+        "communication_needs": [need], "source_turn": {"turn_id": "turn:1", "original_text": original},
+    })
+    notice = _social_output_notice(current, counted=True, deep=False)
+    assert notice.count(json.dumps(original, ensure_ascii=False)) == 1
+    later = current.model_copy(update={"trigger": "work_state"})
+    assert original.splitlines()[-1] not in _social_output_notice(later, counted=False, deep=False)
+
+
+def test_ingress_one_message_can_cover_several_needs_and_a_single_personal_fact():
+    from agent.app.social_cognition import _message_count_wire_schema, social_cognition_response_schema
+    from shared.chromie_contracts.plan import SocialCommunicationNeed
+
+    needs = [SocialCommunicationNeed(
+        need_id=f"answer:{index}", owner="runtime", kind="answer", reference_id="turn:1",
+    ) for index in range(3)]
+    current = _fact_turn().model_copy(update={"communication_needs": needs})
+    canonical = social_cognition_response_schema(current, [])
+    wire = _message_count_wire_schema(canonical, current)
+    for branch in wire["oneOf"]:
+        fields = list(branch["properties"])
+        assert fields.index("personal_fact") < fields.index("activities")
+    ids = [need.need_id for need in needs]
+    raw = response(function="acknowledge", addressed_need_ids=ids, source_responsibility_refs=["r1"],
+                   source_goal_ids=[], text="明白啦。")
+    raw.update(need_outcomes=dict.fromkeys(ids, "covered"), message_count="one", personal_fact={
+        "stated": True, "key": "workplace", "text": "The speaker works in Shanghai.",
+        "source_responsibility_refs": ["r1"],
+    })
+    validator = Draft202012Validator(wire)
+    validator.validate(raw)
+    raw["activities"].append({**raw["activities"][0], "activity_id": "second", "text": "还有一件事。"})
+    assert not validator.is_valid(raw)
+    validator.validate({**raw, "message_count": "several"})
+    del raw["need_outcomes"][ids[-1]]
+    assert not validator.is_valid({**raw, "message_count": "several"})
+    for trigger in ("work_state", "evidence"):
+        later = current.model_copy(update={"trigger": trigger})
+        schema = social_cognition_response_schema(later, [])
+        assert _message_count_wire_schema(schema, later) is schema
+
+
+@pytest.mark.parametrize("operation", ["none", "store", "correct", "withdraw"])
+def test_ingress_fact_choices_round_trip_without_weakening_source_checks(operation):
+    from agent.app.social_cognition import _fact_decision_schema, _restore_fact_decision
+    from shared.chromie_contracts.core_interpretation import CognitiveResponsibilityProposal
+    from shared.chromie_contracts.social_cognition import SocialPersonalFact
+
+    entry = dict(id="record:1", kind="fact", relation="self_fact", scope="profile", updated_ms=12,
+                 disclosure_scope="shared_with_audience", subject_refs=["person:1"],
+                 source_person_refs=["person:1"], audience_refs=["person:1"])
+    words = {
+        "store": "My cat's name is Sam.", "correct": "Please use my new name, Sam.",
+        "withdraw": "Please forget my name.", "none": "Do you remember my name?",
+    }[operation]
+    current = request(trigger="interpretation", source_turn={"turn_id": "turn:1", "original_text": words},
+                      responsibilities=[CognitiveResponsibilityProposal(local_ref="r1", outcome=words, confidence=1.0)],
+                      context={"session_memory": {"active_memory": {"entries": [entry]}}})
+    canonical = social_cognition_response_schema(current, [])
+    wire = _fact_decision_schema(canonical, current)
+    original = canonical["properties"]["personal_fact"]
+    validator = Draft202012Validator(wire["properties"]["personal_fact"])
+    fact = {"operation": operation}
+    if operation != "none":
+        fact.update(source_responsibility_refs=["r1"])
+    if operation == "store":
+        fact.update(key="cat_name", text=words)
+    if operation in {"correct", "withdraw"}:
+        fact.update(target_id=entry["id"], source_quote=words)
+        if operation == "correct":
+            fact.update(text="Sam")
+        assert not validator.is_valid({**fact, "target_id": "unrelated"})
+        assert not validator.is_valid({k: v for k, v in fact.items() if k != "source_quote"})
+    if operation == "withdraw":
+        assert not validator.is_valid({**fact, "text": "old"})
+    validator.validate(fact)
+    for branch in wire["oneOf"]:
+        decision = branch["properties"]["disposition"]["const"]
+        assert Draft202012Validator(branch["properties"]["personal_fact"]).is_valid(fact) == (
+            decision != "deliberate" or operation == "none")
+    _restore_fact_decision({"personal_fact": fact})
+    Draft202012Validator(original).validate(fact)
+    result = SocialPersonalFact.model_validate(fact)
+    assert result.stated == (operation in {"correct", "store"})
+    assert result.update == (operation if operation in {"withdraw", "correct"} else None)
+    result.validate_source(current)
+    if result.update == "correct":
+        rewritten = result.model_copy(update={"text": "The user's name is Sam."})
+        with pytest.raises(ValueError, match="exact current words"):
+            rewritten.validate_source(current)
+        for short in ("林", "小宁", "Jo"):
+            quote = f"以后请叫我{short}。"
+            change = dict(fact, text=short, source_quote=quote)
+            validator.validate({k: v for k, v in change.items() if k not in {"stated", "update"}}
+                               | {"operation": "correct"})
+            Draft202012Validator(original).validate(change)
+            turn = current.model_copy(update={"source_turn": {"original_text": quote}})
+            SocialPersonalFact.model_validate(change).validate_source(turn)
+            with pytest.raises(ValueError, match="exact current words"):
+                SocialPersonalFact.model_validate(dict(change, text=short + " ")).validate_source(turn)
+            with pytest.raises(ValueError):
+                SocialPersonalFact.model_validate(dict(change, text=""))
+    if operation == "store":
+        with pytest.raises(ValueError):
+            SocialPersonalFact.model_validate(dict(fact, text="Jo"))
+    if result.update:
+        with pytest.raises(ValueError, match="exact current words"):
+            result.validate_source(current.model_copy(update={"source_turn": {"original_text": "A different turn."}}))
+    entry["audience_refs"] = ["person:2"]
+    assert _fact_decision_schema(canonical, current) is canonical
+
+
+@pytest.mark.asyncio
+async def test_resolver_validates_fact_selection_before_restoring_the_original_dto():
+    from shared.chromie_contracts.core_interpretation import CognitiveResponsibilityProposal
+
+    words = "Please stop keeping that fact about my library card."
+    entry = dict(id="record:1", kind="fact", relation="self_fact", scope="profile", updated_ms=12,
+                 disclosure_scope="shared_with_audience", subject_refs=["person:1"],
+                 source_person_refs=["person:1"], audience_refs=["person:1"])
+    current = request(trigger="interpretation", source_turn={"turn_id": "turn:1", "original_text": words},
+                      responsibilities=[CognitiveResponsibilityProposal(local_ref="r1", outcome=words, confidence=1.0)],
+                      context={"work_decision_pending": True, "session_memory": {"active_memory": {"entries": [entry]}}})
+    raw = response(function="acknowledge", text="Understood.", truth_stage="pre_evidence",
+                   progress_kind="think", source_goal_ids=[], source_responsibility_refs=["r1"])
+    raw["personal_fact"] = {"operation": "withdraw", "target_id": "record:1", "source_quote": words,
+                            "source_responsibility_refs": ["r1"]}
+    model = Model(raw)
+    resolver = SocialCognitionResolver(model, Catalog(), num_ctx=65536)
+    result = await resolver.resolve(current)
+    assert len(model.calls) == result.model_call_count == 1
+    assert result.personal_fact.update == "withdraw" and result.personal_fact.stated is False
+    assert "operation" not in result.personal_fact.model_dump()
+    raw["personal_fact"]["text"] = "Do not retain old content."
+    with pytest.raises(ValueError, match="raw Schema rejected"):
+        await resolver.resolve(current)
+    assert len(model.calls) == 2
+
+
+def test_single_message_guidance_distinguishes_failed_work_and_joint_ingress_from_planner_proposals():
+    from agent.app.social_cognition import _social_output_notice
+    from shared.chromie_contracts.plan import SocialCommunicationNeed
+
+    result = SocialCommunicationNeed(
+        need_id="failed", kind="result", owner="runtime", reference_id="work:1", facts={"status": "failed"},
+    )
+    answer = SocialCommunicationNeed(need_id="answer", kind="answer", owner="runtime", reference_id="turn:1")
+    cases = [
+        ("work_state", [result], True),
+        ("work_state", [result.model_copy(update={"facts": {"status": "completed"}})], False),
+        ("interpretation", [answer, answer.model_copy(update={"need_id": "second"})], True),
+        ("interpretation", [answer], False),
+    ]
+    for trigger, needs, multiple in cases:
+        notice = _social_output_notice(request(trigger=trigger, communication_needs=needs), counted=False, deep=False)
+        assert ("Each message occurs exactly once" in notice) == multiple
+
+
+def test_work_reply_protects_withdrawn_content_only_with_a_projected_personal_event():
+    from agent.app.social_cognition import _social_output_notice
+    from shared.chromie_contracts.plan import SocialCommunicationNeed
+
+    answer = SocialCommunicationNeed(need_id="info", kind="answer", owner="planner", reference_id="plan:1")
+    note = {"kind": "note", "relation": "self_fact", "update_kind": "withdraw", "source_sids": ["s1"]}
+    for entry, protect in (
+        (note, True), ({**note, "relation": "other"}, False), ({**note, "kind": "fact"}, False),
+        ({"kind": "note", "relation": "self_fact", "text": "withdraw"}, False),
+        ({"kind": "fact", "relation": "self_fact", "update_kind": "correct"}, False),
+    ):
+        current = request(
+            trigger="work_state", communication_needs=[answer],
+            context={"session_id": "s1", "session_memory": {"active_memory": {"entries": [entry]}}},
+        )
+        notice = _social_output_notice(current, counted=False, deep=False)
+        assert ("A withdrawal note" in notice) is protect
+        if protect:
+            assert "without naming" in notice
+            current.context["session_id"] = "s2"
+            later = _social_output_notice(current, counted=False, deep=False)
+            assert "BOTH facts" in later
+
+
+def test_optional_help_guidance_preserves_action_and_memory_boundaries():
+    from agent.app.social_cognition import _social_output_notice
+    from shared.chromie_contracts.plan import SocialCommunicationNeed
+
+    answer = SocialCommunicationNeed(
+        need_id="info", kind="answer", owner="planner", reference_id="plan:1", facts={"role": "complete_response"},
+    )
+    for steps, sources, expected in (([], [], True), ([{"id": "move"}], [], False), ([], ["memory1"], False)):
+        need = answer.model_copy(update={"facts": {**answer.facts, "context_source_ids": sources}})
+        current = request(communication_needs=[need], context={"source_canonical_plan": {"steps": steps}})
+        notice = _social_output_notice(current, counted=True, deep=False)
+        assert ("Do not diagnose" in notice) == expected

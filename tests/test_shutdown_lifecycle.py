@@ -3,9 +3,10 @@ from __future__ import annotations
 import asyncio
 import types
 import unittest
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 from orchestrator.orchestrator import VoiceAssistant
+from orchestrator.runtime.long_running_social_skill import LongRunningSocialSkill
 from orchestrator.runtime.shutdown_lifecycle import shutdown_voice_assistant
 from tests.voice_assistant_test_support import bare_voice_assistant
 
@@ -62,6 +63,9 @@ class ShutdownLifecycleTests(unittest.IsolatedAsyncioTestCase):
             close=lambda: audio_closed.append(True)
         )
         assistant.sessions = None
+        skill = LongRunningSocialSkill(invoker=None)
+        assistant.interaction_runtime = types.SimpleNamespace(long_running_social_skill=skill)
+        skill.shutdown = AsyncMock()
         output_closed: list[bool] = []
 
         owned_tasks = {
@@ -80,6 +84,7 @@ class ShutdownLifecycleTests(unittest.IsolatedAsyncioTestCase):
         }
 
         async def close_output_stream() -> None:
+            skill.shutdown.assert_awaited_once()
             output_closed.append(True)
 
         await shutdown_voice_assistant(

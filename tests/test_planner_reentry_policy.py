@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import copy
+from datetime import datetime, timezone
 
 import pytest
 
@@ -34,7 +35,9 @@ from shared.chromie_contracts.core_interpretation import (
     CognitiveWorkRequest,
     PlannerReentryScope,
 )
-from shared.chromie_contracts.execution_outcome import ExecutionEvidence
+from shared.chromie_contracts.execution_outcome import (
+    ClaimQualification, ExecutionEvidence, ModelObservation,
+)
 from shared.chromie_contracts.interaction import InteractionResponse
 from shared.chromie_contracts.plan import CanonicalPlan
 from shared.chromie_contracts.tool_result import (
@@ -72,13 +75,13 @@ def _response(*, include_interpretation: bool = True) -> InteractionResponse:
                 {
                     "local_ref": "responsibility-a",
                     "outcome": "Obtain the first requested result.",
-                    "output_mode": "information",
+
                     "confidence": 1.0,
                 },
                 {
                     "local_ref": "responsibility-b",
                     "outcome": "Obtain the second requested result.",
-                    "output_mode": "information",
+
                     "confidence": 1.0,
                 },
             ]
@@ -138,6 +141,32 @@ def test_successful_result_waits_for_aggregate_closure_and_postconditions() -> N
         assert not terminal_result_waits_for_batch_closure(
             source_capability_count=1, status=status,
         )
+
+
+@pytest.mark.parametrize("observation_status", [None, "available", "schema_unavailable"])
+@pytest.mark.parametrize("qualification_status", [None, "established", "unknown", "insufficient", "contradicted"])
+def test_only_a_fully_qualified_result_can_reenter_before_unrelated_work(
+    observation_status, qualification_status,
+):
+    evidence = _evidence()
+    observation = None if observation_status is None else ModelObservation(
+        status=observation_status, schema_validated=observation_status == "available",
+        output_sha256="a" * 64, output_size_bytes=0,
+    )
+    qualification = None if qualification_status is None else ClaimQualification(
+        claim="The requested result is established.", status=qualification_status,
+        policy_sha256="b" * 64, evidence_ids=[evidence.evidence_id],
+        evaluated_at=datetime.now(timezone.utc),
+        satisfied_group_index=0 if qualification_status == "established" else None,
+    )
+    evidence = evidence.model_copy(update={
+        "observation": observation, "completion_qualification": qualification,
+        "metadata": {"completion_qualification_required": True},
+    })
+    expected_wait = not (observation_status == "available" and qualification_status == "established")
+    assert terminal_result_waits_for_batch_closure(
+        source_capability_count=2, status="completed", evidence=evidence,
+    ) is expected_wait
 
 
 def test_typed_reentry_scope_bounds_full_association_to_affected_goals() -> None:
@@ -301,7 +330,7 @@ def test_fast_fail_safe_cannot_widen_typed_reentry_scope() -> None:
             {
                 "local_ref": "blink",
                 "outcome": "blink once",
-                "output_mode": "body_action",
+
                 "confidence": 1.0,
             }
         ],
@@ -375,7 +404,7 @@ def test_one_unbound_responsibility_does_not_cover_multiple_goals() -> None:
             {
                 "local_ref": "responsibility-a",
                 "outcome": "Obtain one requested result.",
-                "output_mode": "information",
+
                 "relationship": "new",
                 "confidence": 1.0,
             }
@@ -483,7 +512,7 @@ def test_work_request_rejects_unverified_source_projection() -> None:
             {
                 "local_ref": "r1",
                 "outcome": "scoped responsibility",
-                "output_mode": "information",
+
                 "confidence": 1.0,
             }
         ],
@@ -635,8 +664,8 @@ def test_planner_reentry_prompt_does_not_expose_old_plan_envelope_as_template() 
         responsibilities=[{
             "local_ref": "r1",
             "outcome": "the weather today in chongqing",
-            "output_mode": "information",
-            "continuity_scope": "goal",
+
+
             "confidence": 1.0,
         }],
         interpretation_confidence=1.0,
@@ -912,8 +941,8 @@ def test_fast_evidence_reentry_prompt_is_bounded_and_has_no_old_output_template(
         responsibilities=[{
             "local_ref": "r1",
             "outcome": "the weather today in Chongqing",
-            "output_mode": "information",
-            "continuity_scope": "goal",
+
+
             "confidence": 1.0,
         }],
         interpretation_confidence=1.0,
@@ -989,6 +1018,25 @@ def test_fast_evidence_reentry_prompt_is_bounded_and_has_no_old_output_template(
     assert '"planned_satisfaction"' not in facts
     assert '"goal_satisfaction"' not in facts
     assert '"respond"' not in facts
+
+    from agent.app.agent_skills.disclosure import build_agent_skill_selection_request
+
+    request.context["recent_goal_snapshots"] = [
+        {"goal_id": "other", "description": "an unrelated resource"},
+        {"goal_id": "goal-weather", "description": "the weather today in Chongqing"},
+    ]
+    selection = build_agent_skill_selection_request(request, agent_role="fast_planner")
+    assert [item.goal_id for item in selection.goals] == ["goal-weather"]
+    request.context["agent_skill_disclosure"] = {
+        "agent_role": "fast_planner",
+        "projections": [{"content": "method-only guidance", "relevant_goal_ids": ["goal-weather"]}],
+    }
+    disclosed = str(fast_evidence_reentry_prompt(
+        request, [], goal_context=goal_context, allow_new_work=False
+    ))
+    method, fresh = disclosed.split("Trusted post-execution facts JSON:", 1)
+    assert "method-only guidance" in method
+    assert fresh == facts
 
 
 def test_reentry_new_work_purpose_is_its_providers() -> None:

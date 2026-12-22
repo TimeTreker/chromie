@@ -28,6 +28,7 @@ from shared.chromie_contracts.plan import (
     ExecuteGoalPlanOutcome,
     FastPlannerAdvance,
     FastPlannerCapabilityActivity,
+    FastPlannerResponseNeed,
     FastPlannerSituationArgumentSource,
     GoalSatisfactionAssessment,
     PlannerInformationGap,
@@ -193,6 +194,10 @@ def canonical_plan_from_fast_advance(
     group_of = {
         activity_id: index for index, group in enumerate(execution_groups) for activity_id in group
     }
+    single_work_with_concurrent_answer = len(capability_ids) == 1 and any(
+        isinstance(item, FastPlannerResponseNeed) and item.timing == "parallel"
+        for item in advance.activities
+    )
     for activity in advance.activities:
         activity_goal_ids: list[str] = []
         for responsibility_ref in activity.source_responsibility_refs:
@@ -223,6 +228,7 @@ def canonical_plan_from_fast_advance(
                     timing=(
                         "parallel"
                         if len(execution_groups[group_of[activity.activity_id]]) > 1
+                        or single_work_with_concurrent_answer
                         else "sequential"
                     ),
                     step_purpose=activity.step_purpose,
@@ -288,7 +294,11 @@ def canonical_plan_from_fast_advance(
 
     outcomes: list[Any] = []
     unresolved = list(advance.unresolved)
-    plan_seed = json.dumps(advance.model_dump(mode="json"), sort_keys=True, separators=(",", ":"))
+    # Preserve the identity of previously accepted exact plans.
+    seed_fields = advance.model_dump(
+        mode="json", exclude={"plan_relation"} if advance.plan_relation == "exact" else set(),
+    )
+    plan_seed = json.dumps(seed_fields, sort_keys=True, separators=(",", ":"))
     plan_id = "fast_activity_plan_" + hashlib.sha256(plan_seed.encode()).hexdigest()[:20]
     needs: list[SocialCommunicationNeed] = []
     capability_indexes = [index for index, item in enumerate(advance.activities) if item.role == "capability"]
@@ -306,12 +316,18 @@ def canonical_plan_from_fast_advance(
         phase = ("final" if capability_indexes and index > max(capability_indexes)
                  else "immediate" if capability_indexes and index > min(capability_indexes)
                  else "pre_action" if capability_indexes else "immediate") if activity.timing == "sequential" else "immediate"
+        facts = activity.model_dump(mode="json", exclude={"activity_id"})
+        context_sources = advance.metadata.get("context_source_ids", {})
+        if isinstance(activity, FastPlannerResponseNeed) and isinstance(context_sources, dict):
+            selected = {ref: context_sources[ref] for ref in activity.source_responsibility_refs if ref in context_sources}
+            if selected:
+                facts["context_source_ids"] = selected
         needs.append(SocialCommunicationNeed(
             need_id=communication_need_id(plan_id, activity.activity_id), owner="planner",
             kind="input" if activity.role == "clarification" else "answer",
             source_goal_ids=activity_goal_ids, source_responsibility_refs=list(activity.source_responsibility_refs),
             reference_id=plan_id, delivery_phase=phase,
-            facts=activity.model_dump(mode="json", exclude={"activity_id"}),
+            facts=facts,
             before_step_ids=[item.activity_id for item in advance.activities[index+1:] if item.role == "capability"] if activity.timing == "sequential" else [],
             after_step_ids=[item.activity_id for item in advance.activities[:index] if item.role == "capability"] if activity.timing == "sequential" else [],
         ))
@@ -525,7 +541,9 @@ def canonical_plan_from_fast_advance(
         metadata={
             "resolver": "fast_planner_advance",
             "path_classification": "terminal",
-            "plan_relation": "exact",
+            "plan_relation": advance.plan_relation,
+            **({"user_confirmation_required": True, "reason": advance.reason_summary}
+               if advance.plan_relation != "exact" else {}),
             "task_list_revision": 1,
             "goal_grouped_task_list": True,
             "goal_ids_by_responsibility": refs_to_goals,

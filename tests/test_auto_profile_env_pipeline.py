@@ -266,10 +266,19 @@ class AutomaticProfileEnvironmentTests(unittest.TestCase):
         self.assertEqual(manifest["mode_file"], "env/modes/speech.env")
         self.assertEqual(manifest["active_ollama_models"], [])
         self.assertEqual(manifest["active_inference_models"], ["chromie-gemma4-12b"])
-        self.assertEqual(values["AGENT_LLM_PROVIDER"], "sglang")
-        self.assertEqual(values["AGENT_SGLANG_URL"], "http://chromie-llm:30000/v1")
+        self.assertEqual(values["AGENT_LLM_PROVIDER"], "basalt")
+        inference = json.loads(values["AGENT_INFERENCE_CONFIG"])
+        self.assertEqual(set(inference["models"]), {"*"})
+        binding = inference["models"]["*"]
+        self.assertEqual(binding["model"], values["AGENT_MODEL"])
+        backend = inference["backends"][binding["backend"]]
+        self.assertEqual(backend["type"], "basalt")
+        self.assertEqual(backend["endpoint"], "http://chromie-llm:8080/v1")
+        self.assertEqual(backend["max_in_flight"], 2)
+        self.assertEqual(backend["max_waiting"], 4)
+        self.assertEqual(values["CHROMIE_COMPOSE_OVERRIDE_FILES"], "docker-compose.basalt.yml")
         self.assertEqual(values["WARM_OLLAMA_BEFORE_ORCH"], "0")
-        self.assertEqual(values["ORCH_PRESENTATION_COMPUTE_LEASE_ENABLED"], "1")
+        self.assertEqual(values["ORCH_PRESENTATION_COMPUTE_LEASE_ENABLED"], "0")
         self.assertEqual(manifest["fingerprint"], values["CHROMIE_RUNTIME_ENV_FINGERPRINT"])
         self.assertEqual(
             manifest["cognitive_budgets"]["CHROMIE_COGNITIVE_BUDGET_PROFILE"],

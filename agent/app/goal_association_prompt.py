@@ -211,10 +211,37 @@ def association_dialogue_projection(history: Any) -> list[dict[str, Any]]:
     return projected
 
 
+def accepted_dialogue(request: CognitiveWorkRequest) -> list[dict[str, Any]]:
+    return association_dialogue_projection(request.history or request.context.get("history") or [])
+
+
 def build_association_prompt(
     request: CognitiveWorkRequest, candidate_goals: list[dict[str, Any]],
 ) -> str:
     """UMI owns current meaning; GA only associates it with retained Goal history."""
+    confirmation = request.context.get("pending_confirmation_scope")
+    dialogue = accepted_dialogue(request)
+    decision_cue = ""
+    if isinstance(confirmation, dict) and confirmation.get("goal_ids") and confirmation.get("proposal"):
+        decision_cue = (
+            "\nThe following proposal is awaiting this person's decision. Interpret the present reply "
+            "against this specific proposal. Explicit agreement to the proposed work is confirm; "
+            "declining or withdrawing the request is reject. A different request, a question, "
+            "partial agreement or a changed condition does not authorize the proposal. Retain the "
+            "actual meaning and target Goal IDs. Pending proposal JSON:\n"
+            + required_json({"goal_ids": confirmation["goal_ids"], "proposal": confirmation["proposal"]},
+                            None, label="Pending confirmation")
+        )
+    elif dialogue and not confirmation and any(
+        goal.get("responsibility_status", "open") == "open" for goal in candidate_goals
+    ):
+        decision_cue = (
+            "\nStart reason_summary with what this turn does to the retained Goal. "
+            "If the work is independent, write associations=[] and put every current ref in new_goals. "
+            "A new task can cite related history without superseding it. Only an actual operation "
+            "on an open Goal belongs in associations. Use the most specific relationship for that operation. "
+            "A change needs the exact current sources. Leave unused lists empty."
+        )
     return (
         "Compare every accepted current UMI Responsibility with the supplied retained Goal "
         "candidates. GA is association-only: for each Responsibility, either emit one exact "
@@ -226,7 +253,7 @@ def build_association_prompt(
         "The current UMI Responsibility is foreground semantic truth; retained Goals are history. "
         "A conversational Responsibility may associate with a retained social Goal when its accepted "
         "meaning actually continues that Goal, and a task Responsibility may associate with retained "
-        "task continuity. continuity_scope is context only, not an association rule. "
+        "task continuity. Preserve accepted natural-language meaning without inventing a result category or lifetime. "
         "Use only responsibility_status=open candidates as mutable association targets. Terminal "
         "Goals are immutable historical evidence and cannot receive modify/cancel/resume operations. "
         "Choose relationships only when supported by accepted current meaning and retained Goal "
@@ -236,7 +263,7 @@ def build_association_prompt(
         "supersedes_goal_ids may identify open Goals explicitly replaced by current meaning. "
         "An independent additional task has neither relationship. A terminal Goal may be related "
         "historical context but cannot be superseded; a Goal cannot be both related and superseded. "
-        "For requirement changes, select exact retained Goal requirements and exact current UMI source "
+        "An intent-only source cannot rewrite retained typed Goal contracts or bindings. Preserve them on that Goal revision, or use a fully sourced replacement Goal when the person changes them. For requirement changes, select exact retained Goal requirements and exact current UMI source "
         "refs; Host copies the new values from UMI. Do not author descriptions, output modes, resource "
         "structure, provider choices, execution details, or response wording. Planner owns HOW; SC owns "
         "interaction wording. A reported user emotion or situation may be evidence for continuity only "
@@ -249,8 +276,7 @@ def build_association_prompt(
         + "\nUMI Responsibilities JSON:\n"
         + required_json([
             {"local_ref": item.local_ref, "outcome": item.outcome,
-             "confidence": item.confidence, "output_mode": item.output_mode,
-             "continuity_scope": item.continuity_scope,
+             "confidence": item.confidence,
              "source_evidence": item.source_evidence.model_dump() if item.source_evidence else None}
             for item in request.responsibilities
         ], None, label="UMI Responsibility evidence")
@@ -259,8 +285,9 @@ def build_association_prompt(
         + "\nUMI semantic uncertainty JSON:\n" + bounded_json([item.model_dump(mode="json") for item in request.meaning_uncertainties], 1600)
         + "\nScoped discourse referents JSON:\n" + bounded_json(discourse_referents(request), 1400)
         + "\nAccepted dialogue JSON:\n"
-        + bounded_json(association_dialogue_projection(request.history or request.context.get("history") or []), 1400)
+        + bounded_json(dialogue, 1400)
         + "\n" + immutable_source_turn_prompt(request)
+        + decision_cue
     )
 
 

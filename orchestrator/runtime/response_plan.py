@@ -5,11 +5,93 @@ from dataclasses import dataclass
 from typing import Any, Iterable
 
 from shared.chromie_contracts.interaction import InteractionResponse, InteractionSpeech
-from shared.chromie_contracts.plan import validate_communicative_activity_identity
+from shared.chromie_contracts.core_interpretation import CognitiveWorkRequest
+from shared.chromie_contracts.goal import GoalAssociationResolution
+from shared.chromie_contracts.plan import (
+    SocialCommunicationNeed, communication_need_id, validate_communicative_activity_identity,
+)
 from shared.chromie_contracts.social_cognition import SocialCognitionRequest, SocialCognitionResolution
 from shared.chromie_contracts.user_turn import user_turn_prohibits_speech
 
 from shared.chromie_contracts.semantic_task import ResponsePlan, ResponseStage
+
+
+def initial_social_response_needs(
+    work_request: CognitiveWorkRequest, turn_id: str,
+) -> list[SocialCommunicationNeed]:
+    """Register standing interaction scope; pending Planner work cannot be answered early."""
+    if not work_request.responsibilities or not any(
+        item.authority == "goal_association" for item in work_request.cognitive_requests
+    ):
+        return []
+    unresolved_refs = {
+        ref for uncertainty in work_request.meaning_uncertainties
+        for ref in uncertainty.responsibility_refs
+    }
+    planner_refs = {
+        ref for request in work_request.cognitive_requests if request.authority == "planner"
+        for ref in request.responsibility_refs
+    }
+    return [SocialCommunicationNeed(
+        need_id=communication_need_id(turn_id, item.local_ref),
+        owner="runtime", kind="answer",
+        reference_id=turn_id, source_responsibility_refs=[item.local_ref],
+    ) for item in work_request.responsibilities
+      if not item.value_review and item.local_ref not in unresolved_refs | planner_refs]
+
+
+def covered_social_response_refs(interaction: InteractionResponse) -> dict[str, set[str]]:
+    """Join primary SC coverage with its exact, completely delivered speech.
+
+    Ingress may finish before GA commits Goal IDs. Keep the Responsibility refs
+    until that join; wording and coverage remain the primary SC decision.
+    """
+    if interaction.metadata.get("presentation_already_dispatched") is not True:
+        return {}
+    request = interaction.metadata.get("social_cognition_request") or {}
+    resolution = interaction.metadata.get("social_cognition_resolution") or {}
+    outcomes = resolution.get("need_outcomes") or {}
+    needs = {
+        need["need_id"]: set(need.get("source_responsibility_refs") or [])
+        for need in request.get("communication_needs") or []
+        if need.get("owner") == "runtime"
+        and need.get("kind") == "answer"
+        and outcomes.get(need.get("need_id")) == "covered"
+    }
+    return {
+        speech.id: set().union(*(needs.get(need_id, set())
+                                for need_id in speech.metadata.get("addressed_need_ids") or []))
+        & set(speech.metadata.get("source_responsibility_refs") or [])
+        for speech in interaction.speech
+        if speech.text.strip() and speech.metadata.get("wording_owner") == "social_cognition"
+        and speech.metadata.get("truth_stage") in {"context_grounded", "post_evidence"}
+    }
+
+
+def covered_social_response_goals(
+    association: GoalAssociationResolution, interaction: InteractionResponse,
+) -> dict[str, list[InteractionSpeech]]:
+    """Join each Goal's complete source set to its delivered SC coverage proof."""
+    coverage = covered_social_response_refs(interaction)
+    speeches = [item for item in interaction.speech
+                if item.id in coverage and not item.metadata.get("communication_completion_goal_ids")]
+    covered_refs = set().union(*(coverage[item.id] for item in speeches))
+    return {
+        goal.goal_id: [item for item in speeches
+                       if coverage[item.id] & set(goal.source_responsibility_refs)]
+        for goal in association.new_goals
+        if goal.source_responsibility_refs
+        and set(goal.source_responsibility_refs) <= covered_refs
+    }
+
+
+def social_response_answered_refs(interaction: InteractionResponse) -> set[str]:
+    """Explicit answer accounting overrides an act's broader aboutness scope."""
+    if interaction.metadata.get("presentation_already_dispatched") is not True:
+        return set()
+    request = interaction.metadata.get("social_cognition_request") or {}
+    resolution = interaction.metadata.get("social_cognition_resolution") or {}
+    return set().union(*covered_social_response_refs(interaction).values())
 
 
 _PROCESS_COMMITMENTS = {"none", "heard", "evaluating"}
@@ -203,7 +285,8 @@ def build_social_interaction_response(
                 "source": "social_cognition", "wording_owner": "social_cognition",
                 "turn_id": turn_id, "session_id": session_id,
                 "language": request.language, "speech_act": act.function,
-                "truth_stage": act.truth_stage, "evidence_refs": list(act.evidence_refs),
+                "truth_stage": act.truth_stage, "progress_kind": act.progress_kind,
+                "evidence_refs": list(act.evidence_refs),
                 "source_goal_ids": list(act.source_goal_ids),
                 "source_responsibility_refs": list(act.source_responsibility_refs),
                 "addressed_need_ids": list(act.addressed_need_ids),
@@ -228,7 +311,9 @@ def build_social_interaction_response(
     memory_updates: list[dict[str, Any]] = [{"type": "memory_entry", "value": {
         "kind": "preference", "scope": "session", "text": item.text, "confidence": 0.9,
     }} for item in result.preference_memory_candidates]
-    if result.personal_fact is not None and result.personal_fact.stated:
+    # Updates require the original speaker, active record version and playback
+    # receipt. They cannot also travel through unversioned response metadata.
+    if result.personal_fact is not None and result.personal_fact.stated and not result.personal_fact.update:
         memory_updates.append({"type": "personal_fact", "key": result.personal_fact.key,
                                "text": result.personal_fact.text})
     return InteractionResponse(
@@ -242,6 +327,8 @@ def build_social_interaction_response(
             "social_cognition_resolution": result.model_dump(mode="json"),
             "source_refs": list(request.source_refs), "goal_ids": [],
             "goal_completion_authority": False,
+            **({"user_turn_envelope": request.context["user_turn_envelope"]}
+               if isinstance(request.context.get("user_turn_envelope"), dict) else {}),
             **({"memory_updates": memory_updates} if memory_updates else {}),
         },
     )

@@ -3,6 +3,8 @@ from __future__ import annotations
 import asyncio
 import os
 import unittest
+
+import pytest
 from unittest.mock import AsyncMock, Mock, patch
 
 from agent.app.cognitive_core.user_meaning_interpreter.engine import build_user_meaning_interpreter
@@ -21,7 +23,91 @@ from agent.app.settings import Settings
 from orchestrator.runtime.presentation_compute_lease import PresentationComputeLease
 
 
+@pytest.mark.parametrize("stage", ["responsibility_order", "stream_constraints", "intersections", "unique_items"])
+def test_schema_passes_visit_shared_nodes_once_without_changing_the_wire(stage):
+    import json
+    from collections import Counter
+    from jsonschema import Draft202012Validator
+    from agent.app.planner_native_schema import _responsibility_refs_first
+    from agent.app.clients.sglang_protocol import _stream_decoder_constraints
+    from shared.chromie_contracts.json_schema import expose_intersection_shapes
+
+    visits = []
+
+    class ObservedSchema(dict):
+        def values(self):
+            visits.append(id(self))
+            return super().values()
+
+        def items(self):
+            visits.append(id(self))
+            return super().items()
+
+    leaf = ObservedSchema(type="array", minItems=1, maxItems=1, uniqueItems=True,
+                          allOf=[{"contains": {"enum": ["r1"]}}])
+    activity = ObservedSchema(type="object", properties={
+        "payload": leaf, "source_responsibility_refs": {"type": "array"},
+        "role": {"enum": ["capability"]},
+    })
+    shared = {"allOf": [activity] * 32}
+    independent = json.loads(json.dumps(shared))
+
+    def apply(schema):
+        if stage == "unique_items":
+            return candidate_compatible_schema(schema)[0]
+        transform = {"responsibility_order": _responsibility_refs_first,
+                     "stream_constraints": _stream_decoder_constraints,
+                     "intersections": expose_intersection_shapes}[stage]
+        transform(schema)
+        return schema
+
+    expected = apply(independent)
+    visits.clear()
+    actual = apply(shared)
+    assert max(Counter(visits).values()) <= 2  # One copy and one transform, at most.
+    assert json.dumps(actual) == json.dumps(expected)
+    validator = Draft202012Validator(actual)
+    assert validator.is_valid({"role": "capability", "payload": ["r1"]})
+    assert not validator.is_valid({"role": "capability", "payload": ["different"]})
+
+
 class SGLangProtocolTests(unittest.TestCase):
+    def test_decoder_referent_operations_require_their_own_inputs(self):
+        import copy
+        from jsonschema import Draft202012Validator
+
+        from agent.app.goal_association_contract import GoalSegmentationModelOutput
+        from agent.app.goal_association_schema import goal_association_response_schema
+
+        description = {"entity_type": "object", "canonical_value": "the red book"}
+        for retained in ([], [{"referent_id": "book"}]):
+            schema = goal_association_response_schema(
+                GoalSegmentationModelOutput, [], retained, responsibility_refs=["r1"],
+            )
+            original = copy.deepcopy(schema)
+            payload = build_sglang_chat_payload(
+                model="fixed", messages=[], compute_class=CognitionComputeClass.INTERACTIVE,
+                options={}, response_format=schema, stream=False, priority_step=100,
+            )
+            self.assertEqual(schema, original)
+            wire = payload["response_format"]["json_schema"]["schema"]
+            check = Draft202012Validator(wire["$defs"]["GoalAssociationModelReferentUpdate"])
+            for op in ("introduce", "correct", "focus", "background", "retire"):
+                needs_value = op in ("introduce", "correct")
+                for target in (None, [], ["book"], ["unknown"]):
+                    for value in ({}, description, {**description, "canonical_value": ""}):
+                        update = {"operation": op, "confidence": 1.0, **value}
+                        if target is not None:
+                            update["target_referent_ids"] = target
+                        valid_target = (op == "introduce" and not target) or (
+                            bool(retained) and target == ["book"]
+                        )
+                        with self.subTest(op=op, retained=retained, target=target, value=value):
+                            self.assertEqual(
+                                check.is_valid(update),
+                                valid_target and (not needs_value or value == description),
+                            )
+
     def test_planner_and_skill_wire_preserve_shapes_and_original_validation(self) -> None:
         import copy
         from jsonschema import Draft202012Validator
@@ -168,8 +254,9 @@ class SGLangProtocolTests(unittest.TestCase):
 
     def test_readiness_and_need_first_preserve_primary_planner_decoder_contract(self) -> None:
         from jsonschema import Draft202012Validator
+        from agent.app.planner_model_contract import need_first_response_schema
         from agent.app.planner_schema import (
-            canonical_plan_response_schema, need_first_response_schema,
+            canonical_plan_response_schema,
             planner_readiness_response_schema,
         )
 
@@ -208,11 +295,12 @@ class SGLangProtocolTests(unittest.TestCase):
         for shape in shapes:
             self.assertEqual(next(iter(shape["properties"])), "ability_needs")
             self.assertIn("ability_needs", shape["required"])
-            closest = shape["properties"]["ability_needs"]["items"]["properties"]["closest_loaded"]
+            reference = shape["properties"]["ability_needs"]["$ref"]
+            closest = wire["$defs"][reference.rsplit("/", 1)[1]]["items"]["properties"]["closest_loaded"]
             self.assertEqual(closest["enum"], ["resource.deliver", "none"])
         need = {"need": "bring water to the person", "closest_loaded": "resource.deliver",
                 "closest_loaded_does": "Deliver a resource", "fits": True}
-        item_schema = shapes[0]["properties"]["ability_needs"]
+        item_schema = {"$defs": wire["$defs"], **shapes[0]["properties"]["ability_needs"]}
         for value, expected in (([need], True), ([{**need, "closest_loaded": "invented"}], False), ([need] * 5, False)):
             self.assertEqual(Draft202012Validator(item_schema).is_valid(value), expected)
 
@@ -545,10 +633,12 @@ class SGLangStreamEvidenceTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(record["error"]["failure_class"], "timeout" if mode == "timeout" else "output_truncated")
 
     async def test_each_stream_exit_retains_one_exact_request_and_partial_output(self) -> None:
+        import hashlib
         import json
         import httpx
+        from agent.app.clients.sglang_client import _PREFIX_CACHE_TRACKER
 
-        for mode in ("stop", "length", "eof", "timeout", "cancel"):
+        for mode in ("stop", "length", "eof", "timeout", "cancel", "close"):
             with self.subTest(mode=mode):
                 class StreamResponse:
                     status_code = 200
@@ -585,12 +675,19 @@ class SGLangStreamEvidenceTests(unittest.IsolatedAsyncioTestCase):
                     )]
 
                 with patch("agent.app.clients.sglang_client.httpx.AsyncClient", return_value=client_context), \
-                     patch("agent.app.clients.sglang_client.log_llm_call_evidence") as evidence:
+                     patch("agent.app.clients.sglang_client.log_llm_call_evidence") as evidence, \
+                     patch.object(_PREFIX_CACHE_TRACKER, "begin", wraps=_PREFIX_CACHE_TRACKER.begin) as probe_start, \
+                     patch.object(_PREFIX_CACHE_TRACKER, "finish", wraps=_PREFIX_CACHE_TRACKER.finish) as probe_finish:
                     if mode == "stop":
                         try:
                             raise ValueError("caller already handling an unrelated error")
                         except ValueError:
                             self.assertEqual(await consume(), ["<terminal_plan>{"])
+                    elif mode == "close":
+                        stream = client.generate_stream("exact prompt", response_format="text",
+                                                        turn_id="turn-evidence", attempt=1)
+                        self.assertEqual(await anext(stream), "<terminal_plan>{")
+                        await stream.aclose()
                     else:
                         expected = asyncio.CancelledError if mode == "cancel" else SGLangGenerationError
                         with self.assertRaises(expected):
@@ -601,10 +698,21 @@ class SGLangStreamEvidenceTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(record["response"]["choices"][0]["message"]["content"], "<terminal_plan>{")
                 self.assertEqual(record["correlations"], {"turn_id": "turn-evidence", "attempt": 1})
                 self.assertEqual(record["status"], "accepted" if mode == "stop" else
-                                 "cancelled" if mode == "cancel" else "failed")
+                                 "cancelled" if mode in {"cancel", "close"} else "failed")
                 self.assertEqual(record["error"] is None, mode == "stop")
+                contract_digest = "sha256:" + hashlib.sha256(json.dumps({
+                    "options": client._effective_options(None),
+                    "response_format": record["request"].get("response_format"),
+                    "stream": True, "provider": "sglang",
+                }, ensure_ascii=False, sort_keys=True, separators=(",", ":"), default=str).encode()).hexdigest()
+                self.assertEqual(probe_start.call_args.kwargs["request_contract_digest"], contract_digest)
+                probe_finish.assert_called_once()
+                self.assertEqual(probe_finish.call_args.kwargs["status"], "completed" if mode == "stop" else
+                                 "cancelled" if mode in {"cancel", "close"} else "failed")
                 if mode == "length":
                     self.assertEqual(record["error"]["failure_class"], "output_truncated")
+                if mode == "close":
+                    self.assertEqual(record["error"]["error_type"], "GeneratorExit")
 
 
 class SGLangUserMeaningInterpreterWarmTests(unittest.IsolatedAsyncioTestCase):
@@ -715,3 +823,164 @@ class PresentationComputeLeaseTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@pytest.mark.parametrize('purpose', ['social_cognition', 'social_cognition_deep'])
+@pytest.mark.asyncio
+async def test_actual_sc_overflow_is_rejected_even_when_character_estimate_fits(purpose):
+    import httpx
+
+    transport = AsyncMock()
+    transport.__aenter__.return_value = transport
+    async def post(url, **kwargs):
+        data = ({'count': 973, 'tokens': [1] * 973, 'max_model_len': 1024}
+                if url.endswith('/tokenize') else
+                {'choices': [{'message': {'content': 'ok'}, 'finish_reason': 'stop'}]})
+        return httpx.Response(200, json=data, request=httpx.Request('POST', url))
+    transport.post.side_effect = post
+    client = SGLangClient('http://model.invalid/v1', 'fixed', purpose=purpose, timeout_ms=1000,
+        service_settings=Settings(llm_prompt_chars_per_token_estimate=2, llm_context_safety_margin_tokens=20))
+    with patch('agent.app.clients.sglang_client.httpx.AsyncClient', return_value=transport):
+        with pytest.raises(SGLangGenerationError) as caught:
+            await client.generate('short', system='short', options={'num_ctx': 1024, 'num_predict': 32})
+    assert caught.value.failure_class == 'prompt_budget_exceeded'
+    assert [c.args[0] for c in transport.post.call_args_list] == ['http://model.invalid/v1/tokenize']
+
+
+def test_existing_definition_source_contracts_are_shared_without_changing_admission():
+    import copy
+    from jsonschema import Draft202012Validator
+    from agent.app.clients.sglang_protocol import share_planner_schema_contracts
+    span = {'type': 'object', 'additionalProperties': False,
+            'required': ['source_start_token_ref', 'source_end_token_ref'], 'properties': {
+                'source_start_token_ref': {'type': 'string', 'enum': ['r1.t0']},
+                'source_end_token_ref': {'type': 'string', 'enum': ['r1.t1']}}}
+    branch = {'type': 'object', 'additionalProperties': False, 'required': ['argument_sources'],
+              'properties': {'argument_sources': {'type': 'object', 'required': ['count'],
+                  'additionalProperties': False, 'properties': {'count': span}}}}
+    schema = {'type': 'object', 'required': ['first', 'second'], 'additionalProperties': False,
+              'properties': {'first': {'$ref': '#/$defs/first'}, 'second': {'$ref': '#/$defs/second'}},
+              '$defs': {'first': copy.deepcopy(branch), 'second': copy.deepcopy(branch)}}
+    shared = copy.deepcopy(schema)
+    share_planner_schema_contracts(shared)
+    def source(name):
+        fields = shared['$defs'][name]['properties']['argument_sources']
+        while '$ref' in fields:
+            fields = shared['$defs'][fields['$ref'].rsplit('/', 1)[-1]]
+        return fields['properties']['count']
+    first, second = source('first'), source('second')
+    assert first == second and '$ref' in first
+    for source, accepted in [({'source_start_token_ref': 'r1.t0', 'source_end_token_ref': 'r1.t1'}, True),
+                             ({'source_start_token_ref': 'r1.t0', 'source_end_token_ref': 'r2.t1'}, False),
+                             ({'source_end_token_ref': 'r1.t1'}, False),
+                             ({'source_start_token_ref': 'r1.t0', 'source_end_token_ref': 'r1.t1', 'foreign': 1}, False)]:
+        value = {'first': {'argument_sources': {'count': source}}, 'second': {'argument_sources': {'count': source}}}
+        assert Draft202012Validator(schema).is_valid(value) is accepted
+        assert Draft202012Validator(shared).is_valid(value) is accepted
+
+
+@pytest.mark.parametrize('location', ['items', 'prefix', 'nested_alternative', 'definition'])
+def test_activity_grammar_shares_repeated_slots_at_every_array_depth(location):
+    import copy
+    from jsonschema import Draft202012Validator
+    from agent.app.clients.sglang_protocol import share_planner_schema_contracts
+
+    slot = {'oneOf': [
+        {'type': 'object', 'additionalProperties': False,
+         'required': ['kind', 'owner'], 'properties': {
+             'kind': {'const': kind}, 'owner': {'enum': ['r1', 'r2']}}}
+        for kind in ['work', 'need']
+    ]}
+    array = {'type': 'array', 'minItems': 2, 'maxItems': 2}
+    if location == 'items':
+        array['items'] = copy.deepcopy(slot)
+    else:
+        array.update(prefixItems=[copy.deepcopy(slot), copy.deepcopy(slot)], items=False)
+    if location == 'nested_alternative':
+        array = {'oneOf': [array, {'type': 'array', 'maxItems': 0}]}
+    owner = {'type': 'object', 'additionalProperties': False, 'required': ['activities'],
+             'properties': {'activities': array}}
+    schema = ({'$ref': '#/$defs/owner', '$defs': {'owner': owner}} if location == 'definition'
+              else {'oneOf': [owner]})
+    shared = copy.deepcopy(schema)
+    share_planner_schema_contracts(shared)
+    Draft202012Validator.check_schema(shared)
+    # The repeated slot union must itself be shared, including nested array shapes.
+    slot_definitions = [node for node in shared['$defs'].values()
+                        if isinstance(node, dict) and len(node.get('oneOf', [])) == 2
+                        and all('$ref' in branch for branch in node['oneOf'])]
+    assert slot_definitions
+    for value, accepted in [
+        ({'activities': [{'kind': 'work', 'owner': 'r1'}, {'kind': 'need', 'owner': 'r2'}]}, True),
+        ({'activities': []}, location == 'nested_alternative'),
+        ({'activities': [{'kind': 'work', 'owner': 'foreign'}, {'kind': 'need', 'owner': 'r2'}]}, False),
+        ({'activities': [{'kind': 'work', 'owner': 'r1'}]}, False),
+        ({'activities': [{'kind': 'work', 'owner': 'r1', 'extra': True}, {'kind': 'need', 'owner': 'r2'}]}, False),
+    ]:
+        assert Draft202012Validator(schema).is_valid(value) is accepted
+        assert Draft202012Validator(shared).is_valid(value) is accepted
+
+
+def test_repeated_schema_projection_has_one_wire_identity_despite_allocator_churn():
+    import copy
+    import json
+    from agent.app.clients.sglang_protocol import _openai_response_format
+    from agent.app.planner_schema import fast_streaming_advance_response_schema
+    from shared.chromie_contracts.core_interpretation import CognitiveResponsibilityProposal
+
+    responsibilities = [CognitiveResponsibilityProposal(
+        local_ref=f"r{i}", outcome=f"Perform requested effect {i}.", confidence=1,
+    ) for i in (1, 2)]
+    capabilities = [{"capability_id": f"test.effect_{i}", "effects": ["physical_motion"],
+                     "input_schema": {"type": "object", "properties": {}, "additionalProperties": False}}
+                    for i in range(3)]
+    schema = fast_streaming_advance_response_schema(
+        [item.local_ref for item in responsibilities], responsibilities=responsibilities,
+        capabilities=capabilities,
+    )
+    original = copy.deepcopy(schema)
+    wires = []
+    for count in (0, 1, 31, 127, 511, 1023) * 3:
+        retained = [{str(index): [index]} for index in range(count)]
+        wire = _openai_response_format(schema)
+        wires.append(json.dumps(wire, ensure_ascii=False, separators=(",", ":")))
+        assert len(retained) == count
+    assert len(set(wires)) == 1
+    assert schema == original
+
+
+@pytest.mark.parametrize('literal_keyword', ['const', 'enum', 'default', 'examples'])
+@pytest.mark.parametrize('stage', ['sharing', 'wire'])
+def test_planner_schema_sharing_keeps_schema_shaped_literal_data_opaque(literal_keyword, stage):
+    import copy
+    from jsonschema import Draft202012Validator
+    from agent.app.clients.sglang_protocol import share_planner_schema_contracts, _openai_response_format
+
+    literal = {'properties': {'argument_sources': {'properties': {'count': {
+        'type': 'object', 'properties': {'source': {'type': 'string'}},
+    }}}}, 'type': 'array', 'uniqueItems': True}
+    value = literal if literal_keyword in {'const', 'default'} else [literal]
+    schema = {'title': 'FastPlannerWorkAdvanceOutput', 'type': 'object', 'required': ['payload'], 'properties': {
+        'payload': {literal_keyword: copy.deepcopy(value)}}}
+    shared = copy.deepcopy(schema)
+    if stage == 'sharing':
+        share_planner_schema_contracts(shared)
+    else:
+        shared = _openai_response_format(shared)['json_schema']['schema']
+    payload = shared['properties']['payload']
+    while '$ref' in payload:
+        payload = shared['$defs'][payload['$ref'].rsplit('/', 1)[-1]]
+    assert payload[literal_keyword] == value
+    packet = {'payload': literal}
+    assert Draft202012Validator(schema).is_valid(packet)
+    assert Draft202012Validator(shared).is_valid(packet)
+
+
+@pytest.mark.parametrize('streaming', [False, True])
+@pytest.mark.parametrize('cause', ['Grammar preprocessing timed out', 'backend unavailable'])
+def test_provider_error_is_not_an_empty_completion_or_delta(streaming, cause):
+    from agent.app.clients.sglang_protocol import sglang_completion_content, sglang_stream_delta
+    read = sglang_stream_delta if streaming else sglang_completion_content
+    with pytest.raises(ValueError, match=cause) as caught:
+        read({'error': {'message': cause + ': req.grammar_key=PRIVATE_SCHEMA', 'code': 400}})
+    assert 'PRIVATE_SCHEMA' not in str(caught.value)

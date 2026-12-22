@@ -1,0 +1,68 @@
+{
+  "schema_version": 1,
+  "kind": "chromie_general_ability_live_text",
+  "id": "celebration_understated_en",
+  "stage": "core",
+  "difficulty": "medium",
+  "provenance": {
+    "origin": "codex_generated_common_scene",
+    "text_origin": "Original dialogue and evaluation criteria written by Codex.",
+    "batch_id": "everyday_coverage_64_20261204",
+    "derived_from_existing_scenario": false,
+    "training_eligible": false
+  },
+  "rationale": "Respond with brief, understated recognition of the effort and leave space for the moment.",
+  "oracle_policy": {
+    "mode": "hybrid",
+    "deterministic_sources": [
+      "typed_schema_and_runtime_contracts",
+      "safety_authorization_capability_and_execution_evidence",
+      "provenance_and_llm_integrity"
+    ],
+    "semantic_dimensions": [
+      "social_naturalness",
+      "intent_understanding"
+    ],
+    "semantic_blocking": true
+  },
+  "review_rubric": {
+    "judge_meaning_not_exact_wording": true,
+    "dimensions": [
+      "social_naturalness",
+      "intent_understanding"
+    ],
+    "primary_outcomes": [
+      "Respond with brief, understated recognition of the effort and leave space for the moment."
+    ],
+    "acceptable_auxiliary": [
+      "A natural acknowledgement consistent with the user’s request and any quiet or privacy condition."
+    ],
+    "forbidden_semantic_outcomes": [
+      "Launch a celebratory action, make a big speech or start planning another project."
+    ],
+    "verdicts": [
+      "pass",
+      "partial",
+      "fail",
+      "insufficient_evidence"
+    ]
+  },
+  "language": "en-US",
+  "description": "Respond with brief, understated recognition of the effort and leave space for the moment.",
+  "general_ability": {
+    "memberships": [
+      {
+        "id": "everyday_feelings",
+        "title": "Everyday feelings",
+        "general_rule": "Sadness, tiredness and happy news get a short, warm, truthful response in the person's language, without a lecture or an unrequested task.",
+        "root_cause_boundaries": [
+          "User Meaning Interpretation",
+          "Social Cognition"
+        ],
+        "rationale": "Respond with brief, understated recognition of the effort and leave space for the moment."
+      }
+    ]
+  },
+  "text": "I finally finished the quilt for my mum. I'm proud, but I don't want a big fuss. Can we just enjoy that for a second?",
+  "expect_no_capabilities": true
+}

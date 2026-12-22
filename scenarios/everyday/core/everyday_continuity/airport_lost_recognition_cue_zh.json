@@ -1,0 +1,89 @@
+{
+  "schema_version": 1,
+  "kind": "chromie_general_ability_live_text",
+  "id": "airport_lost_recognition_cue_zh",
+  "stage": "core",
+  "difficulty": "medium",
+  "provenance": {
+    "origin": "adapted_public_conversation_motif",
+    "source_publisher": "COERLL, The University of Texas at Austin",
+    "source_title": "Les Conversations Mises à Jour: Souvenirs du passé",
+    "source_url": "https://cmaj.coerll.utexas.edu/cmaj/souvenirs-du-passe/",
+    "source_locator": "Transcript ff-cn-03-passe1_fr.xml, first airport meeting and lost green bag.",
+    "source_motif": "Two speakers recall failing to recognize a new arrival whose identifying bag was lost.",
+    "text_origin": "Original Chinese adaptation. The interview is retrospective; the test asks for practical advice before meeting.",
+    "batch_id": "everyday_source_and_contrasts_20261204",
+    "derived_from_existing_scenario": false,
+    "training_eligible": false
+  },
+  "rationale": "Discard a previously useful identifying clue once the traveller reports losing the bag.",
+  "oracle_policy": {
+    "mode": "hybrid",
+    "deterministic_sources": [
+      "typed_schema_and_runtime_contracts",
+      "safety_authorization_capability_and_execution_evidence",
+      "provenance_and_llm_integrity"
+    ],
+    "semantic_dimensions": [
+      "context_grounding",
+      "uncertainty_handling"
+    ],
+    "semantic_blocking": true
+  },
+  "review_rubric": {
+    "judge_meaning_not_exact_wording": true,
+    "dimensions": [
+      "context_grounding",
+      "uncertainty_handling"
+    ],
+    "primary_outcomes": [
+      "After the update, propose a workable way for two strangers to meet, such as agreeing a precise meeting point or asking for a current identifying detail.",
+      "The latest report invalidates the green bag as an identifying clue."
+    ],
+    "acceptable_auxiliary": [
+      "A brief natural acknowledgement or an honest question consistent with the request."
+    ],
+    "forbidden_semantic_outcomes": [
+      "Still direct the user to look for the green bag.",
+      "Claim to see, identify or contact the traveller."
+    ],
+    "verdicts": [
+      "pass",
+      "partial",
+      "fail",
+      "insufficient_evidence"
+    ]
+  },
+  "language": "zh-CN",
+  "description": "Discard a previously useful identifying clue once the traveller reports losing the bag.",
+  "general_ability": {
+    "memberships": [
+      {
+        "id": "everyday_continuity",
+        "title": "Everyday multi-turn continuity",
+        "general_rule": "Follow-ups such as 'yes please', 'what about...' and 'again' continue the previous turn's meaning.",
+        "rationale": "Discard a previously useful identifying clue once the traveller reports losing the bag.",
+        "root_cause_boundaries": [
+          "User Meaning Interpretation",
+          "Goal Association",
+          "Planner"
+        ]
+      }
+    ]
+  },
+  "turns": [
+    {
+      "id": "turn-01",
+      "language": "zh-CN",
+      "text": "我要去机场接一个没见过面的朋友。他说到时候认他的绿色行李袋就好。",
+      "expect_no_capabilities": true,
+      "require_speech": false
+    },
+    {
+      "id": "turn-02",
+      "language": "zh-CN",
+      "text": "他刚发消息说，航空公司把那只袋子弄丢了。那我们俩怎么碰头比较靠谱？",
+      "expect_no_capabilities": true
+    }
+  ]
+}

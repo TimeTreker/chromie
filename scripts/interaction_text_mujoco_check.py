@@ -222,6 +222,17 @@ def validate_speech_contract(
     return errors
 
 
+def diagnostic_confirmation_granted(override: bool | None, response_metadata: dict[str, Any]) -> bool:
+    """Apply the supervised harness grant only within the person's original scope."""
+    if override is not None:
+        return override
+    plan = response_metadata.get("canonical_plan", {})
+    metadata = plan.get("metadata", {}) if isinstance(plan, dict) else None
+    if not isinstance(metadata, dict):
+        return False
+    return metadata.get("plan_relation") == "exact" and not metadata.get("user_confirmation_required")
+
+
 def safe_idle_errors(status: dict[str, Any]) -> list[str]:
     errors: list[str] = []
     if status.get("safe_idle") is not True:
@@ -723,13 +734,10 @@ async def wait_for_session_done(
             raise RuntimeError(f"session {sid} social work failed: {state['social_task_failures']}")
         if state.get("done_logged") and not social_pending:
             return "done"
-        if (
-            allow_interrupted
-            and state.get("interrupted")
-            and state.get("llm_done")
-            and not social_pending
-        ):
-            return "interrupted"
+        if state.get("interrupted") and state.get("llm_done") and not social_pending:
+            if allow_interrupted:
+                return "interrupted"
+            raise RuntimeError(f"session {sid} interrupted before completion")
         await asyncio.sleep(0.05)
     raise TimeoutError(f"session {sid} did not finish within {timeout_s:.1f}s")
 
@@ -1037,6 +1045,7 @@ async def run_check(
     completion_failure: dict[str, str] | None = None
     total_start = time.perf_counter()
     execution_payload: dict[str, Any] | None = None
+    pending_confirmation: dict[str, Any] | None = None
     status_before: dict[str, Any] | None = None
     status_after: dict[str, Any] | None = None
     cognitive_runtime_selected = False
@@ -1329,7 +1338,7 @@ async def run_check(
         )
         assistant.session_log(
             sid,
-            "text_check_user_meaning_interpretation_done: responsibilities=%s confidence=%.2f unresolved=%s interpretation_ms=%.1f",
+            "cognitive_core_done: responsibilities=%s confidence=%.2f unresolved=%s interpretation_ms=%.1f",
             len(core_interpretation.responsibilities),
             core_interpretation.confidence,
             len(core_interpretation.meaning_uncertainties),
@@ -1498,18 +1507,30 @@ async def run_check(
                 response,
                 bind_planned_execution=not args.preview_only,
             )
-        if confirmation_request_ids and not args.grant_confirmation:
-            errors.append(
-                "The provider/Host contract requires confirmation, but this text "
-                "check was not given an explicit confirmation grant."
+        can_dispatch = not args.preview_only and not errors and not presentation_delivered
+        grant = bool(confirmation_request_ids) and diagnostic_confirmation_granted(args.grant_confirmation, response.metadata)
+        if can_dispatch and confirmation_request_ids and not grant:
+            staged = await assistant._stage_interaction_confirmation(
+                response, sid, language=core_interpretation.language,
             )
+            pending = assistant.confirmation_dialogue.pending
+            if staged and pending is not None:
+                pending_confirmation = {
+                    "confirmation_id": pending.confirmation_id,
+                    "interaction_id": pending.response.interaction_id,
+                    "request_ids": sorted(pending.confirmed_request_ids),
+                    "fingerprint": pending.fingerprint,
+                    "prompt": pending.prompt,
+                }
+            else:
+                errors.append("Host could not bind the proposed Work to a pending confirmation.")
 
         # Independent SC delivery has already joined Runtime and recorded its
         # terminal evidence. Preserve its response/history, as the production
         # Host does, without dispatching the same speech and decoration again.
-        if not errors and not args.preview_only and not presentation_delivered:
+        if can_dispatch and not errors and pending_confirmation is None:
             execution_start = time.perf_counter()
-            confirmed = confirmation_request_ids if args.grant_confirmation else None
+            confirmed = confirmation_request_ids if grant else None
             record_execution_bindings(
                 assistant,
                 response,
@@ -1632,10 +1653,10 @@ async def run_check(
                             f"{result.reason_code or result.message}"
                         )
 
-        if not args.preview_only and execution_payload is None and response.metadata.get("presentation_already_dispatched") is True:
+        if not args.preview_only and execution_payload is None and presentation_delivered:
             assistant._finish_delivered_social_session(sid, response)
         if not args.preview_only and (
-            execution_payload is not None or response.metadata.get("presentation_already_dispatched") is True
+            execution_payload is not None or pending_confirmation is not None or presentation_delivered
         ):
             try:
                 await wait_for_session_done(
@@ -1718,6 +1739,7 @@ async def run_check(
             "capability_contracts": capability_contracts,
             "cognitive_runtime": cognitive_resolution_payload,
             "execution": execution_payload,
+            "pending_confirmation": pending_confirmation,
             "interrupt": interrupt_payload,
             "cognitive_events": str(
                 evidence_dir / "cognitive_runtime_events.jsonl"
@@ -1766,14 +1788,15 @@ async def run_check_sequence(
     turn_args: list[argparse.Namespace],
     *,
     evidence_dir: Path,
+    continue_after_failure: bool = False,
 ) -> list[dict[str, Any]]:
     """Run multiple retained turns through one live conversation state.
 
     The first turn configures and owns the shared Host runtime. Each later turn
     gets a fresh SID and artifact directory while reusing the same bounded
     conversation, Goal snapshots, tool evidence, and deployed service clients.
-    A basic runner failure stops the episode so later turns cannot disguise the
-    earliest failed boundary.
+    A basic runner failure stops the episode by default. Diagnostic callers may
+    attempt later turns through their normal preflight, retaining every failure.
     """
 
     if not turn_args:
@@ -1788,13 +1811,29 @@ async def run_check_sequence(
     summaries: list[dict[str, Any]] = []
     try:
         for args in turn_args:
-            summary = await run_check(
-                args,
-                assistant=assistant,
-                configure_environment=False,
-            )
+            try:
+                summary = await run_check(
+                    args,
+                    assistant=assistant,
+                    configure_environment=False,
+                )
+            except Exception as exc:
+                if not continue_after_failure:
+                    raise
+                summary = {
+                    "ok": False,
+                    "text": args.text,
+                    "evidence_dir": str(args.evidence_dir),
+                    "errors": [_exception_text(exc)],
+                    "harness_failure": {
+                        "failure_domain": "harness",
+                        "failure_class": type(exc).__name__,
+                        "failure_stage": "live_turn",
+                    },
+                }
+                _write_json(Path(args.evidence_dir) / "summary.json", summary)
             summaries.append(summary)
-            if not summary.get("ok"):
+            if not summary.get("ok") and not continue_after_failure:
                 break
     finally:
         await shutdown_voice_assistant(
@@ -1855,10 +1894,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--grant-confirmation",
         action=argparse.BooleanOptionalAction,
-        default=True,
+        default=None,
         help=(
-            "Grant any provider/Host-declared confirmation requirements inside "
-            "this supervised diagnostic harness, independent of backend type."
+            "Explicitly grant or withhold confirmation in this supervised diagnostic. "
+            "By default grant ordinary provider confirmations and hold changed-scope "
+            "or user-confirmed plans for the person."
         ),
     )
     parser.add_argument("--require-speech", action=argparse.BooleanOptionalAction, default=True)

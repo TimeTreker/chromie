@@ -10,6 +10,19 @@ import json
 from itertools import product
 from typing import Any, Callable
 
+from .planner_model_contract import NEED_TIMING_WIRE_VALUES
+
+
+def native_need_timing_schema(schema: dict[str, Any]) -> dict[str, Any]:
+    """Encode the same two canonical timing choices with explicit Work scope."""
+    result = dict(schema, enum=list(NEED_TIMING_WIRE_VALUES))
+    if "default" in schema:
+        encoded = {value: wire for wire, value in NEED_TIMING_WIRE_VALUES.items()}
+        if schema["default"] not in encoded:
+            raise ValueError("Need timing schema default must be canonical")
+        result["default"] = encoded[schema["default"]]
+    return result
+
 
 def native_goal_outcome_branches(schema: dict[str, Any]) -> dict[str, Any]:
     """Final decoder pass: each Goal outcome becomes per-disposition native branches.
@@ -294,3 +307,244 @@ def reentry_assignment_states(
                 fields["new_work"] = {**fields["new_work"], "maxItems": 0}
             states.append(state)
     return states
+
+
+def _responsibility_refs_first(node: Any, *, _seen: set[int] | None = None) -> None:
+    """Each Activity names the Responsibilities it serves before its Capability and args.
+
+    The model then writes a shared read for every Responsibility it serves instead of
+    binding it to the one whose words it was writing (live 2026-10-15: one weather read
+    for "will it rain" and "should I take an umbrella" was bound to the first only, and
+    Host rejected the turn). Project observation-backed answers after state expansion.
+    Native alternatives reuse subtree objects; order each once per pass.
+    """
+    seen = set() if _seen is None else _seen
+    if isinstance(node, (dict, list)):
+        if id(node) in seen:
+            return
+        seen.add(id(node))
+    if isinstance(node, dict):
+        properties = node.get("properties")
+        if isinstance(properties, dict) and "role" in properties and "source_responsibility_refs" in properties:
+            first = ("role", "source_responsibility_refs")
+            node["properties"] = {**{name: properties[name] for name in first},
+                                  **{name: value for name, value in properties.items() if name not in first}}
+        if isinstance(properties, dict) and "supporting_facts" in properties:
+            # State expansion uses the canonical decision to require the right Activities.
+            # On the wire, the selected observation already distinguishes a perceived answer.
+            decision = properties["decision"]
+            if decision.get("enum") == ["answer_from_perception"]:
+                properties["decision"] = {**decision, "enum": ["answer"]}
+        for value in node.values():
+            _responsibility_refs_first(value, _seen=seen)
+    elif isinstance(node, list):
+        for value in node:
+            _responsibility_refs_first(value, _seen=seen)
+
+
+def native_communication_parallel_contract(schema: dict[str, Any], capabilities: list[dict[str, Any]]) -> None:
+    """Expose provider eligibility for a Need concurrent with Work in native array shapes.
+
+    Serial Needs preserve every capability choice. Parallel alternatives are disjoint
+    by the first parallel Need, so array order and compound cardinality stay free.
+    Shared definitions avoid copying provider argument grammars for every position.
+    """
+    safe = {item["capability_id"] for item in capabilities
+            if item.get("can_run_parallel") is True and item.get("parallel_metadata_declared") is True}
+    definitions = schema.setdefault("$defs", {})
+    shared: dict[str, str] = {}
+    # Each position refers to a slot retained by this request's activities
+    # schema. Many positions offer exactly the same Work and timing choices.
+    selected_slots: dict[tuple[int, bool, str | None, str | None, bool, bool, bool], dict | None] = {}
+
+    def share(value: dict[str, Any]) -> dict[str, Any]:
+        identity = json.dumps(value, sort_keys=True, separators=(",", ":"))
+        if identity not in shared:
+            name = f"NativeCommunicationTiming{len(shared)}"
+            definitions[name] = value
+            shared[identity] = name
+        return {"$ref": f"#/$defs/{shared[identity]}"}
+
+    first_work_slots: dict[tuple[str, ...], tuple[Any, Any, bool]] = {}
+
+    def split_first_work(slot: dict[str, Any]) -> tuple[Any, Any, bool]:
+        choices = slot.get("oneOf", [slot])
+        refs = tuple(choice["$ref"] for choice in choices)
+        if refs not in first_work_slots:
+            nonwork, first_work = [], []
+            changed = False
+            for ref, choice in zip(refs, choices):
+                activity = definitions[ref.rsplit("/", 1)[-1]]
+                props = activity["properties"]
+                if props["role"]["enum"] != ["capability"]:
+                    nonwork.append(choice)
+                    continue
+                deps = props["depends_on"]
+                if deps.get("maxItems") == 0:
+                    first_work.append(choice)
+                    continue
+                changed = True
+                if not deps.get("minItems", 0):
+                    first_work.append(share({**activity, "properties": {
+                        **props, "depends_on": {**deps, "maxItems": 0},
+                    }}))
+
+            def alternatives(members: list[dict[str, Any]]) -> dict[str, Any] | None:
+                if len(members) > 1:
+                    return share({"oneOf": members})
+                return members[0] if members else None
+
+            first_work_slots[refs] = alternatives(nonwork), alternatives(first_work), changed
+        return first_work_slots[refs]
+
+    def select(slot: dict[str, Any], *, parallel: bool, need_timing: str | None,
+               stage: str | None, can_wait: bool, need_only: bool = False,
+               work_only: bool = False) -> dict[str, Any] | None:
+        key = (id(slot), parallel, need_timing, stage, can_wait, need_only, work_only)
+        if key in selected_slots:
+            # Later decoder passes may narrow an individual position.
+            return copy.deepcopy(selected_slots[key])
+        choices = []
+        for branch in slot.get("oneOf", [slot]):
+            props = branch.get("properties", {})
+            roles = props.get("role", {}).get("enum", [])
+            if roles == ["capability"]:
+                if need_only:
+                    continue
+                ids = props.get("capability_id", {}).get("enum", [])
+                variant = branch
+                if parallel or stage or "deferred" in props:
+                    dependencies = props["depends_on"]
+                    if ("deferred" in props and stage != "achieve_effect" and can_wait
+                            and dependencies.get("maxItems") != 0):
+                        held = {**props, "deferred": {"type": "boolean", "enum": [True]},
+                                "depends_on": {**dependencies, "minItems": 1}}
+                        required = list(dict.fromkeys([*branch.get("required", []), "deferred", "depends_on"]))
+                        choices.append(share({**branch, "properties": held, "required": required}))
+                    if stage and props["step_purpose"]["enum"] != [stage]:
+                        continue
+                    if parallel and (not ids or not set(ids) <= safe):
+                        continue
+                    ready = dict(props)
+                    if "deferred" in ready:
+                        ready["deferred"] = {"type": "boolean", "enum": [False]}
+                    if parallel:
+                        ready["depends_on"] = {**dependencies, "maxItems": 0}
+                    variant = {**branch, "properties": ready}
+            elif roles and roles[0] in {"complete_response", "clarification"}:
+                if work_only:
+                    continue
+                variant = copy.deepcopy(branch)
+                if need_timing is not None:
+                    offered = props.get("timing", {}).get("enum", list(NEED_TIMING_WIRE_VALUES))
+                    if need_timing not in offered:
+                        continue
+                    variant["properties"]["timing"] = {"type": "string", "enum": [need_timing]}
+                    variant["required"] = list(dict.fromkeys([*variant.get("required", []), "timing"]))
+            else:
+                if need_only:
+                    continue
+                variant = branch
+            choices.append(share(variant))
+        result = ({"oneOf": choices} if len(choices) > 1 else choices[0]) if choices else None
+        selected_slots[key] = result
+        return result
+
+    for state in schema.get("oneOf", []):
+        activities = state.get("properties", {}).get("activities", {})
+        count = activities.get("maxItems", 0)
+        if not count:
+            continue
+        prefix = activities.get("prefixItems", [])
+        items = activities.get("items", {})
+        slots = [prefix[i] if i < len(prefix) else items for i in range(count)]
+        branches = [branch for slot in slots for branch in slot.get("oneOf", [slot])]
+        roles = {role for branch in branches for role in branch.get("properties", {}).get("role", {}).get("enum", [])}
+        work = [branch["properties"] for branch in branches
+                if branch.get("properties", {}).get("role", {}).get("enum") == ["capability"]]
+        owners = {ref for props in work for ref in props["source_responsibility_refs"].get("items", {}).get("enum", [])}
+        purposes = {tuple(props.get("step_purpose", {}).get("enum", [])) for props in work}
+        # With one possible Work owner, all ready steps share one stage.
+        # Separate owners may legitimately acquire and act in the same Plan.
+        split_stage = count > 1 and len(owners) == 1 and purposes == {("acquire_information",), ("achieve_effect",)}
+        has_need = bool(roles.intersection({"complete_response", "clarification"}))
+        can_hold = any("deferred" in props for props in work) and count > 1
+        if not work or not (has_need or split_stage or can_hold):
+            continue
+        variants = []
+        stages: tuple[str | None, ...] = ("acquire_information", "achieve_effect") if split_stage else (None,)
+        def add_variant(selected: list[dict[str, Any] | None]) -> None:
+            if any(slot is None for slot in selected):
+                return
+            array = {"type": "array", "minItems": count, "maxItems": count, "items": False}
+            # Only earlier executable Work can be a predecessor. Partition by
+            # the first Capability, so a leading speech Need cannot supply one.
+            prefix: list[Any] = []
+            first_options = []
+            changed = False
+            for index, slot in enumerate(selected):
+                nonwork, first_work, narrowed = split_first_work(slot)
+                changed |= narrowed
+                if first_work:
+                    first_options.append([*prefix, first_work, *selected[index + 1:]])
+                if not nonwork:
+                    break
+                prefix.append(nonwork)
+            else:
+                first_options.append(prefix)
+            for slots in first_options if changed else [selected]:
+                variants.append({**array, "prefixItems": slots})
+
+        for stage in stages:
+            add_variant([select(slot, parallel=False, need_timing="ordered_with_work",
+                                stage=stage, can_wait=False) for slot in slots])
+            for first in range(count) if has_need else ():
+                add_variant([select(slot, parallel=True,
+                                    need_timing="ordered_with_work" if i < first else "concurrent_with_work" if i == first else None,
+                                    stage=stage, can_wait=False, need_only=i == first) for i, slot in enumerate(slots)])
+            if can_hold and stage != "achieve_effect":
+                # An ordered Need binds to the surrounding executable step IDs.
+                # Held effects belong to evidence re-entry, outside that ordering.
+                add_variant([select(slot, parallel=False, need_timing=None, work_only=True,
+                                    stage=stage, can_wait=i > 0) for i, slot in enumerate(slots)])
+                if has_need:
+                    add_variant([select(slot, parallel=True, need_timing="concurrent_with_work",
+                                        stage=stage, can_wait=i > 0) for i, slot in enumerate(slots)])
+        if variants:
+            # A read without a held effect can belong to either array alternative.
+            state["properties"]["activities"] = {**activities, "anyOf" if can_hold or split_stage else "oneOf": variants}
+
+
+def share_planner_source_contracts(schema: dict[str, Any]) -> None:
+    """Keep identical provenance grammars shared across Capability/state branches."""
+    definitions = schema.setdefault("$defs", {})
+    known: dict[str, str] = {}
+
+    def visit(node: Any) -> None:
+        if isinstance(node, dict):
+            sources = node.get("properties", {}).get("argument_sources", {})
+            for name, contract in list(sources.get("properties", {}).items()):
+                if not isinstance(contract, dict) or "$ref" in contract:
+                    continue
+                encoded = json.dumps(contract, ensure_ascii=False, separators=(",", ":"))
+                if encoded not in known:
+                    key = f"FastArgumentSourceSpan{len(known)}"
+                    while key in definitions:
+                        key += "_"
+                    definitions[key] = contract
+                    known[encoded] = key
+                sources["properties"][name] = {"$ref": f"#/$defs/{known[encoded]}"}
+            for key, value in node.items():
+                if key not in {"$defs", "const", "enum", "default", "examples"}:
+                    visit(value)
+        elif isinstance(node, list):
+            for value in node:
+                visit(value)
+
+    # Planner's native parallel pass already places Capability branches in
+    # $defs. They contain the same provenance grammars as inline branches.
+    # Snapshot before adding shared spans so the new definitions cannot visit
+    # themselves or create recursive references.
+    for definition in tuple(definitions.values()):
+        visit(definition)
+    visit(schema)

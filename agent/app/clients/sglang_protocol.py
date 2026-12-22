@@ -8,6 +8,7 @@ from typing import Any
 from ..inference_compute import CognitionComputeClass, compute_rank
 
 from shared.chromie_contracts.json_schema import expose_intersection_shapes
+from ..planner_native_schema import share_planner_source_contracts
 
 
 def sglang_priority(
@@ -25,18 +26,24 @@ def sglang_priority(
 def candidate_compatible_schema(
     schema: dict[str, Any],
 ) -> tuple[dict[str, Any], list[str]]:
-    """Remove only decoder hints that canonical Chromie validation re-enforces."""
+    """Remove decoder hints once per shared node; Host keeps their validation."""
 
     translated = copy.deepcopy(schema)
     removed: list[str] = []
+    seen: set[int] = set()
 
     def visit(node: Any, path: str) -> None:
+        if isinstance(node, (dict, list)):
+            if id(node) in seen:
+                return
+            seen.add(id(node))
         if isinstance(node, dict):
             if "uniqueItems" in node:
                 node.pop("uniqueItems", None)
                 removed.append(f"{path}.uniqueItems")
             for key, value in node.items():
-                visit(value, f"{path}.{key}")
+                if key not in {"const", "enum", "default", "examples"}:
+                    visit(value, f"{path}.{key}")
         elif isinstance(node, list):
             for index, value in enumerate(node):
                 visit(value, f"{path}[{index}]")
@@ -45,8 +52,13 @@ def candidate_compatible_schema(
     return translated, removed
 
 
-def _stream_decoder_constraints(node: Any) -> None:
+def _stream_decoder_constraints(node: Any, *, _seen: set[int] | None = None) -> None:
     """Preserve the existing XGrammar streaming omissions; Host keeps authority."""
+    seen = set() if _seen is None else _seen
+    if isinstance(node, (dict, list)):
+        if id(node) in seen:
+            return
+        seen.add(id(node))
     if isinstance(node, dict):
         membership = node.get("allOf")
         if node.get("type") == "array" and isinstance(membership, list) and membership and all(
@@ -74,56 +86,47 @@ def _stream_decoder_constraints(node: Any) -> None:
                 if not (isinstance(bound, (int, float)) and not isinstance(bound, bool)
                         and float(bound).is_integer()):
                     node.pop(key, None)
-        for value in node.values():
-            _stream_decoder_constraints(value)
+        for key, value in node.items():
+            if key not in {"const", "enum", "default", "examples"}:
+                _stream_decoder_constraints(value, _seen=seen)
     elif isinstance(node, list):
         for value in node:
-            _stream_decoder_constraints(value)
+            _stream_decoder_constraints(value, _seen=seen)
 
 
-def _share_stream_source_spans(schema: dict[str, Any]) -> None:
-    """Keep identical provenance grammars shared across Capability/state branches."""
-    definitions = schema.setdefault("$defs", {})
-    known: dict[str, str] = {}
+def share_planner_schema_contracts(schema: dict[str, Any]) -> None:
+    """Share identical contracts without dropping or translating constraints.
 
-    def visit(node: Any) -> None:
-        if isinstance(node, dict):
-            sources = node.get("properties", {}).get("argument_sources", {})
-            for name, contract in list(sources.get("properties", {}).items()):
-                if not isinstance(contract, dict) or "$ref" in contract:
-                    continue
-                encoded = json.dumps(contract, ensure_ascii=False, separators=(",", ":"))
-                if encoded not in known:
-                    key = f"FastArgumentSourceSpan{len(known)}"
-                    while key in definitions:
-                        key += "_"
-                    definitions[key] = contract
-                    known[encoded] = key
-                sources["properties"][name] = {"$ref": f"#/$defs/{known[encoded]}"}
-            for key, value in node.items():
-                if key != "$defs":
-                    visit(value)
-        elif isinstance(node, list):
-            for value in node:
-                visit(value)
+    The serving adapter and offline meta-validation use the same lossless graph
+    projection; qualification still retains the exact original production packet.
+    """
+    share_planner_source_contracts(schema)
+    _share_stream_activity_branches(schema)
 
-    visit(schema)
 
 
 def _share_stream_activity_branches(schema: dict[str, Any]) -> None:
-    """Compile each distinct Activity branch once across decision states.
+    """Compile each distinct Activity/state contract once across states.
 
     Decision states repeat the same Capability branches; XGrammar compiles every inline
     copy, so a two-Responsibility turn's grammar took 2.7 s instead of 1.1 s. Identical
     branches become one shared definition; the decoded language is unchanged.
+    Parallel timing alternatives also repeat whole slot unions in nested arrays.
+    Sharing only their leaf branches still recompiles those unions at every position.
+    Decision and Activity fields repeat too; share them bottom-up, preserving every
+    keyword and the original property order rather than dropping constraints.
     """
     definitions = schema.setdefault("$defs", {})
     known: dict[str, str] = {}
+    # Replacements can release duplicate containers. Keep visited nodes alive
+    # until this pass ends so their ids cannot be reused for unvisited nodes.
+    visited: dict[int, Any] = {}
 
     def share(branch: Any) -> Any:
         if not isinstance(branch, dict) or "$ref" in branch:
             return branch
-        encoded = json.dumps(branch, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        visit(branch)
+        encoded = json.dumps(branch, ensure_ascii=False, separators=(",", ":"))
         if encoded not in known:
             key = f"FastActivityBranch{len(known)}"
             while key in definitions:
@@ -132,20 +135,53 @@ def _share_stream_activity_branches(schema: dict[str, Any]) -> None:
             known[encoded] = key
         return {"$ref": f"#/$defs/{known[encoded]}"}
 
-    for state in schema.get("oneOf") or []:
-        activities = state.get("properties", {}).get("activities", {}) if isinstance(state, dict) else {}
-        items = activities.get("items")
-        if not isinstance(items, dict) or not isinstance(items.get("oneOf"), list):
-            continue
-        items["oneOf"] = [share(branch) for branch in items["oneOf"]]
-        # A decided Responsibility's own Activity offers the same branches.
-        prefix = activities.get("prefixItems")
-        if isinstance(prefix, list):
-            activities["prefixItems"] = [
-                {**member, "oneOf": [share(branch) for branch in member["oneOf"]]}
-                if isinstance(member, dict) and isinstance(member.get("oneOf"), list) else share(member)
-                for member in prefix
-            ]
+    def slot(member: Any) -> Any:
+        if not isinstance(member, dict) or "$ref" in member:
+            return member
+        for key in ("oneOf", "anyOf"):
+            if isinstance(member.get(key), list):
+                member[key] = [share(branch) for branch in member[key]]
+        return share(member)
+
+    def array(contract: Any) -> Any:
+        if not isinstance(contract, dict):
+            return contract
+        if "$ref" in contract:
+            return contract
+        if isinstance(contract.get("items"), dict):
+            contract["items"] = slot(contract["items"])
+        if isinstance(contract.get("prefixItems"), list):
+            contract["prefixItems"] = [slot(member) for member in contract["prefixItems"]]
+        for key in ("oneOf", "anyOf", "allOf"):
+            if isinstance(contract.get(key), list):
+                contract[key] = [array(alternative) for alternative in contract[key]]
+        return contract
+
+    def visit(node: Any) -> None:
+        if isinstance(node, (dict, list)):
+            if id(node) in visited:
+                return
+            visited[id(node)] = node
+        if isinstance(node, dict):
+            activities = (node.get("properties") or {}).get("activities")
+            if activities is not None:
+                node["properties"]["activities"] = array(activities)
+            for key, value in node.items():
+                if key == "properties" and isinstance(value, dict):
+                    for name, contract in list(value.items()):
+                        visit(contract)
+                        value[name] = share(contract)
+                elif key not in {"$defs", "const", "enum", "default", "examples"}:
+                    visit(value)
+        elif isinstance(node, list):
+            for value in node:
+                visit(value)
+
+    # Existing shared states may also own arrays. Do not visit definitions just
+    # created by this pass: turning one into a reference to itself changes admission.
+    for definition in tuple(definitions.values()):
+        visit(definition)
+    visit(schema)
 
 
 def _bound_ga_ownership_rows(schema: dict[str, Any]) -> None:
@@ -167,6 +203,23 @@ def _bound_ga_ownership_rows(schema: dict[str, Any]) -> None:
         rows = schema.get("properties", {}).get(name)
         if isinstance(rows, dict):
             rows["maxItems"] = min(rows.get("maxItems", len(association_refs)), len(association_refs))
+    if len(association_refs) == 1:
+        # contains/not in the authoritative allOf are ignored by XGrammar. With
+        # one source, the complete ownership partition is exactly these two
+        # shapes. Keep all fields and both legal decisions; never repair output.
+        properties = schema.get("properties", {})
+        branches = []
+        for owner in ("associations", "new_goals"):
+            if properties.get(owner, {}).get("maxItems") == 0:
+                continue
+            fields = copy.deepcopy(properties)
+            for name in ("associations", "new_goals"):
+                fields[name]["minItems"] = 1 if name == owner else 0
+                fields[name]["maxItems"] = 1 if name == owner else 0
+            branches.append({"type": "object", "additionalProperties": False,
+                             "properties": fields, "required": list(schema.get("required", []))})
+        schema.pop("anyOf", None)
+        schema["oneOf"] = branches
 
 
 def _complete_ga_change_branches(schema: dict[str, Any]) -> None:
@@ -192,13 +245,18 @@ def _disjoint_ga_goal_links(schema: dict[str, Any]) -> None:
 
     The schema states the disjointness with ``not``/``contains``, which the decoder ignores
     (live 2026-10-27, "好呀，记住吧。": a new Goal related to and superseded the same Goal and
-    the DTO rejected it). Up to three candidates are offered as one branch per related subset
-    whose superseded subsets come from the remaining candidates.
+    the DTO rejected it). Up to three candidates are offered as one branch per related subset.
+    Superseded subsets must also retain their own authoritative scope: terminal Goals may
+    be related history but cannot be retired again. The native decoder follows the branch,
+    so a sibling items enum cannot contain an overbroad branch (live 2026-11-14).
     """
     goal = schema.get("$defs", {}).get("GoalAssociationModelGoal", {})
     properties = goal.get("properties") or {}
     candidates = ((properties.get("related_goal_ids") or {}).get("items") or {}).get("enum")
+    supersedable = ((properties.get("supersedes_goal_ids") or {}).get("items") or {}).get("enum")
     if not isinstance(candidates, list) or not candidates or len(candidates) > 3:
+        return
+    if not isinstance(supersedable, list):
         return
 
     def subsets(values: list[Any]) -> list[list[Any]]:
@@ -210,7 +268,7 @@ def _disjoint_ga_goal_links(schema: dict[str, Any]) -> None:
                   "properties": copy.deepcopy(properties)}
         branch["properties"]["related_goal_ids"] = {"type": "array", "enum": [related]}
         branch["properties"]["supersedes_goal_ids"] = {
-            "type": "array", "enum": subsets([value for value in candidates if value not in related])}
+            "type": "array", "enum": subsets([value for value in supersedable if value not in related])}
         branches.append(branch)
     goal.pop("anyOf", None)
     goal.pop("allOf", None)
@@ -314,14 +372,74 @@ def _ga_relationship_branches(schema: dict[str, Any]) -> None:
         return {"type": "object", "additionalProperties": False, "properties": shape,
                 "required": [*association.get("required", []), *([required_field] if required_field else [])]}
 
+    ordinary = [name for name in relationships if name not in {"modify", "clarify", "merge"}]
     branches = [
         *([branch(updates, "requirement_changes")] if updates and can_change else []),
         *([branch(updates, "resolved_gap_ids")] if updates and can_resolve else []),
-        branch([name for name in relationships if name not in {"modify", "clarify"}], None),
+        *([branch(ordinary, None)] if ordinary else []),
     ]
+    if "merge" in relationships:
+        targets = (fields.get("target_goal_ids") or {}).get("items", {}).get("enum")
+        # The DTO normalizes target identities before requiring two distinct
+        # Goals. Prefix pairs preserve every legal order without relying on
+        # unsupported uniqueItems or enumerating factorial-sized whole lists.
+        pairs = itertools.permutations(targets, 2) if isinstance(targets, list) else [None]
+        for pair in pairs:
+            merged = branch(["merge"], None)
+            ids = merged["properties"]["target_goal_ids"]
+            ids["minItems"] = max(2, ids.get("minItems", 0))
+            if pair is not None:
+                ids["prefixItems"] = [{"type": "string", "const": goal_id} for goal_id in pair]
+                ids["maxItems"] = len(targets)
+            branches.append(merged)
     association.pop("allOf", None)
     association.pop("anyOf", None)
     association["oneOf"] = branches
+
+
+def _bound_ga_referent_updates(schema: dict[str, Any]) -> None:
+    """Expose the existing referent-update DTO preconditions to native decoding."""
+    definitions = schema.get("$defs", {})
+    template = definitions.get("GoalAssociationModelReferentUpdate")
+    if not isinstance(template, dict) or "properties" not in template:
+        return
+    targets = template["properties"]["target_referent_ids"]["items"].get("enum")
+    introduce = copy.deepcopy(template)
+    fields = introduce["properties"]
+    fields["operation"]["enum"] = ["introduce"]
+    for name in ("entity_type", "canonical_value"):
+        fields[name]["minLength"] = 1
+        introduce["required"].append(name)
+    if targets == []:
+        fields["target_referent_ids"] = {"type": "array", "items": {"type": "string"}, "maxItems": 0}
+        definitions["GoalAssociationModelReferentUpdate"] = introduce
+        return
+
+    correct = copy.deepcopy(introduce)
+    correct["properties"]["operation"]["enum"] = ["correct"]
+    change_focus = copy.deepcopy(template)
+    change_focus["properties"]["operation"]["enum"] = ["focus", "background", "retire"]
+    for branch in (correct, change_focus):
+        branch["properties"]["target_referent_ids"]["minItems"] = 1
+        branch["required"].append("target_referent_ids")
+    definitions["GoalAssociationModelReferentUpdate"] = {"oneOf": [introduce, correct, change_focus]}
+
+
+def expose_ga_decoder_constraints(schema: dict[str, Any], *, ordered_subsets: bool) -> None:
+    """Expose the existing GA partition and change DTOs on a private decoder schema."""
+    _bound_ga_ownership_rows(schema)
+    _complete_ga_change_branches(schema)
+    # For decoders preserving arbitrary ID order, the subset encoding is
+    # equivalent only for a singleton domain. Keep longer arrays intact.
+    goal = schema.get("$defs", {}).get("GoalAssociationModelGoal", {})
+    items = goal.get("properties", {}).get("related_goal_ids", {}).get("items")
+    if ordered_subsets or (isinstance(items, dict) and len(items.get("enum", [])) == 1):
+        _disjoint_ga_goal_links(schema)
+    if ordered_subsets:
+        _bound_ga_requirement_indices(schema)
+    _bound_ga_requirement_changes(schema)
+    _empty_impossible_arrays(schema)
+    _ga_relationship_branches(schema)
 
 
 def _openai_response_format(response_format: Any) -> dict[str, Any] | None:
@@ -331,14 +449,10 @@ def _openai_response_format(response_format: Any) -> dict[str, Any] | None:
         return {"type": "json_object"}
     if isinstance(response_format, dict):
         schema, _ = candidate_compatible_schema(response_format)
+        if schema.get("title") in {"GoalSegmentationModelOutput", "GoalAssociationModelOutput"}:
+            _bound_ga_referent_updates(schema)
         if schema.get("title") == "GoalAssociationModelOutput":
-            _bound_ga_ownership_rows(schema)
-            _complete_ga_change_branches(schema)
-            _disjoint_ga_goal_links(schema)
-            _bound_ga_requirement_indices(schema)
-            _bound_ga_requirement_changes(schema)
-            _empty_impossible_arrays(schema)
-            _ga_relationship_branches(schema)
+            expose_ga_decoder_constraints(schema, ordered_subsets=True)
         if schema.get("title") == "FastPlannerWorkAdvanceOutput":
             _stream_decoder_constraints(schema)
         if schema.get("title") in {
@@ -351,8 +465,7 @@ def _openai_response_format(response_format: Any) -> dict[str, Any] | None:
             # their existing shape for decoding; original DTO/Host rules remain.
             expose_intersection_shapes(schema)
         if schema.get("title") == "FastPlannerWorkAdvanceOutput":
-            _share_stream_source_spans(schema)
-            _share_stream_activity_branches(schema)
+            share_planner_schema_contracts(schema)
         if schema.get("title") in {
             "GoalAssociationModelOutput", "GoalSegmentationModelOutput",
             "AgentSkillSelectionModelOutput",
@@ -448,7 +561,19 @@ def assert_no_sglang_reasoning(payload: dict[str, Any]) -> None:
                 raise ValueError("SGLang response exposed reasoning output")
 
 
+def _raise_sglang_provider_error(payload: dict[str, Any]) -> None:
+    error = payload.get("error")
+    if error is None:
+        return
+    message = error.get("message", "unknown provider failure") if isinstance(error, dict) else error
+    # A compilation error can append the complete private Schema to its message.
+    # Retain the cause without copying that payload into downstream failure notices.
+    message = str(message).split("req.grammar_key", 1)[0].strip()[:500]
+    raise ValueError("SGLang provider error: " + message)
+
+
 def sglang_completion_content(payload: dict[str, Any]) -> tuple[str, str | None]:
+    _raise_sglang_provider_error(payload)
     assert_no_sglang_reasoning(payload)
     choices = payload.get("choices")
     if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
@@ -465,6 +590,7 @@ def sglang_completion_content(payload: dict[str, Any]) -> tuple[str, str | None]
 
 
 def sglang_stream_delta(payload: dict[str, Any]) -> tuple[str, str | None]:
+    _raise_sglang_provider_error(payload)
     assert_no_sglang_reasoning(payload)
     choices = payload.get("choices")
     if choices == [] and isinstance(payload.get("usage"), dict):

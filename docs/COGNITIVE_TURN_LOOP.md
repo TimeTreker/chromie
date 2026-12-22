@@ -41,6 +41,10 @@ Work-start barrier. A required confirmation remains a causal barrier bound to th
 exact validated Plan/request; Social Cognition receives the established need and
 authors its words, while Host owns consent and expiry. A planning-input question
 likewise cites the Planner-owned gap; UMI interprets the next admitted user reply.
+For a material change marked by Planner, the hold covers the proposed Work even
+when the provider normally permits immediate execution. GA receives the pending
+question and its exact Goal scope when interpreting the reply. Only a matching
+affirmative decision can consume the token for execution.
 An initial communication result cannot predict an unfinished Planner decision.
 
 Use existing turn, Responsibility, Goal, Plan, request and Activity identities.
@@ -77,6 +81,21 @@ reject stale commitments, while semantic equivalence and necessary repetition
 remain Social Cognition decisions. If Work finishes before an early progress
 result returns, the obsolete progress cannot be queued after the final result.
 Neither text similarity nor event-name rules may replace this division of work.
+
+An exact Plan reservation may expire while SC is awaiting its primary decision or
+before Host publication/Runtime dispatch. Runtime keeps its strict version, Plan
+identity and fingerprint checks. Normal stale-proposal suppression additionally
+requires every Goal covered by that Plan to have a current validated successor
+Plan or qualified canonical satisfaction. Coverage is copied from the validated
+Canonical Plan, never inferred from its wider watched context. The rejection
+records versions and successor/fulfillment provenance without applying the old
+expression/Skill decision, provider effects or confirmation token. Uncovered,
+partially covered or invalidated replacements remain failures with notification;
+cancellation, refusal or a missing Goal alone does not prove a required answer
+was delivered. Goals, prepared meaning and other Work are not semantically
+cancelled by this check. Foreground, result/provider/restart/time re-entry and
+speech delivery retain their own session-finalization authority. Identity/model
+corruption and service failures remain hard; no semantic repair call is added.
 
 Failure handling preserves independent truth. Invalid communication creates no
 utterance and cannot undo valid Work. Invalid planning creates no executable Work
@@ -276,7 +295,7 @@ composer or execution specialist.
 | Module | Authoritative input | Authoritative output | Must not decide |
 |---|---|---|---|
 | Cognitive Gateway | captured turn, bounded Host context, deterministic protective controls | admitted immutable `UserTurnEnvelope` or protective outcome | user Goal, Capability, Plan, or social expression |
-| User Meaning Interpretation | admitted turn plus bounded Situation/continuity context | complete provider-neutral intentions, result types, source evidence and unresolved meaning | Capability input gaps, clarification policy, Goal continuity, or Work |
+| User Meaning Interpretation | admitted turn plus bounded Situation/continuity context | complete contextual intentions, source evidence and unresolved meaning | Capability input gaps, clarification policy, Goal continuity, or Work |
 | Planner (one pass; PLANNER-AUTHORITY-001) | UMI Responsibilities plus applicable Goal, Situation, Work, Evidence, schemas/catalog, and trusted context | complete desired `CanonicalPlan`, word-free communication Needs, Capability Work and honest limitations | canonical Goal identity, execution truth, or Host/runtime mutation |
 | Goal Association | unchanged UMI result plus bounded retained Goals | Existing-Goal association or a decision that a Responsibility starts a new Goal, plus source-preserving updates only when an existing Goal is selected | New Goal WHAT, `requires_replan`, Work compatibility, Capability, or next action |
 | Planner current-state re-entry | Canonical Goals, open Responsibilities, Situation, Evidence, and bounded queued/running/completed Work after a meaningful state transition | 0..N desired Activity changes, including explicit reuse/cancel/replace/follow-up/response decisions | execution truth or mutation without Runtime validation |
@@ -1198,6 +1217,12 @@ only to preserve event payload integrity. Independent result, failure,
 limitation, clarification, confirmation, progress, and completion stages retain
 their own delivery obligations.
 
+Speech registration, playback events and the Ledger preserve SC's original
+`truth_stage`, any batched `truth_stages`, and `progress_kind`. Playback changes
+delivery status, never those semantic facts. Reusing an Activity identity cannot
+upgrade a pre-evidence receipt into a grounded answer or result. Missing historical
+stage metadata remains unknown; it is never inferred from successful playback.
+
 Cross-lane awareness is transported through the append-only `Interaction
 Ledger`. Existing owners append only typed facts they are qualified to observe:
 playback owns audible speech, Cognitive Runtime owns Goal/Plan decisions, the
@@ -1308,12 +1333,25 @@ stages that have not begun; speech already heard remains delivery evidence.
 
 ### 8.2 Evidence-bound post-execution speech
 
-Successful terminal results are retained as immutable Runtime facts and wait for dispatch
-closure before reactivating Planner. This includes a single Capability: its result can
-still lack the required post-execution provider status until the Host collects it at
-closure. Planner receives the complete result set and its completion qualification
-together. Provider progress and any failure may still re-enter immediately; successful
-siblings do not narrate partial completion while related Work is still finishing.
+Successful terminal results are retained as immutable Runtime facts. A result may
+reactivate Planner for its exact affected Goals once the existing closure validates
+its observation and establishes its committed completion policy. An independently
+qualified information result need not wait for unrelated sibling Work. A completed
+provider event that still lacks required postconditions waits for dispatch closure;
+this includes a single body Capability whose post-execution status is not yet available.
+Provider progress and failures retain their existing immediate re-entry. Aggregate
+closure still collects the complete result set and provider postconditions; a qualified
+sibling cannot claim another Goal's completion or bypass its qualification.
+
+Incremental re-entry carries the original typed `ExecutionEvidence` together with
+its source Plan ID and fingerprint in the existing Host-owned context projection.
+The completed-Work guard checks that provenance, step/Goal/Capability ownership,
+terminal observation and digest against the bounded result and re-entry scope.
+A simplified execution-state summary alone cannot establish completed Work. The
+scoped historical Plan projection is not a complete Plan to fingerprint again.
+No aggregate bundle or sibling terminal state is invented before closure. A Goal's
+acquisition guard releases only when all of its source steps are acquisitions with
+proved completion; any unresolved same-Goal sibling keeps that guard closed.
 
 After terminal results have been joined and every executable Goal reconciled, the Host
 reactivates the one Planner with the immutable Goal/Evidence result bundle. The
@@ -1374,6 +1412,14 @@ scheduled/completed delivery and rejects changed wording under that identity. A 
 may carry the same words. Started speech remains pending; interrupted or partially played
 speech is retained as such and cannot certify the whole utterance or close its speech Goal.
 All chunks must complete, including playback that finishes before Activity registration.
+For resolved speech-only Responsibilities needing continuity, with no pending speech
+value review, Host projects existing WHAT into UMI-owned answer Needs before Goal IDs
+exist. SC's primary result owns covered/pending; an act's function or broader source
+refs do not replace that accounting. Once GA supplies fresh speech Goal IDs, Host joins
+their complete source sets to fully delivered covered acts. Several acts may complete
+one Goal, and separate Goals remain independent. Explicit pending answers cannot hide
+a later cognition failure. Unresolved meaning questions retain their existing reply
+semantics; receipts do not complete task Work, information Goals or withheld answers.
 Playback start remains a separate action-start barrier for a Planner-required
 pre-action need or a confirmation prompt (never for optional speech); voice-resource release alone is
 not complete-delivery evidence. Deferred delivery preserves the original speech owner

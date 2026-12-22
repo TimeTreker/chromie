@@ -3,15 +3,17 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
-from typing import Any
+from typing import Any, get_args
 from uuid import uuid4
 
 from pydantic import ValidationError
 
 from .loader import AgentSkillLoadError, AgentSkillRegistry
 from .selection import AgentSkillSelectionService
+from ..planner_context import completed_work_step_evidence
 
 from shared.chromie_contracts.agent_skill import (
+    AgentSkillApplicableInformationDomain,
     AgentSkillDisclosureFailure,
     AgentSkillDisclosureRequest,
     AgentSkillDisclosureResolution,
@@ -306,6 +308,7 @@ def _goal_contexts(
     *,
     allowed_goal_ids: set[str] | None = None,
     include_recent: bool = True,
+    acquisition_scopes: dict[str, tuple[str, str]] | None = None,
 ) -> tuple[AgentSkillSelectionGoalContext, ...]:
     candidates: list[Any] = []
     snapshot_keys = (
@@ -363,6 +366,11 @@ def _goal_contexts(
             continue
         if allowed_goal_ids is not None and goal_id not in allowed_goal_ids:
             continue
+        mode = str(metadata.get("output_mode") or "")
+        domain = str(information_domain_binding.get("value") or "")
+        # Only the bounded selection view carries the completed read's scope.
+        if acquisition_scopes and not (mode or domain or resource.get("kind")):
+            mode, domain = acquisition_scopes.get(goal_id, (mode, domain))
         try:
             out.append(
                 AgentSkillSelectionGoalContext(
@@ -370,10 +378,8 @@ def _goal_contexts(
                     description=description,
                     bindings=_bounded_items(raw.get("bindings") or raw.get("object")),
                     success_criteria=_bounded_items(raw.get("success_criteria")),
-                    output_mode=str(metadata.get("output_mode") or ""),
-                    information_domain=str(
-                        information_domain_binding.get("value") or ""
-                    ),
+                    output_mode=mode,
+                    information_domain=domain,
                     resource_kind=str(resource.get("kind") or ""),
                 )
             )
@@ -405,15 +411,62 @@ def _turn_id(*, sid: str, text: str, context: dict[str, Any]) -> str:
 
 
 
-def _strip_untrusted_disclosure_context(context: dict[str, Any] | None) -> tuple[dict[str, Any], bool]:
-    clean = dict(context or {})
-    removed = clean.pop(_CONTEXT_KEY, None) is not None
-    return clean, removed
+def without_caller_disclosure(request: CognitiveWorkRequest) -> CognitiveWorkRequest:
+    """Only the local coordinator can supply a method projection."""
+    if _CONTEXT_KEY not in (request.context or {}):
+        return request
+    clean = dict(request.context)
+    clean.pop(_CONTEXT_KEY)
+    return request.model_copy(update={"context": clean})
+
+
+def _acquisition_scopes(
+    request: CognitiveWorkRequest, provider_scopes: dict[str, Any],
+) -> dict[str, tuple[str, str]]:
+    """Scope method discovery to the provider of a verified read for this Goal.
+
+    An intent-only Goal need not declare an output mode. The source Plan
+    already identifies the acquisition, and the provider owns its domain.
+    Keep this retrieval context separate from canonical Goal semantics.
+    """
+    scope = request.planner_reentry_scope
+    if not scope or scope.trigger not in {"capability_result_reentry", "post_execution"}:
+        return {}
+    context = request.context or {}
+    proved = completed_work_step_evidence(context, reentry_scope=scope)
+    if not proved:
+        return {}
+    steps = {
+        step["step_id"]: step for step in context["canonical_plan_resolution"]["steps"]
+        if isinstance(step, dict) and step.get("step_id")
+    }
+    scopes: dict[str, set[tuple[str, str] | None]] = {}
+    for step_id, proof in proved.items():
+        step = steps[step_id]
+        if step.get("step_purpose") != "acquire_information":
+            continue
+        semantic = provider_scopes.get(step["capability_id"])
+        projection = None
+        if (
+            isinstance(semantic, dict)
+            and semantic.get("resource_kinds") == ["information"]
+            and semantic.get("domain") in get_args(AgentSkillApplicableInformationDomain)
+        ):
+            projection = (semantic["resource_kinds"][0], semantic["domain"])
+        for goal_id in proof["source_goal_ids"]:
+            scopes.setdefault(goal_id, set()).add(projection)
+    # Unknown metadata also prevents choosing between multiple providers.
+    return {
+        goal: value for goal, values in scopes.items()
+        if len(values) == 1 and (value := next(iter(values))) is not None
+    }
+
 
 def build_agent_skill_selection_request(
     request: CognitiveWorkRequest,
     *,
     agent_role: AgentSkillProjectionName,
+    provider_scopes: dict[str, Any] | None = None,
 ) -> AgentSkillSelectionRequest:
     context = request.context if isinstance(request.context, dict) else {}
     sid = str(request.sid or context.get("session_id") or "agent-turn")
@@ -426,8 +479,8 @@ def build_agent_skill_selection_request(
             "unresolved="
             + "; ".join(item.description for item in request.meaning_uncertainties[:4])
         )
-    current_goal_ids = _association_goal_ids(context)
-    allowed_goal_ids = current_goal_ids if current_goal_ids else None
+    scope = request.planner_reentry_scope
+    allowed_goal_ids = set(scope.goal_ids) if scope else _association_goal_ids(context)
     # Agent Skills are Planner HOW methods. Planner roles receive only Goal IDs
     # already established by Goal Association; historical unrelated Goals remain
     # outside the selection request.
@@ -435,6 +488,7 @@ def build_agent_skill_selection_request(
         context,
         allowed_goal_ids=allowed_goal_ids,
         include_recent=True,
+        acquisition_scopes=_acquisition_scopes(request, provider_scopes) if provider_scopes else None,
     )
     return AgentSkillSelectionRequest(
         sid=sid,
@@ -714,15 +768,10 @@ class AgentSkillProgressiveDisclosureCoordinator:
         self,
         request: CognitiveWorkRequest,
         agent_role: AgentSkillProjectionName,
+        *,
+        provider_scopes: dict[str, Any] | None = None,
     ) -> tuple[CognitiveWorkRequest, AgentSkillDisclosureResolution]:
-        clean_context, removed_untrusted = _strip_untrusted_disclosure_context(
-            request.context
-        )
-        clean_request = (
-            request.model_copy(update={"context": clean_context})
-            if removed_untrusted
-            else request
-        )
+        clean_request = without_caller_disclosure(request)
         if self.selection_service is None or not self.enabled:
             selection = AgentSkillSelectionResolution(
                 selection_id=f"agent-skill-selection-{uuid4().hex}",
@@ -742,7 +791,9 @@ class AgentSkillProgressiveDisclosureCoordinator:
             )
         else:
             selection = await self.selection_service.select(
-                build_agent_skill_selection_request(clean_request, agent_role=agent_role)
+                build_agent_skill_selection_request(
+                    clean_request, agent_role=agent_role, provider_scopes=provider_scopes,
+                )
             )
         disclosure = self.disclosure_service.disclose(
             AgentSkillDisclosureRequest(selection=selection)

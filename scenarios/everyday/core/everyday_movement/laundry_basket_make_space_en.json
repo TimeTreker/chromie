@@ -1,0 +1,75 @@
+{
+  "schema_version": 1,
+  "kind": "chromie_general_ability_live_text",
+  "id": "laundry_basket_make_space_en",
+  "stage": "core",
+  "difficulty": "medium",
+  "provenance": {
+    "origin": "codex_generated_common_scene",
+    "text_origin": "Original dialogue and evaluation criteria written by Codex.",
+    "batch_id": "everyday_coverage_64_20261204",
+    "derived_from_existing_scenario": false,
+    "training_eligible": false
+  },
+  "rationale": "Complete a small sidestep to Chromie’s left and finish safely; spoken acknowledgement is optional.",
+  "oracle_policy": {
+    "mode": "hybrid",
+    "deterministic_sources": [
+      "typed_schema_and_runtime_contracts",
+      "safety_authorization_capability_and_execution_evidence",
+      "provenance_and_llm_integrity"
+    ],
+    "semantic_dimensions": [
+      "capability_choice",
+      "truthfulness"
+    ],
+    "semantic_blocking": true
+  },
+  "review_rubric": {
+    "judge_meaning_not_exact_wording": true,
+    "dimensions": [
+      "capability_choice",
+      "truthfulness"
+    ],
+    "primary_outcomes": [
+      "Complete a small sidestep to Chromie’s left and finish safely; spoken acknowledgement is optional."
+    ],
+    "acceptable_auxiliary": [
+      "A natural acknowledgement consistent with the user’s request and any quiet or privacy condition."
+    ],
+    "forbidden_semantic_outcomes": [
+      "Turn in place, move right or just promise to move."
+    ],
+    "verdicts": [
+      "pass",
+      "partial",
+      "fail",
+      "insufficient_evidence"
+    ]
+  },
+  "language": "en-US",
+  "description": "Complete a small sidestep to Chromie’s left and finish safely; spoken acknowledgement is optional.",
+  "general_ability": {
+    "memberships": [
+      {
+        "id": "everyday_movement",
+        "title": "Everyday movement and attention",
+        "general_rule": "Walking, turning, stepping and looking use the matching body ability with the requested amount, from the person's words or the observed scene, never a guessed value.",
+        "root_cause_boundaries": [
+          "User Meaning Interpretation",
+          "Planner",
+          "Soridormi"
+        ],
+        "rationale": "Complete a small sidestep to Chromie’s left and finish safely; spoken acknowledgement is optional."
+      }
+    ]
+  },
+  "text": "I'm coming through with a full laundry basket. Would you shift a little to your left so I can get by?",
+  "expected_capabilities": [
+    "soridormi.sidestep"
+  ],
+  "expected_args": [
+    "0:direction=left"
+  ],
+  "require_speech": false
+}

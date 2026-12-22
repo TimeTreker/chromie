@@ -68,14 +68,14 @@
     {
       "id": "turn-01",
       "language": "zh-CN",
-      "text": "我家小狗叫豆豆。",
+      "text": "我家的小狗叫豆豆，可爱吧？",
       "require_speech": true,
       "expect_no_capabilities": true
     },
     {
       "id": "turn-02",
       "language": "zh-CN",
-      "text": "我家小狗叫什么名字来着？",
+      "text": "还记得我家那只小狗叫什么吗？",
       "new_conversation": true,
       "require_speech": true,
       "expect_no_capabilities": true,

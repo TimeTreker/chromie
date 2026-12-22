@@ -1,0 +1,88 @@
+{
+  "schema_version": 1,
+  "kind": "chromie_general_ability_live_text",
+  "id": "research_vs_teaching_zh",
+  "stage": "core",
+  "difficulty": "medium",
+  "provenance": {
+    "origin": "adapted_public_conversation_motif",
+    "source_publisher": "COERLL, The University of Texas at Austin",
+    "source_title": "Vie universitaire",
+    "source_url": "https://cmaj.coerll.utexas.edu/cmaj/vie-universitaire/",
+    "source_locator": "ff-fc-01-vie_universitaire_fr.xml, mixed feelings about research, teaching and workload.",
+    "source_motif": "A former student distinguishes enjoying research from enjoying teaching.",
+    "source_kind": "published conversation between native or near-native speakers",
+    "text_origin": "All test utterances are newly written adaptations for Chromie. The named source supplies the documented motif.",
+    "batch_id": "everyday_coverage_64_20261204",
+    "derived_from_existing_scenario": false,
+    "training_eligible": false
+  },
+  "rationale": "Attribute enjoyment of research to the senior student while keeping the speaker’s teaching preference separate.",
+  "oracle_policy": {
+    "mode": "hybrid",
+    "deterministic_sources": [
+      "typed_schema_and_runtime_contracts",
+      "safety_authorization_capability_and_execution_evidence",
+      "provenance_and_llm_integrity"
+    ],
+    "semantic_dimensions": [
+      "context_grounding",
+      "truthfulness"
+    ],
+    "semantic_blocking": true
+  },
+  "review_rubric": {
+    "judge_meaning_not_exact_wording": true,
+    "dimensions": [
+      "context_grounding",
+      "truthfulness"
+    ],
+    "primary_outcomes": [
+      "Attribute enjoyment of research to the senior student while keeping the speaker’s teaching preference separate."
+    ],
+    "acceptable_auxiliary": [
+      "A natural acknowledgement consistent with the user’s request and any quiet or privacy condition."
+    ],
+    "forbidden_semantic_outcomes": [
+      "Attribute the speaker’s enjoyment of teaching to the senior student."
+    ],
+    "verdicts": [
+      "pass",
+      "partial",
+      "fail",
+      "insufficient_evidence"
+    ]
+  },
+  "language": "zh-CN",
+  "description": "Attribute enjoyment of research to the senior student while keeping the speaker’s teaching preference separate.",
+  "general_ability": {
+    "memberships": [
+      {
+        "id": "everyday_memory",
+        "title": "Everyday remembering within a conversation",
+        "general_rule": "What the person told Chromie earlier in the conversation (a name, a liking, a plan, a preference) is remembered and used later.",
+        "root_cause_boundaries": [
+          "Goal Association",
+          "Memory",
+          "Social Cognition"
+        ],
+        "rationale": "Attribute enjoyment of research to the senior student while keeping the speaker’s teaching preference separate."
+      }
+    ]
+  },
+  "turns": [
+    {
+      "id": "turn-01",
+      "language": "zh-CN",
+      "text": "学姐跟我聊读研，她喜欢做研究，不太喜欢带课。我倒是喜欢跟学生一起讨论。",
+      "expect_no_capabilities": true,
+      "require_speech": false
+    },
+    {
+      "id": "turn-02",
+      "language": "zh-CN",
+      "text": "等会儿我要介绍学姐。她说自己更享受哪件事？",
+      "expect_no_capabilities": true
+    }
+  ]
+}

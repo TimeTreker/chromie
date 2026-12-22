@@ -99,8 +99,8 @@ semantic path, or a second WorkDAG semantic owner.
 
 ## Pluggable Inference Runtime
 
-The owner authorized the inference runtime independently of the everyday delivery line and selected Basalt with Gemma 4 12B for primary interpretation.
-Basalt has live RTX 5090 evidence for text and native structured generation. SGLang has live concurrency evidence. Strata has live CUDA evidence for its post-validated chat API and a repeated Qwen3.6 frozen workload. Basalt, Strata and SGLang each completed two runs of the same 23 frozen Qwen requests. All six runs passed every Schema and Host check. Their semantic scores and measured deployment latencies are recorded in the [handoff](HANDOFF.md#current-snapshot). The existing RTX profiles already run SGLang.
+The owner authorized the inference runtime independently of the everyday delivery line and selected Basalt with Gemma 4 12B for all cognitive roles on the RTX 5090.
+Basalt has live RTX 5090 evidence for text and native structured generation. SGLang has live concurrency evidence. Strata has live CUDA evidence for its post-validated chat API and a repeated Qwen3.6 frozen workload. Basalt, Strata and SGLang each completed two runs of the same 23 frozen Qwen requests. All six runs passed every Schema and Host check. Their semantic scores and measured deployment latencies are recorded in the [handoff](HANDOFF.md#current-snapshot). The RTX 4090 Laptop retains its SGLang deployment.
 
 | Issue | Exit evidence |
 | --- | --- |

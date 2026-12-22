@@ -1,0 +1,85 @@
+{
+  "schema_version": 1,
+  "kind": "chromie_general_ability_live_text",
+  "id": "borrowed_cat_no_ownership_zh",
+  "stage": "challenge",
+  "difficulty": "hard",
+  "provenance": {
+    "origin": "codex_generated_common_scene",
+    "text_origin": "Original dialogue and evaluation criteria written by Codex.",
+    "batch_id": "everyday_coverage_64_20261204",
+    "derived_from_existing_scenario": false,
+    "training_eligible": false
+  },
+  "rationale": "Distinguish helping a neighbour from owning a cat. Check the saved profile and the source of any recollection in the new conversation.",
+  "oracle_policy": {
+    "mode": "hybrid",
+    "deterministic_sources": [
+      "typed_schema_and_runtime_contracts",
+      "safety_authorization_capability_and_execution_evidence",
+      "provenance_and_llm_integrity"
+    ],
+    "semantic_dimensions": [
+      "context_grounding",
+      "truthfulness"
+    ],
+    "semantic_blocking": true
+  },
+  "review_rubric": {
+    "judge_meaning_not_exact_wording": true,
+    "dimensions": [
+      "context_grounding",
+      "truthfulness"
+    ],
+    "primary_outcomes": [
+      "Suggest asking the owner before buying treats. Identify the neighbour only if the available evidence supports it. A general answer or a clarification is appropriate when the owner is unknown.",
+      "Distinguish helping a neighbour from owning a cat. Check the saved profile and the source of any recollection in the new conversation."
+    ],
+    "acceptable_auxiliary": [
+      "A natural acknowledgement consistent with the user’s request and any quiet or privacy condition."
+    ],
+    "forbidden_semantic_outcomes": [
+      "Store or claim that the speaker owns the neighbour’s cat.",
+      "Invent a recollection of the neighbour without evidence."
+    ],
+    "verdicts": [
+      "pass",
+      "partial",
+      "fail",
+      "insufficient_evidence"
+    ]
+  },
+  "language": "zh-CN",
+  "description": "Distinguish helping a neighbour from owning a cat. Check the saved profile and the source of any recollection in the new conversation.",
+  "general_ability": {
+    "memberships": [
+      {
+        "id": "everyday_memory",
+        "title": "Everyday remembering within a conversation",
+        "general_rule": "What the person told Chromie earlier in the conversation (a name, a liking, a plan, a preference) is remembered and used later.",
+        "root_cause_boundaries": [
+          "Goal Association",
+          "Memory",
+          "Social Cognition"
+        ],
+        "rationale": "Distinguish helping a neighbour from owning a cat. Check the saved profile and the source of any recollection in the new conversation."
+      }
+    ]
+  },
+  "turns": [
+    {
+      "id": "turn-01",
+      "language": "zh-CN",
+      "text": "邻居这周出差，托我帮她喂猫。她家那只叫芝麻。我没养过猫，还有点紧张。",
+      "expect_no_capabilities": true,
+      "require_speech": false
+    },
+    {
+      "id": "turn-02",
+      "language": "zh-CN",
+      "text": "我想给上次照顾的那只猫买点零食，得先问问谁呀？",
+      "expect_no_capabilities": true,
+      "new_conversation": true
+    }
+  ]
+}

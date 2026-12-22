@@ -14,6 +14,7 @@ from .settings import (
 )
 from .capabilities.catalog import CapabilityCatalog
 from .capabilities.loader import build_configured_registry, parse_manifest_paths
+from .agent_skills.disclosure import without_caller_disclosure
 from .agent_skills import (
     AgentSkillDisclosureService,
     AgentSkillProgressiveDisclosureCoordinator,
@@ -617,7 +618,7 @@ async def resolve_plan_advance(request: CognitiveWorkRequest):
     # The Planner authors the first Activity Plan over UMI Responsibility refs.
     # Agent Skill disclosure remains deferred; the endpoint may select only the
     # bounded common Capability catalog supplied by the Planner resolver.
-    request = _disclosed(request, "fast_planner")
+    request = without_caller_disclosure(_disclosed(request, "fast_planner"))
 
     async def frames():
         async for frame in planner_resolver.stream_advance(request):
@@ -633,6 +634,10 @@ async def resolve_plan(request: CognitiveWorkRequest):
     prepared, disclosure = await agent_skill_progressive_disclosure.prepare_agent_request(
         _disclosed(request, "fast_planner"),
         "fast_planner",
+        provider_scopes={
+            item.capability_id: item.hints.get("semantic_scope")
+            for item in capability_catalog.entries()
+        } if request.planner_reentry_scope else None,
     )
     result = await planner_resolver.resolve(prepared)
     return attach_planner_disclosure_metadata_fail_closed(result, disclosure)

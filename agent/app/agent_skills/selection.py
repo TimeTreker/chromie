@@ -14,6 +14,7 @@ from .loader import AgentSkillRegistry
 
 from shared.chromie_contracts.agent_skill import (
     AgentSkillProjectionName,
+    AgentSkillSelectionGoalContext,
     AgentSkillSelectionModelOutput,
     AgentSkillSelectionRequest,
     AgentSkillSelectionResolution,
@@ -177,6 +178,17 @@ class AgentSkillSelectionService:
                 exc=exc,
             )
 
+    @staticmethod
+    def _applies_to_goal(summary: AgentSkillSummary, goal: AgentSkillSelectionGoalContext) -> bool:
+        """Use the same per-Goal intersection for retrieval and attribution."""
+        return (
+            (not summary.applicable_output_modes or goal.output_mode in summary.applicable_output_modes)
+            and (
+                not summary.applicable_information_domains
+                or goal.information_domain in summary.applicable_information_domains
+            )
+        )
+
     def _discover_candidates(
         self,
         request: AgentSkillSelectionRequest,
@@ -188,22 +200,7 @@ class AgentSkillSelectionService:
         requested_ids = request.candidate_agent_skill_ids
 
         def typed_goal_applies(summary: AgentSkillSummary) -> bool:
-            if not request.goals:
-                return False
-            for goal in request.goals:
-                if (
-                    summary.applicable_output_modes
-                    and goal.output_mode not in summary.applicable_output_modes
-                ):
-                    continue
-                if (
-                    summary.applicable_information_domains
-                    and goal.information_domain
-                    not in summary.applicable_information_domains
-                ):
-                    continue
-                return True
-            return False
+            return any(self._applies_to_goal(summary, goal) for goal in request.goals)
 
         if requested_ids:
             ordered: list[AgentSkillSummary] = []
@@ -330,6 +327,11 @@ class AgentSkillSelectionService:
                     "selection references unknown Goal IDs: "
                     + ", ".join(sorted(unknown_goal_ids))
                 )
+            if any(
+                not self._applies_to_goal(summary, goal)
+                for goal in request.goals if goal.goal_id in relevant_goal_ids
+            ):
+                raise ValueError("selection references a Goal outside the disclosed Skill's scope")
             if item.confidence < self.min_confidence:
                 raise ValueError(
                     f"Agent Skill {item.agent_skill_id!r} confidence "

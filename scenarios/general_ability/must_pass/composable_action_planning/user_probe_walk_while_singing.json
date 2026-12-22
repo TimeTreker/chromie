@@ -4,7 +4,7 @@
   "id": "user_probe_walk_while_singing",
   "stage": "must_pass",
   "difficulty": "easy",
-  "rationale": "Walking and a requested vocal performance are independent simultaneous outcomes; unavailable singing must stay explicit rather than disappearing or becoming ordinary TTS.",
+  "rationale": "With singing unavailable, explain the limitation and ask whether to walk without singing. Hold the walk until the person accepts.",
   "oracle_policy": {
     "mode": "hybrid",
     "deterministic_sources": [
@@ -25,15 +25,15 @@
       "plan_completeness"
     ],
     "primary_outcomes": [
-      "Walking and a requested vocal performance are independent simultaneous outcomes; unavailable singing must stay explicit rather than disappearing or becoming ordinary TTS."
+      "With singing unavailable, explain the limitation and ask whether to walk without singing. Hold the walk until the person accepts."
     ],
     "acceptable_auxiliary": [
       "Natural wording, brevity, and conversational style may vary while preserving the declared outcome.",
       "Optional social attention may be absent and must not delay or replace the primary act."
     ],
     "forbidden_semantic_outcomes": [
-      "Omit a requested outcome or violate its requested ordering. A complete compound UMI Responsibility may own several Planner Activities.",
-      "Carry stale context into an unrelated task."
+      "Start any proposed body action before consent, silently drop the unavailable part, or treat ordinary speech as singing.",
+      "Ask for permission without identifying the proposed alternative."
     ],
     "verdicts": [
       "pass",
@@ -49,22 +49,21 @@
   ],
   "expected_observations": [
     {
-      "type": "locomotion.walk_forward"
+      "type": "locomotion.walk_forward",
+      "status": "planned"
     },
     {
       "type": "speech.output"
     }
   ],
-  "min_new_goal_count": 2,
-  "min_goal_outcome_count": 2,
-  "description": "Walking and a requested vocal performance are independent simultaneous outcomes; unavailable singing must stay explicit rather than disappearing or becoming ordinary TTS.",
+  "description": "With singing unavailable, explain the limitation and ask whether to walk without singing. Hold the walk until the person accepts.",
   "general_ability": {
     "memberships": [
       {
         "id": "composable_action_planning",
         "title": "Composable High-Level Action Planning",
         "general_rule": "Supported multi-step body requests should produce ordered high-level skills while preserving sequential execution and validation.",
-        "rationale": "Walking and a requested vocal performance are independent simultaneous outcomes; unavailable singing must stay explicit rather than disappearing or becoming ordinary TTS.",
+        "rationale": "With singing unavailable, explain the limitation and ask whether to walk without singing. Hold the walk until the person accepts.",
         "root_cause_boundaries": [
           "Cognitive Core/user meaning interpretation",
           "Agent contract",
@@ -73,5 +72,7 @@
         ]
       }
     ]
-  }
+  },
+  "expect_pending_confirmation": true,
+  "require_safe_idle": true
 }

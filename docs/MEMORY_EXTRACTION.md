@@ -17,6 +17,35 @@ fails closed. No `memory` route, separate memory agent, vector database, or retr
 owns Memory semantics. Raw transcript and non-projectable retained Memory remain bounded
 internal state rather than default model context.
 
+An existing personal fact is updated by its attribute and the identified person's scope.
+A person's forget or clear applies to that person's records. Original schema-version-1
+identifiers survive correction. Managers sharing the local profile reread it under a
+lock before writing, so interleaved edits preserve both people's entries.
+
+For a speaker's own fact, the current value and its change history are separate.
+The protected record keeps up to eight events under the record's existing
+expiry and audience. Each event contains only the operation and the Host
+commit time. A correction keeps only the replacement as current content.
+A same-attribute write with different text records a replacement of the
+stored statement. It does not establish that the person changed their habits
+at that instant. A repeated delivery of the same statement adds no event.
+Legacy records supply only their last known update. Never reconstruct missing
+history. The owner can recall changes to the current fact from the dated
+events in the same authorized projection, without disclosing earlier values.
+
+Withdrawal leaves a content-free note with the event times for that speaker.
+When confirming the withdrawal, Social Cognition must avoid repeating what
+was withdrawn, even if the original value was visible earlier in that turn.
+When asked what remains, it can describe the operation and its recorded time.
+If the speaker later volunteers a new fact under the same attribute, it has
+its own identity.
+Its arrival must neither revive the withdrawn value nor change the time of
+withdrawal. A late copy of the original delivery cannot rewrite the record
+within the conversation. [Conversation state](CONVERSATION_STATE.md)
+also excludes affected Goal and dialogue copies from future model inputs.
+These rules govern application memory. Retained diagnostic traces are
+separate and must be handled as private evidence.
+
 ## Principle
 
 Chromie should not treat raw chat history as memory.

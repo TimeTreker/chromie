@@ -101,7 +101,7 @@
         "resource_claims": [
           "base_motion"
         ],
-        "requires_confirmation": true
+        "requires_confirmation": false
       },
       {
         "capability_id": "soridormi.blink_eyes",
