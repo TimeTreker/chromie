@@ -172,13 +172,18 @@ def measure(path, sample, order, encoder, *, runner=None):
     return {"metrics": metrics, "latency": latency, "restricted_checks": 4, "records": records}
 
 
-def _performance(path, samples, encoder, runner, size):
-    """Alternate order for fresh full encoding and cached retrieval on identical rows."""
+def _inputs(samples, size):
     values = [row[1] for group in samples.values() for row in group["queries"]]
     values.extend(text for group in samples.values() for text in group["distractors"])
     queries = [row[4] for group in samples.values() for row in group["queries"]][:20]
     if len(values) < size or len(set(queries)) != 20:
         raise ValueError("insufficient distinct fixture inputs")
+    return values[:size], queries
+
+
+def _performance(path, samples, encoder, runner, size):
+    """Alternate order for fresh full encoding and cached retrieval on identical rows."""
+    values, queries = _inputs(samples, size)
     full = ConversationStateManager(durable_memory_enabled=True, durable_memory_path=path, memory_encoder=encoder)
     for i, text in enumerate(values[:min(64, size)]):
         full.record_personal_fact(sid="fixture", key=f"slot_{i}", text=text)
@@ -210,12 +215,84 @@ def _performance(path, samples, encoder, runner, size):
     return {name: _latency(times) for name, times in timings.items()}
 
 
+class _CountingEncoder(LocalMemoryEncoder):
+    """Count submitted rows without changing the underlying MiniLM batches."""
+
+    def __init__(self, model: LocalMemoryEncoder):
+        self.model = model
+        self.rows = 0
+
+    def __call__(self, texts):
+        self.rows += len(texts)
+        return self.model(texts)
+
+
+def _updates(samples, encoder, runner, size):
+    """Alternate full scoring and asynchronous incremental scoring after each edit."""
+    import numpy as np
+
+    values, queries = _inputs(samples, size)
+    counted = _CountingEncoder(encoder)
+    warm = ConversationStateManager(memory_encoder=counted, max_memory_entries=size + 1)
+    full = ConversationStateManager(memory_encoder=encoder, max_memory_entries=size + 1)
+    store = warm._memory_store
+
+    def put(key, text):
+        store.add(MemoryEntry(scope="session", kind="note", key=key, text=text))
+
+    for i, text in enumerate(values):
+        put(f"item_{i}", text)
+    warm.session_memory(current_text=queries[-1])
+    timings = {}
+    for case in ("correct_middle", "append", "remove_last", "rotate_first"):
+        timings[case] = {"full": [], "incremental": [], "encoded_rows": [], "total_rows": []}
+
+    def pair(case, cue, index):
+        samples = timings[case]
+        full._memory_store.replace(store.entries())
+        full._vectors.invalidate()
+        counted.rows = 0
+        for name in (("full", "incremental") if index % 2 else ("incremental", "full")):
+            started = time.perf_counter()
+            if name == "full":
+                reference = full.session_memory(current_text=cue)
+            else:
+                actual = runner.run(_prepared(warm, cue))
+            samples[name].append(1000 * (time.perf_counter() - started))
+        if full._vectors._projection is None:
+            raise ValueError("reference lookup failed")
+        _verify(reference, actual, warm, full._vectors._projection.scores)
+        for k, vector in full._vectors._batches.items():
+            if not np.array_equal(vector, warm._vectors._batches.get(k)):
+                raise ValueError("incremental vector differs from full batch")
+        samples["encoded_rows"].append(counted.rows)
+        samples["total_rows"].append(1 + len(store.entries()))
+
+    for i, cue in enumerate(queries):
+        put(f"item_{size // 2}", f"{values[size // 2]} revision {i}")
+        pair("correct_middle", cue, i)
+        put("extra", values[i % size])
+        pair("append", cue, i)
+        store.remove(key="extra")
+        pair("remove_last", cue, i)
+    for i, cue in enumerate(queries):
+        store.remove(key=f"item_{i}")
+        put(f"replacement_{i}", values[i % size])
+        pair("rotate_first", cue, i)
+    for counts in timings.values():
+        for method in ("full", "incremental"):
+            counts[method] = _latency(counts[method])
+        for field in ("encoded_rows", "total_rows"):
+            counts[field] = sorted(set(counts[field]))
+    return timings
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model-dir", type=Path, required=True)
     parser.add_argument("--order", choices=("all", "oldest", "newest", "shuffled"), default="all")
     parser.add_argument("--verify-cache", action="store_true",
-                        help="Require async score and projection parity, then time fixed-size profiles")
+                        help="Check async score and projection parity, then measure stable and changing profiles")
     args = parser.parse_args()
     inputs = DATA.read_bytes()
     samples = json.loads(inputs)
@@ -233,6 +310,7 @@ def main():
                 str(n): _performance(Path(tmp) / str(n), samples, encoder, runner, n)
                 for n in (1, 8, 30, 64, 88)
             }
+            result["updates"] = {str(n): _updates(samples, encoder, runner, n) for n in (30, 88)}
     print(json.dumps(result, ensure_ascii=False, sort_keys=True))
 
 

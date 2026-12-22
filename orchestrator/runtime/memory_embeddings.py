@@ -73,22 +73,50 @@ class LocalMemoryEncoder:
 
 
 @dataclass(frozen=True)
+class _BatchKey:
+    digest: bytes
+    ids: frozenset[bytes]
+
+
+@dataclass(frozen=True)
 class _Projection:
     scores: list[float]
-    tail: np.ndarray | None
+    batches: dict[_BatchKey, np.ndarray]
 
 
-def _encode(encoder: MemoryEncoder, texts: list[str], tail: np.ndarray | None) -> _Projection | None:
-    """Pure worker input. Quantization and padding depend on the whole eight-row batch."""
+def _encode(
+    encoder: MemoryEncoder, texts: list[str],
+    plan: tuple[tuple[_BatchKey, np.ndarray | None], ...] = (),
+) -> _Projection | None:
+    """Reassemble the original batch sequence before validating and scoring."""
     import numpy as np
 
     try:
-        inputs = list(texts) if tail is None else texts[:_BATCH_SIZE]
+        # The query vector is never cached. The first batch stays together.
+        # Missing later batches can be packed into one call because only
+        # the final batch may be short, even when its neighbours are hits.
+        inputs = list(texts) if not plan else texts[:_BATCH_SIZE]
+        for index, (_, saved) in enumerate(plan, 1):
+            if saved is None:
+                start = index * _BATCH_SIZE
+                inputs.extend(texts[start:start + _BATCH_SIZE])
         matrix = np.asarray(encoder(inputs), dtype=np.float64)
         if matrix.ndim != 2 or matrix.shape[0] != len(inputs) or not 2 <= matrix.shape[1] <= 4096:
             raise ValueError("invalid embedding shape")
-        if tail is not None:
-            matrix = np.concatenate((matrix, tail))
+        batches = {}
+        if plan:
+            pieces = [matrix[:_BATCH_SIZE]]
+            cursor = _BATCH_SIZE
+            for key, saved in plan:
+                if saved is None:
+                    # Own each block separately. Retiring one record must release
+                    # its entire batch without pinning a larger backing array.
+                    saved = matrix[cursor:cursor + _BATCH_SIZE].copy()
+                    saved.flags.writeable = False
+                    cursor += _BATCH_SIZE
+                batches[key] = saved
+                pieces.append(saved)
+            matrix = np.concatenate(pieces)
         if matrix.shape[0] != len(texts):
             raise ValueError("invalid cached embedding shape")
         with np.errstate(all="raise"):
@@ -97,12 +125,7 @@ def _encode(encoder: MemoryEncoder, texts: list[str], tail: np.ndarray | None) -
                 raise ValueError("invalid embedding norm")
             unit = matrix / lengths
             scores = np.clip(unit[1:] @ unit[0], -1.0, 1.0)
-        # Only the pinned encoder guarantees independent batches. Copy to avoid
-        # retaining the query vector or sharing writable provider-owned storage.
-        if tail is None and isinstance(encoder, LocalMemoryEncoder) and len(texts) > _BATCH_SIZE:
-            tail = matrix[_BATCH_SIZE:].copy()
-            tail.flags.writeable = False
-        return _Projection([float(s) if s >= _MIN_COSINE else 0.0 for s in scores], tail)
+        return _Projection([float(s) if s >= _MIN_COSINE else 0.0 for s in scores], batches)
     except (ArithmeticError, OSError, RuntimeError, TypeError, ValueError) as exc:
         logger.warning("memory_semantic_fallback reason=%s rows=%d", type(exc).__name__, len(texts) - 1)
         return None
@@ -122,7 +145,7 @@ def semantic_scores(
 ) -> list[float]:
     """Uncached reference used for independent offline score attribution."""
     texts = _inputs(query, visible) if encoder is not None else []
-    result = _encode(encoder, texts, None) if encoder is not None and texts else None
+    result = _encode(encoder, texts) if encoder is not None and texts else None
     return result.scores if result else [0.0] * len(visible)
 
 
@@ -139,24 +162,52 @@ class MemoryVectorCache:
         self._generation = 0
         self.invalidate()
 
-    def invalidate(self) -> None:
+    def invalidate(self, retired: set[str] | None = None) -> None:
+        """Drop all scores immediately, preserving only unaffected batches in this scope."""
         self._generation += 1
-        self._scope: bytes | None = None
         self._query: bytes | None = None
         self._projection: _Projection | None = None
+        self._rows: bytes | None = None
+        self._keys: tuple[_BatchKey, ...] = ()
+        if retired is None:
+            self._scope: bytes | None = None
+            self._batches: dict[_BatchKey, np.ndarray] = {}
+        elif retired:
+            removed = {_digest(entry_id) for entry_id in retired}
+            self._batches = {k: v for k, v in self._batches.items() if removed.isdisjoint(k.ids)}
 
     def _lookup(self, scope: tuple, query: str, visible: list[dict[str, Any]]) -> tuple[list[str], bytes]:
         if self.encoder is None:
             return [], b""
         if not visible or len(visible) > _MAX_CANDIDATES:
             self.invalidate()
-        else:
-            identity = _digest((scope, visible))
-            if identity != self._scope:
-                self.invalidate()
-                self._scope = identity
+            return _inputs(query, visible), b""
+        identity = _digest(scope)
+        if identity != self._scope:
+            self.invalidate()
+            self._scope = identity
+        rows = _digest(visible)
+        if rows != self._rows:
+            self.invalidate(set())
+            self._rows = rows
+            # Recheck grouping after filtering. A single removal can shift every
+            # subsequent batch. Only the pinned model guarantees independence.
+            if isinstance(self.encoder, LocalMemoryEncoder):
+                groups = (visible[i:i + _BATCH_SIZE] for i in range(_BATCH_SIZE - 1, len(visible), _BATCH_SIZE))
+                self._keys = tuple(
+                    _BatchKey(_digest(group), frozenset(_digest(row["id"]) for row in group))
+                    for group in groups
+                )
+                self._batches = {k: self._batches[k] for k in self._keys if k in self._batches}
         texts = _inputs(query, visible)
         return texts, _digest(texts[0]) if texts else b""
+
+    def _plan(self) -> tuple[tuple[_BatchKey, np.ndarray | None], ...]:
+        return tuple((key, self._batches.get(key)) for key in self._keys)
+
+    def _publish(self, key: bytes, result: _Projection | None) -> None:
+        self._query, self._projection = key, result
+        self._batches = result.batches if result is not None else {}
 
     def _hit(self, key: bytes) -> bool:
         return self._projection is not None and self._query == key
@@ -171,9 +222,9 @@ class MemoryVectorCache:
             except RuntimeError:
                 encoded = True
                 generation = self._generation
-                result = _encode(self.encoder, texts, self._projection.tail if self._projection else None)
+                result = _encode(self.encoder, texts, self._plan())
                 if generation == self._generation:
-                    self._query, self._projection = key, result
+                    self._publish(key, result)
             else:
                 logger.debug("memory_semantic_fallback reason=unprepared")
         if self._projection is not None and self._query == key:
@@ -190,11 +241,10 @@ class MemoryVectorCache:
             logger.warning("memory_semantic_fallback reason=busy")
             return
         generation = self._generation
-        tail = self._projection.tail if self._projection else None
         loop = asyncio.get_running_loop()
         deadline = loop.time() + _RETRIEVAL_TIMEOUT
         try:
-            job = loop.run_in_executor(None, _encode, self.encoder, texts, tail)
+            job = loop.run_in_executor(None, _encode, self.encoder, texts, self._plan())
         except RuntimeError:
             logger.warning("memory_semantic_fallback reason=executor_unavailable")
             return
@@ -210,7 +260,7 @@ class MemoryVectorCache:
         if not current() or generation != self._generation:
             logger.warning("memory_semantic_fallback reason=candidates_changed")
             return
-        self._query, self._projection = key, result
+        self._publish(key, result)
 
     def _finished(self, job: asyncio.Future[_Projection | None]) -> None:
         self._pending = None

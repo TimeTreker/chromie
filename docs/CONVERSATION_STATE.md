@@ -196,8 +196,11 @@ after protective controls and before `snapshot`, using the same normalized
 words for both. A stale conversation retires the pending turn. A cancelled
 turn releases admission without recording it as accepted. Other synchronous
 event-loop readers only consume exact prepared scores or rank lexically.
-The [Memory owner](MEMORY_EXTRACTION.md#asynchronous-lookup) defines cache
-lifetime, invalidation and overload handling.
+The [Memory owner](MEMORY_EXTRACTION.md#incremental-vector-reuse) retires
+changed batches and checks the order of all remaining rows. A store mutation
+invalidates scores even when some vectors can be reused. The [asynchronous
+lookup contract](MEMORY_EXTRACTION.md#asynchronous-lookup) defines overload
+and cancellation handling.
 
 For a Goal-free observation, `prepare_memory` and `activated_memory_context` use
 the observation's cues and audience. Exact subject precedence applies at ranking.

@@ -332,12 +332,12 @@ Keep lexical startup and existing delivery gates in force.
    support separately. A laptop operating system cannot establish laptop count.
    Use independent cases for any future threshold comparison. Hold entry and
    role budgets constant and test multiple insertion orders.
-2. Measure cold starts, frequent writes, listener changes and contention on
-   the intended Host. The local [async path](docs/MEMORY_EXTRACTION.md#asynchronous-lookup)
-   reuses unchanged batches and bounds the wait. A candidate change makes
-   the next lookup cold. Measure the resulting lexical fallback rate and
-   interruption delay with actual workloads before any voice rollout. Keep
-   the default lexical. Wider retention needs a separate owner decision.
+2. Measure the mix of cold starts, in-place edits, queue evictions, listener
+   changes and concurrent work on the intended Host. [Incremental retrieval](docs/MEMORY_EXTRACTION.md#incremental-vector-reuse)
+   can reuse whole groups after a local edit. Removing the oldest record
+   shifts later boundaries. A stable profile prefix can still be reused. Quantify the resulting
+   timeout rate and interruption delay before any voice rollout. Keep lexical
+   startup and require separate owner approval for wider retention.
 3. Qualify authenticated speaker and complete audience changes on real adapters
    before deploying [shared conversations](docs/CONVERSATION_STATE.md#shared-conversations).
    A vehicle provider would also need separate execution permissions, current

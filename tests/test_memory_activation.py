@@ -710,19 +710,19 @@ def test_cache_keeps_query_batch_intact_and_invalidates_on_store_and_identity_ch
     reference = ConversationStateManager(memory_encoder=_batch_encoder(), durable_memory_enabled=True,
                                          durable_memory_path=path)
     assert warm == reference.session_memory(current_text="different words")
-    assert state._vectors._projection.tail.shape == (9, 2)
-    assert not state._vectors._projection.tail.flags.writeable
+    assert [v.shape for v in state._vectors._batches.values()] == [(8, 2), (1, 2)]
+    assert all(not v.flags.writeable and v.base is None for v in state._vectors._batches.values())
     writer.record_personal_fact(sid="s", key="key_12", text="replacement")
-    read("different words", [17])
+    read("different words", [16])
     assert "replacement" in encoder.calls[-1] and "fact 12" not in encoder.calls[-1]
     writer.forget_durable_memory(key="key_12")
     read("different words", [16])
     assert "replacement" not in encoder.calls[-1]
     state._memory_store.add(MemoryEntry(scope="session", kind="note", text="temporary", expires_ms=now + 10))
     assert state._vectors._projection is None
-    read("different words", [17])
+    read("different words", [9])
     now += 11
-    read("different words", [16])
+    read("different words", [8])
     state.speaker_person_refs = ["person:guest"]
     assert not read("different words", [])["extracted_memory"]
     assert state._vectors._projection is None
@@ -915,3 +915,119 @@ def test_async_scoring_matches_full_batches_and_survives_malformed_warm_results(
 
     asyncio.run(run())
     assert "reason=ValueError" in caplog.text
+
+
+def test_incremental_scoring_matches_full_after_disjoint_edits_and_reordering():
+    from orchestrator.runtime.memory import MemoryPromptBuilder
+    from orchestrator.runtime.memory_embeddings import semantic_scores
+
+    encoder = _batch_encoder()
+    state = ConversationStateManager(memory_encoder=encoder, max_memory_entries=48)
+    store = state._memory_store
+    for i in range(48):
+        store.add(MemoryEntry(scope="session", kind="note", key=f"k{i}", text=f"value {i}"))
+
+    def compare(expected):
+        encoder.calls.clear()
+        session = state.session_memory(current_text="same query")
+        _, visible = MemoryPromptBuilder.eligible(store, state._durable_memory, state._dialogue_audience())
+        assert [len(call) for call in encoder.calls] == [expected]
+        assert state._vectors._projection.scores == semantic_scores(_batch_encoder(), "same query", visible)
+        reference = ConversationStateManager(memory_encoder=_batch_encoder(), max_memory_entries=48)
+        reference._memory_store.replace(store.entries())
+        assert reference.session_memory(current_text="same query") == session
+
+    compare(49)
+    for i in (8, 9, 32):
+        store.add(MemoryEntry(scope="session", kind="note", key=f"k{i}", text=f"edited {i}"))
+    compare(24)
+    assert encoder.calls[-1][8:10] == ("value 7", "edited 8")
+    assert encoder.calls[-1][16:18] == ("value 31", "edited 32")
+    # The same ordered batch can move as a unit, but its score moves with it.
+    rows = store.entries()
+    store.replace(rows[:7] + rows[15:23] + rows[7:15] + rows[23:])
+    compare(8)
+    store.add(MemoryEntry(scope="session", kind="note", key="new", text="evicts first"))
+    compare(49)
+    store.remove(key="new")
+    compare(8)
+
+
+def test_incremental_release_on_correction_removal_expiry_and_reset(monkeypatch):
+    import weakref
+    from orchestrator.runtime import memory
+
+    now = memory.now_ms()
+    monkeypatch.setattr(memory, "now_ms", lambda: now)
+    state = ConversationStateManager(memory_encoder=_batch_encoder(), max_memory_entries=40)
+    store = state._memory_store
+    for i in range(39):
+        store.add(MemoryEntry(scope="session", kind="note", key=f"k{i}", text=f"value {i}",
+                              expires_ms=now + 10 if i == 18 else None))
+    state.session_memory(current_text="cue")
+    blocks = [weakref.ref(block) for block in state._vectors._batches.values()]
+    assert len(blocks) == 4
+    store.add(MemoryEntry(scope="session", kind="note", key="k8", text="corrected"))
+    assert [b() is None for b in blocks] == [True, False, False, False]
+    store.remove(key="k28")
+    assert [b() is None for b in blocks] == [True, False, True, False]
+    now += 11
+    store.prune_expired()
+    assert [b() is None for b in blocks] == [True, True, True, False]
+    state.start_new_conversation(reason="test")
+    assert all(b() is None for b in blocks)
+
+
+def test_incremental_cache_invalidates_before_concurrent_replacement_can_publish():
+    import asyncio
+    import threading
+
+    async def run():
+        loop = asyncio.get_running_loop()
+        entered = asyncio.Event()
+        release = threading.Event()
+
+        class Slow(type(_batch_encoder())):
+            def __call__(self, texts):
+                if texts[0] == "waiting":
+                    loop.call_soon_threadsafe(entered.set)
+                    assert release.wait(3)
+                return super().__call__(texts)
+
+        encoder = Slow()
+        state = ConversationStateManager(memory_encoder=encoder, max_memory_entries=40)
+        store = state._memory_store
+        for i in range(39):
+            store.add(MemoryEntry(scope="session", kind="note", key=f"k{i}", text=f"value {i}"))
+        await state.prepare_memory(current_text="initial")
+        store.add(MemoryEntry(scope="session", kind="note", key="k9", text="first edit"))
+        task = asyncio.create_task(state.prepare_memory(current_text="waiting"))
+        try:
+            await asyncio.wait_for(entered.wait(), 2)
+            store.add(MemoryEntry(scope="session", kind="note", key="k29", text="newer edit"))
+        finally:
+            release.set()
+        assert await task
+        assert state._vectors._projection is None
+        assert len(state._vectors._batches) == 2
+        await state.prepare_memory(current_text="retry from caller")
+        assert [len(call) for call in encoder.calls] == [40, 16, 24]
+        assert "first edit" in encoder.calls[-1] and "newer edit" in encoder.calls[-1]
+        assert "value 29" not in encoder.calls[-1]
+
+    asyncio.run(run())
+
+
+def test_incremental_benchmark_requires_real_batch_savings_and_counts_shifted_rows():
+    import asyncio
+    import json
+    from benchmarks.modules.memory_retrieval import DATA, _updates
+
+    with asyncio.Runner() as runner:
+        results = _updates(json.loads(DATA.read_bytes()), _batch_encoder(), runner, 30)
+    assert results["correct_middle"]["encoded_rows"] == [16]
+    assert results["append"]["encoded_rows"] == [16]
+    assert results["remove_last"]["encoded_rows"] == [15]
+    assert results["rotate_first"]["encoded_rows"] == [31]
+    assert results["rotate_first"]["total_rows"] == [31]
+    assert all(case["incremental"]["n"] == 20 for case in results.values())

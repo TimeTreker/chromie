@@ -11,10 +11,10 @@ The current focus remains Goal-driven single-authority architecture.
 
 | Axis | Current evidence |
 | --- | --- |
-| Implementation | `chromie/context-memory` adds [asynchronous semantic scoring](MEMORY_EXTRACTION.md#asynchronous-lookup) and bounded in-memory batch reuse to the optional hybrid selector. The Host filters by audience and invalidates stale scores. |
-| Automatic verification | The local gate passed 176 benchmarks, 4,536 main tests, 1,168 subtests and 20 legacy Agent tests. Five decoder tests skipped on the Host and passed separately offline. Level A met 45/45 assertions with an existing fixture warning. [Full gate and caveats](../HANDOFF.md#verification-and-limits). |
-| Target validation | Synthetic CPU evaluation preserved all scores and projections across 776 queries. With 88 unchanged rows the median for a changed query fell from 386 to 53 ms. Missing attributes can still produce positive matches. Live answers, audio interruption, identity and vehicle behavior remain unqualified. |
-| Deployment state | Hybrid retrieval was pushed at `f28a84a00`. Review the performance changes in the same feature worktree. No merge, deployment, new environment key or automatic model download. The default Host remains lexical and assumes a single primary person. |
+| Implementation | `chromie/context-memory` adds [incremental vector reuse](MEMORY_EXTRACTION.md#incremental-vector-reuse) to the optional hybrid selector. The Host retires affected batches on edits and rechecks all eligible groups before scoring. |
+| Automatic verification | Passed 569 focused tests and the full local gate with 176 benchmarks, 4,540 main tests, 1,168 subtests and 20 legacy tests. Five decoder tests skipped on the Host and passed separately offline. Level A met 45/45 assertions with an existing fixture warning. [Full gate and caveats](../HANDOFF.md#verification-and-limits). |
+| Target validation | Local CPU evaluation preserved scores and projections across 776 queries and 200 updates. With 88 records a middle correction used 16 of 89 inputs (76.2 ms median versus 416.4 ms full). Evicting the first row of a single store shifted all batches. With 64 profile and 24 working entries, working eviction needed 33 inputs. Missing attributes can still produce positive matches. Live answers, audio interruption, identity and vehicle behavior remain unqualified. |
+| Deployment state | P0 performance changes were pushed at `ba4ad13c1`. P0.2 is verified locally. Integration into main is authorized. No deployment, new environment key or automatic model download. The default Host remains lexical and assumes a single primary person. |
 
 The owner authorized feature development and local verification. Online model,
 simulator and hardware tests remain paused. Earlier simulator scores (103/128
@@ -58,13 +58,13 @@ This describes current intended ownership, not full conformance; see the open wo
 The [Roadmap](../ROADMAP.md#social-cognition-migration) owns delivery order.
 The [checkpoint](../DEVELOPMENT_CHECKPOINT.md) owns the active Issue and owner decisions.
 
-Keep the parallel branch unmerged. Before considering a voice rollout, measure
+Verify the combined revision before advancing main. Before considering a voice rollout, measure
 retrieval when related records cannot answer the question and distinguish
-matching from recency fallback. Quantify cold lookup and fallback rates during
-frequent writes, speaker switches and concurrent work. Verify interruption with
+matching from recency fallback. Quantify fallback rates during cold starts, oldest-row
+eviction, speaker switches and concurrent work on the intended Host. Verify interruption with
 real audio only after owner authorization. Any later integration with `f748c99ee`
 must preserve correction targets and withdrawals, use filtered history for the
-fallback cue and invalidate in-place updates. Reconcile the three overlapping
+fallback cue and retire in-place updates by ID. Reconcile the three overlapping
 source files and delivery documents, then repeat the gates on the combined
 revision. Keep deployment paused.
 

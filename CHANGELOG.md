@@ -5,6 +5,9 @@ remains available in Git history.
 
 ## Unreleased
 
+- Reuse unchanged MiniLM batches after Memory edits. Release batches containing
+  retired records and verify incremental vectors and ranking against a full pass.
+
 - Run optional Host Memory encoding off the event loop. Reuse unchanged
   MiniLM batches per conversation, discard stale work and compare cached
   retrieval with full scoring in the offline benchmark.

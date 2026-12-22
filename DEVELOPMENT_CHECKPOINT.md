@@ -22,14 +22,14 @@ observed identities and verification commands.
 ## Active Issue — everyday live-cohort root-cause repairs
 
 The owner approved development in existing responsibilities, local testing and
-publication through the hybrid retrieval baseline `f28a84a00` on
-`chromie/context-memory`. Keep the branch unmerged. The separate
+publication through the P0 performance baseline `ba4ad13c1` on
+`chromie/context-memory`. Publish P0.2 and integrate into main after local checks. The separate
 development checkout retains its own correction and withdrawal work.
 Online inference, simulator, physical audio and hardware remain paused.
 
 ## Resume point — Planner grounding and cross-session safety
 
-Resume [the P0 performance review](HANDOFF.md#current-snapshot) in the feature
+Resume [the P0.2 incremental cache review](HANDOFF.md#current-snapshot) in the feature
 worktree. The delivery order remains unchanged. UMI, GA, Planner and SC retain their distinct semantic
 responsibilities. No model-role prompt, permission or runtime control changed.
 
@@ -45,24 +45,24 @@ responsibilities. No model-role prompt, permission or runtime control changed.
   candidate set discards the entire score batch and uses fresh lexical results.
   Goal-free activation and SC no longer build a prior dialogue snapshot to obtain
   conversation identity and Mind. Runtime still checks current expression targets.
-- [Asynchronous lookup](docs/MEMORY_EXTRACTION.md#asynchronous-lookup) keeps
-  the most recent scores and later MiniLM batches per manager. The Host owns
-  eligibility, invalidation and publication. Preserve the first quantized batch
-  intact, drop stale results and propagate cancellation. Keep one outstanding
-  job and the 500 ms wait budget. Protective controls run before admission.
-- [Local evaluation](HANDOFF.md#retrieval-evidence) required exact agreement
-  with full computation across 672 paired queries and 104 independent pairs.
-  Stable profiles benefit most. A changed record still requires full encoding.
-  Nearby topics can match despite a missing attribute. Keep lexical startup
-  and verify answer support and interruption on the intended Host before rollout.
+- [Incremental reuse](docs/MEMORY_EXTRACTION.md#incremental-vector-reuse)
+  preserves only unchanged groups inside one disclosure scope. Retire changed
+  IDs at the store boundary. Recheck the full order before scoring. Always
+  encode the query batch together on a miss. Keep one outstanding job, the
+  500 ms wait and cancellation semantics. Controls run before admission.
+- [Local evaluation](HANDOFF.md#retrieval-evidence) compares each incremental
+  result with full scoring. A single replacement can leave other batches
+  unchanged. Removing the oldest entry can still require a full pass.
+  Nearby topics may match despite a missing attribute. Keep lexical startup
+  and verify answer support and interruption on the target before rollout.
 - C81 and C84 still need full admission, persistence, retrieval and answer proof.
   The selected everyday reference remains 103/128. The close-time candidate
   remains outside the runtime. Keep the 24 Planner references out of training.
 
 The [local evidence and remaining gaps](HANDOFF.md#verification-and-limits)
 include an isolated compatibility check against `f748c99ee`. Any later
-integration must invalidate in-place fact updates and use filtered user history
-for the fallback query. No merge, training or deployment is authorized.
+integration must retire in-place updates by ID and use filtered user history
+for the fallback query. Keep training and deployment paused.
 
 ## Owner decisions in force
 

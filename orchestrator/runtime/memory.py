@@ -439,11 +439,13 @@ class MemoryEntry:
 class MemoryStore:
     def __init__(self, *, max_entries: int = 24) -> None:
         self.max_entries = max(1, int(max_entries))
-        self.on_change: Callable[[], None] = lambda: None
+        # None is a hard reset. Otherwise retire changed or removed identities.
+        # Every notification also invalidates scores and outstanding writers.
+        self.on_change: Callable[[set[str] | None], None] = lambda _ids: None
         self._entries: Deque[MemoryEntry] = deque(maxlen=self.max_entries)
 
     def clear(self) -> None:
-        self.on_change()
+        self.on_change(None)
         self._entries.clear()
 
     def entries(self) -> list[MemoryEntry]:
@@ -451,8 +453,13 @@ class MemoryStore:
         return list(self._entries)
 
     def replace(self, entries: Iterable[MemoryEntry]) -> None:
-        self.clear()
-        self.add_many(list(entries))
+        # A profile refresh replaces the deque atomically. Compare the final
+        # entries once so a correction does not erase unrelated vector batches.
+        updated = MemoryStore(max_entries=self.max_entries)
+        updated.add_many(list(entries))
+        current = {row.id: row for row in updated._entries}
+        self.on_change({row.id for row in self._entries if row.id and current.get(row.id) != row})
+        self._entries = updated._entries
 
     def remove(self, *, key: str | None = None, entry_id: str | None = None) -> int:
         normalized_key = compact_text(key, limit=120) if key else None
@@ -466,14 +473,17 @@ class MemoryStore:
         ]
         removed = len(self._entries) - len(retained)
         if removed:
-            self.on_change()
-            self._entries = deque(retained, maxlen=self.max_entries)
+            self._retain(retained)
         return removed
+
+    def _retain(self, retained: list[MemoryEntry]) -> None:
+        remaining = {row.id for row in retained}
+        self.on_change({row.id for row in self._entries if row.id and row.id not in remaining})
+        self._entries = deque(retained, maxlen=self.max_entries)
 
     def add(self, entry: MemoryEntry) -> None:
         if not entry.text:
             return
-        self.on_change()
         if entry.key:
             for index, existing in enumerate(self._entries):
                 if (
@@ -482,6 +492,7 @@ class MemoryStore:
                     and existing.key == entry.key
                     and existing.disclosure_identity() == entry.disclosure_identity()
                 ):
+                    self.on_change({existing.id} if existing.id else None)
                     entry.id = existing.id
                     entry.created_ms = existing.created_ms
                     entry.source_sids = [*existing.source_sids, *entry.source_sids][-8:]
@@ -492,12 +503,15 @@ class MemoryStore:
             if existing.id == entry.id:
                 if existing.disclosure_identity() != entry.disclosure_identity():
                     raise ValueError("memory identifier crosses disclosure scopes")
+                self.on_change({existing.id} if existing.id else None)
                 existing.confidence = max(existing.confidence, entry.confidence)
                 existing.merge_source(
                     sid=entry.source_sids[-1] if entry.source_sids else None,
                     turn_id=entry.source_turn_ids[-1] if entry.source_turn_ids else None,
                 )
                 return
+        evicted = self._entries[0].id if len(self._entries) == self.max_entries else None
+        self.on_change({evicted} if evicted else set())
         self._entries.append(entry)
 
     def add_many(self, entries: list[MemoryEntry]) -> None:
@@ -540,8 +554,7 @@ class MemoryStore:
             if entry.expires_ms is None or entry.expires_ms > current_ms
         ]
         if len(retained) != len(self._entries):
-            self.on_change()
-            self._entries = deque(retained, maxlen=self.max_entries)
+            self._retain(retained)
 
 
 PRIMARY_PERSON_REF = "person:primary"

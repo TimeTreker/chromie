@@ -8,19 +8,20 @@ Replace current facts; history remains in Git and [CHANGELOG](CHANGELOG.md).
 ## Current snapshot
 
 Use `/home/chromie/.codex/worktrees/context-memory/chromie` on
-`chromie/context-memory`. Both local and remote pointed to `f28a84a00` after
-the P0 hybrid retrieval delivery. Resume performance work from the changes
-here until committed, then use the latest commit containing this handoff, the
-checkpoint and status. Keep this branch unmerged. The separate development
+`chromie/context-memory`. Both local and remote pointed to `ba4ad13c1` after
+the P0 performance delivery. Resume P0.2 from the latest commit containing this handoff, the
+checkpoint and status. The owner authorized branch publication and integration
+into main after local verification. The separate development
 checkout at `/home/chromie/github/chromie` remains at `f748c99ee`.
 
 The [Memory design](docs/MEMORY_EXTRACTION.md#hybrid-retrieval) supports
 optional multilingual MiniLM. Verification used synthetic inputs and local
 CPU inference only. The Basalt UMI and downstream SGLang profile remains
 untouched. Keep deployed models, simulator, vehicle, audio and hardware paused.
-Current artifacts are under `.chromie/acceptance/memory-performance/` in this
-worktree. Model artifacts, frozen inputs and the P0 reference live
-in `.chromie/acceptance/hybrid/`. Both directories are ignored by Git.
+Current artifacts are under `.chromie/acceptance/memory-incremental/` in this
+worktree. The P0 reference is in `.chromie/acceptance/memory-performance/`.
+Model artifacts, installation logs and frozen inputs are in
+`.chromie/acceptance/hybrid/`. Git ignores these evidence directories.
 
 ### Retrieval evidence
 
@@ -33,7 +34,7 @@ A score mismatch, missing result or content difference fails the replay.
 - `paired.json` and `parity.log` cover 672 pairs on the [frozen dataset](benchmarks/datasets/memory_retrieval.json).
   The three samples use oldest, shuffled and newest target positions, each
   with two owners. The roles, matching keys, ranks and metrics agree with
-  `hybrid/paired-final.json`. All 36 audience controls passed. With older
+  `memory-performance/paired.json`. All 36 audience controls passed. With older
   targets, lexical and hybrid retrieval respectively matched 6/64 and 46/64
   paraphrases, 64/64 direct cues each and 10/48 unrelated controls each.
   Shuffled unrelated matches were 10/48 and 12/48. Recency alone is excluded.
@@ -48,60 +49,77 @@ A score mismatch, missing result or content difference fails the replay.
   yielded 48 scoped projections identical to fresh readers and 24 withheld
   mixed-audience views. Clearing one account left the other intact.
 - `retention.json` measured 273,408 bytes of retained MiniLM vector data at
-  96 candidates. Twenty changed queries reused the existing tail array.
-  Weak references cleared after four record replacements and one encoder
-  removal. This measures array lifetime only, excluding model and process memory.
-- The 0.50 cutoff and quantized model are unchanged. Earlier calibration,
-  model metadata and installation logs remain under `hybrid/`. The first
-  comparison script read `paired.json` before the writer finished (`extra.log`).
-  After completion, `compare.py` verified all records against the P0 reference.
+  96 candidates. Twenty changed queries reused all twelve arrays. Each of
+  four edits released only its affected array. Removing the encoder released
+  all arrays. These weak-reference checks exclude model and process memory.
+- `sweep.json` checks 437 changes with a synthetic encoder sensitive to batch
+  neighbours. Full and incremental results agreed for 96 appends, 96 in-place
+  corrections, 150 multi-record changes and 95 tail deletions. The pinned
+  model and 0.50 threshold are unchanged.
 
-Each row below uses 20 distinct queries on unchanged visible records. The
-runner alternates full and warm measurement order. The repeated query runs
-immediately after the first retrieval. Full scoring invalidates before each
-query with the same model already loaded. All 200 warm and repeat projections
-agreed. Times in `paired.json` measure session projection in milliseconds.
+#### Updates after warming the cache
 
-| Visible rows | Full median | New query median | New query p95 | Same query median |
-| ---: | ---: | ---: | ---: | ---: |
-| 1 | 10.99 | 12.82 | 15.22 | 0.94 |
-| 8 | 36.21 | 33.15 | 39.06 | 2.42 |
-| 30 | 154.94 | 46.04 | 55.00 | 6.53 |
-| 64 | 236.90 | 43.34 | 49.49 | 11.56 |
-| 88 | 386.49 | 52.72 | 60.58 | 13.85 |
+The `updates` section of `paired.json` compares asynchronous incremental
+lookup and synchronous full recomputation on identical working entries after
+each change. This experiment uses a single working store sized for the test. The runner alternates timing order. Every cell uses 20 mutations
+with the model already loaded. It checks all retained vectors, semantic
+scores and session projections. Times are milliseconds and exclude writes.
 
-There is no reusable tail below eight candidates. The one-row case pays
-async overhead. In `stress.json`, alternating a changed record and a changed
-query at 88 rows produced 393.1 and 50.4 ms medians respectively (six each).
-The largest observed event-loop callback gap there was 12.43 ms using a 2 ms
-timer. Host-side filtering and profile access still run on the owner thread.
-These are local diagnostics with other tests running. They exclude model
-startup and are insufficient for a voice latency or deployment claim.
+| Initial records | Mutation | Encoded inputs incl. query | Full median | Incremental median | Incremental p95 |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 30 | Correct middle | 16 / 31 | 155.00 | 83.36 | 88.09 |
+| 30 | Append one | 16 / 32 | 157.25 | 81.70 | 95.99 |
+| 30 | Undo append | 15 / 31 | 160.54 | 79.65 | 91.79 |
+| 30 | Drop oldest, append one | 31 / 31 | 148.28 | 153.11 | 164.76 |
+| 88 | Correct middle | 16 / 89 | 416.37 | 76.19 | 81.73 |
+| 88 | Append one | 10 / 90 | 412.57 | 62.04 | 70.78 |
+| 88 | Undo append | 9 / 89 | 406.85 | 57.60 | 66.36 |
+| 88 | Drop oldest, append one | 89 / 89 | 383.83 | 378.77 | 425.26 |
+
+Every one of the 160 comparisons agreed. Dropping the oldest entry changed
+all group boundaries. That path still paid for a full pass. At 88 unchanged
+records the median new-query time was 52.36 ms and the repeated-query median
+was 13.99 ms. All 200 stable and repeated projections matched across sizes
+1, 8, 30, 64 and 88. At one record there is no tail to reuse.
+
+`tiers.py` repeats the comparison at the usual capacity split with a protected
+file enabled. With 64 profile rows followed by 24 working rows, 20 profile
+corrections from a separate writer required 16/89 inputs. Median retrieval
+fell from 409.57 to 104.26 ms. Twenty working-store evictions affected only
+the suffix, requiring 33/89 inputs. Their median fell from 406.02 to 171.28 ms.
+All 40 comparisons agreed on vectors, scores and session content (`tiers.json`).
+
+In `stress.json`, six edits at 88 rows took a median 87.75 ms and six
+changed queries took 45.24 ms. The same probe at P0 recorded 393.08 ms and
+50.44 ms respectively in a separate run. The largest observed callback gap
+in the new 88-row run was 9.72 ms with a 2 ms timer. Profile reads, filtering
+and ranking still run on the owner thread. These synthetic CPU measurements
+include concurrent tests and do not establish voice latency or answer quality.
 
 ### Reproduced workflows and repair boundaries
 
 | Input and handoff | First limiting boundary | Current output and evidence |
 | --- | --- | --- |
-| Host session → 16 eligible rows + query → 100 ms synthetic encoder → ranking | P0 recomputed 17 inputs twice in the loop. A queued callback waited 102.11 and 101.73 ms. | The Host awaits a worker and reuses the repeated result. One batch, callback delays 3.54 and 6.06 ms (`probe-before.log`, `probe-after.log`). |
+| One edit among 88 records → store notification → vector cache → worker → session | The notification erased all cached vectors. The probe encoded 89 rows after a single correction, 90 after append and 89 after undoing that append (`before.log`). | Invalidate all scores, retire changed IDs and regroup eligible rows. The worker receives a plan of matching batches and encodes 16, 10 and 9 inputs respectively (`probe.json`). The first group always includes the query on a miss. |
 | Store snapshot → worker → concurrent correction, expiry or owner reset → context | Authorized inputs can be superseded during the wait. Stale scores must never restore a withdrawn row. | Invalidate locally and recheck both stores before publishing. Rank changed rows lexically. Retire an obsolete conversation or Situation revision before activation. Focused tests cover reloads, user changes, deletion, expiry and supersession. |
-| 96 long entries → CPU worker → 500 ms wait deadline → projection | A synchronous call could delay all other Host work. | `stress.py` observed a 516.3 ms total lookup with 235 timer callbacks, maximum gap 13.92 ms. The result equalled lexical output. The completed worker published nothing. A busy manager admits no second job. |
-| Ordinary text → admission lock → CPU MiniLM → concurrent protective text | Stopping cannot wait for encoding or publish the cancelled turn. | Five local Host trials in `reflex-final.json` finished the cancellation before the 89-input worker returned. Only the protective turn entered history and Gateway evidence. Cancellation dispatch was stubbed. The initial double lacked an evidence recorder (`reflex.log`). `reflex-final.py` adds and checks it. |
+| 96 long entries → CPU worker → 500 ms wait deadline → projection | A synchronous call could delay all other Host work. | `stress.py` observed a 518.4 ms total lookup with 236 timer callbacks, maximum gap 13.85 ms. The result equalled lexical output. The completed worker published nothing. A busy manager admits no second job. |
+| Ordinary text → admission lock → CPU MiniLM → concurrent protective text | Stopping cannot wait for encoding or publish the cancelled turn. | Five local Host trials in `reflex-final.json` finished the cancellation before the 89-input worker returned. Only the protective turn entered history and Gateway evidence. Cancellation dispatch was stubbed. |
 
 ### Verification and limits
 
 | Local files | Evidence |
 | --- | --- |
-| `canonical.log`, `final-source.sha256` | Full local gate passed 176 benchmarks, 4,536 main tests, 1,168 subtests and 20 legacy Agent tests. Five decoder skips are covered separately. FastAPI and aiohttp emitted three deprecation warnings. |
+| `canonical.log`, `final-source.sha256` | Passed 176 benchmarks, 4,540 main tests, 1,168 subtests and 20 legacy Agent tests. Five decoder skips passed separately. FastAPI and aiohttp emitted three deprecation warnings. |
 | `review.log`, `revisions.log` | Policy, ownership, Ruff, mypy, documentation and source checks passed. Remote feature and development heads matched the two revisions above. |
-| `focused-final.log`, `additional.log` | 565 focused tests and 70 subtests passed, five skipped and two deprecation warnings. |
+| `focused.log`, `focused-summary.log` | 569 focused tests and 70 subtests passed, five skipped and two deprecation warnings. |
 | `xgrammar.log` | All five skips passed offline on CPU in cached image `ab5368ff1306`. The image reported 62 unknown asyncio mark warnings while collecting the module. The selected tests are synchronous. |
 | `level-a/summary.json`, `level-a.log` | 45/45 Level A assertions passed. The auxiliary SC fixture still logs a missing `canonical_plan_resolution` in the stale-motion case. |
-| `manifest.json`, `overlay-final.log` | A temporary source copy with the separate development edits passed 652 tests and 99 subtests, five skipped and two warnings. The restricted environment stalled in asyncio teardown after 38 passes (`overlay-debug.log`). The rerun used the normal local Python environment. Neither checkout was merged. |
+| `manifest.json`, `overlay.log`, `inplace.json` | A temporary source copy with development edits passed 656 tests and 99 subtests, five skipped and two warnings. Four working and durable correction or withdrawal checks each retired one batch and encoded 16 of 24 inputs. Neither checkout was merged. |
 
-The temporary copy had ten overlapping regions across Conversation State,
-Host Memory and the shared Memory contract. Review the three hashes per
+The temporary copy had twelve overlapping regions across Conversation State,
+Host Memory and the shared Memory contract (6, 5 and 1). Review the three hashes per
 file in `manifest.json`. The temporary `adapt.py` invalidates in-place fact
-updates and selects projected history for the fallback cue. Preserve these
+updates by ID and selects projected history for the fallback cue. Preserve these
 rules, correction targets, withdrawal filtering and role budgets on future
 integration. Resolve the overlapping delivery and design documents then
 rerun all gates. [Open work](docs/STATUS.md#current-open-work) includes
@@ -285,7 +303,7 @@ test "$(git branch --show-current)" = chromie/context-memory
 git status --short --branch
 git diff --check
 root=.chromie/acceptance/hybrid
-out=.chromie/acceptance/memory-performance
+out=.chromie/acceptance/memory-incremental
 mkdir -p "$out"
 if test -f "$out/final-source.sha256"
 then
@@ -302,6 +320,9 @@ fi
     python "$out/reflex-final.py" > "$out/reflex-replay.json"
     python "$out/isolation.py" > "$out/isolation-replay.json"
     python "$out/retention.py" > "$out/retention-replay.json"
+    python "$out/sweep.py" > "$out/sweep-replay.json"
+    python "$out/tiers.py" > "$out/tiers-replay.json"
+    python "$out/probe.py" > "$out/probe-replay.json"
   fi
 )
 python -m pytest -q tests/test_situational_cognition.py tests/test_memory_activation.py \

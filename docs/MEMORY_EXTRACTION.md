@@ -158,23 +158,11 @@ is required.
   contribution of one exact key token. This score orders existing candidates
   only. It never establishes the truth or freshness of a remembered fact.
 - Collect both eligible tiers before looking up scores. One conversation
-  manager retains at most one result in RAM. It holds digests, per-row scores
-  and a read-only copy of later batch vectors. It holds no query vector or
-  additional text. Cached data stays out of files, logs and model-facing context.
-  At 96 eligible rows and 384 dimensions the maximum retained vector payload
-  is 273,408 bytes (89 rows of 64-bit values). Treat vectors as personal data.
-- Bind reuse to the encoder instance, conversation, resolved speaker, complete
-  audience and ordered visible records including their disclosure metadata.
-  Reuse scores for the same bounded query. With a changed query, the pinned
-  quantized model must re-encode the first batch of up to eight inputs, including
-  the query. Padding and quantization depend on its neighbours. Other encoders
-  recompute every row on a changed query. Replace the encoder instance when
-  changing the model. Do not mutate it in place.
-- A store write, eviction, correction, forget, clear, expiry pruning, reload,
-  conversation reset or encoder replacement drops the local result. Recheck
-  participant and row identities on each read. External file changes and
-  elapsed expiry are discovered at the next store read. Managers never share
-  cached results. An unchanged query cannot bypass eligibility or role budgets.
+  manager keeps one set of scores and at most twelve later MiniLM batches in
+  RAM. At 96 eligible rows and 384 dimensions the retained vector data uses
+  at most 273,408 bytes (89 rows of 64-bit values). Digests and Python object
+  overhead are separate. The cache holds no query vector or additional text.
+  Keep these private arrays out of files, logs and model-facing context.
 - Missing or mismatched artifacts fail explicit initialization. Without an
   encoder, without a cue or without visible entries, skip inference. Above
   96 eligible entries, on an encoder failure or on a malformed, zero-norm or
@@ -182,13 +170,46 @@ is required.
   Diagnostics omit input text and vectors. Runtime still filters by audience
   and role and applies the same serialization limits.
 
+#### Incremental vector reuse
+
+An exact score hit requires the same bounded query, encoder, conversation,
+resolved speaker, complete audience and ordered eligible records. Check these
+inputs after pruning and disclosure filtering on every projection. Replacing
+the encoder, changing participant scope or resetting the conversation clears
+all batches. Managers never share cached results. Replace an encoder instance
+when changing the model. Do not mutate it in place.
+
+1. On a store change, invalidate scores and advance the generation so older
+   workers cannot publish. Each corrected, evicted, removed or expired record
+   retires the entire batch containing its ID. During a profile refresh,
+   compare the final entries by ID and content once. Detect external edits
+   and expired entries at the next store read. Each batch owns its array so
+   the cache can release it without retaining the full original matrix.
+2. Regroup the authorized rows in their current order. Only a complete group
+   with the same ordered record digests, including provenance, tier, lifetime
+   and disclosure fields, can be reused. A group can move intact. Insertion
+   or deletion can shift all later boundaries. Drop unmatched groups. Never
+   splice individual rows across groups because quantization and padding
+   depend on the other inputs in the batch.
+3. On a score miss, always keep the query and first seven candidates together.
+   Pack that group and the missing later groups into a single encoder call.
+   Only the final group can be short. Reassemble the original sequence,
+   validate the whole matrix and compute cosine scores before ranking.
+   Only the pinned MiniLM implementation guarantees independent groups.
+   An opaque encoder receives the full sequence on every score miss.
+
+For example, 88 records plus the query occupy twelve batches. Correcting
+record 44 (one-based) requires the eight query-batch inputs and the eight
+inputs in the corrected group. Replacing the oldest row by appending a new
+one shifts all groups and may require all 89 inputs again.
+
 #### Asynchronous lookup
 
 Ordinary ingress runs deterministic controls first. Inside the existing
 admission lock, the Host gathers authorized rows and awaits `prepare_memory`
 before assembling context. A Goal-free Situation uses its own cues and audience
 and rechecks its source revision before activation. The executor receives
-bounded strings, the encoder and any immutable tail vectors. It cannot publish
+bounded strings, the encoder and the reusable read-only batches. It cannot publish
 Memory. Profile reads, identity checks, score publication and ranking stay on
 the Host thread. No profile lock spans the wait.
 
@@ -229,8 +250,10 @@ async def lookup(state, query):
 selectors after reopening a protected file per query. It separates target
 matches from recent rows, checks mixed audiences and measures session projection
 time. With `--verify-cache` it also requires identical scores and session
-content from a long-lived asynchronous reader and times new and repeated
-queries separately. See [measured limits](../HANDOFF.md#retrieval-evidence)
+content from a long-lived asynchronous reader. The update benchmark compares
+the cached vectors with a full pass after middle corrections, appends, tail
+removals and first-row evictions. It counts actual encoder inputs and times
+the projection separately from the store write. See [measured limits](../HANDOFF.md#retrieval-evidence)
 before considering voice deployment.
 
 ### Personal record lifetime
