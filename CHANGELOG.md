@@ -5,6 +5,11 @@ remains available in Git history.
 
 ## Unreleased
 
+- Add private reviewed transaction export, current Planner/Social Cognition SFT,
+  pinned HF model checks, opt-in PEFT training/merge, isolated SGLang evaluation
+  and non-regression/rollback instructions. Clean retired-role test examples.
+  No real model training, default runtime changes or deployment.
+
 - Restore source-first interpretation across input paths while retaining
   profile guidance before responsibility construction. Bind the Planner's
   ability match to the providers available for its

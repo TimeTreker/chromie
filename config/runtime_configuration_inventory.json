@@ -1751,6 +1751,14 @@
     {
       "boolean": false,
       "category": "service_internal",
+      "key": "DO_NOT_TRACK",
+      "owners": [
+        "scripts/finetuning/model.py"
+      ]
+    },
+    {
+      "boolean": false,
+      "category": "service_internal",
       "key": "EDITOR",
       "owners": [
         "scripts/scenario_author.py"
@@ -1766,6 +1774,14 @@
       ]
     },
     {
+      "boolean": false,
+      "category": "service_internal",
+      "key": "HF_HUB_DISABLE_TELEMETRY",
+      "owners": [
+        "scripts/finetuning/model.py"
+      ]
+    },
+    {
       "boolean": true,
       "category": "profile_constant",
       "key": "HF_HUB_OFFLINE",
@@ -1773,7 +1789,8 @@
         ".env.common",
         "docker-compose.sglang-qualification.yml",
         "docker-compose.sglang-rtx4090-laptop.yml",
-        "docker-compose.yml"
+        "docker-compose.yml",
+        "scripts/finetuning/model.py"
       ]
     },
     {
@@ -3494,6 +3511,14 @@
       ]
     },
     {
+      "boolean": false,
+      "category": "service_internal",
+      "key": "TOKENIZERS_PARALLELISM",
+      "owners": [
+        "scripts/finetuning/model.py"
+      ]
+    },
+    {
       "boolean": true,
       "category": "profile_constant",
       "key": "TRANSFORMERS_OFFLINE",
@@ -3501,7 +3526,8 @@
         ".env.common",
         "docker-compose.sglang-qualification.yml",
         "docker-compose.sglang-rtx4090-laptop.yml",
-        "docker-compose.yml"
+        "docker-compose.yml",
+        "scripts/finetuning/model.py"
       ]
     },
     {
@@ -4112,6 +4138,14 @@
       ]
     },
     {
+      "boolean": false,
+      "category": "service_internal",
+      "key": "WANDB_DISABLED",
+      "owners": [
+        "scripts/finetuning/model.py"
+      ]
+    },
+    {
       "boolean": true,
       "category": "profile_constant",
       "key": "WARM_OLLAMA_BEFORE_ORCH",
@@ -4135,10 +4169,10 @@
       "bounded_compatibility_alias": 0,
       "profile_constant": 104,
       "public_choice": 9,
-      "service_internal": 257
+      "service_internal": 261
     },
     "compatibility_aliases": 0,
     "public_boolean_choices": 1,
-    "total_keys": 400
+    "total_keys": 404
   }
 }

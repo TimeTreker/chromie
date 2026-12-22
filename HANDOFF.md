@@ -8,10 +8,17 @@ Replace current facts; history remains in Git and [CHANGELOG](CHANGELOG.md).
 ## Current snapshot
 
 Use `/home/chromie/.codex/worktrees/merge-all/chromie` on `chromie/merge-all`.
-This intermediate integration commit combines `aab37efbe` and `f748c99ee`.
-The next steps are to reconcile the offline tooling and Memory, then verify
-the combined tree before advancing main. Diff checks passed. The combined
-gate has not run. Live and hardware checks are paused.
+This merge brings `4911c7d42` into `6a4e48897`. The offline tooling stays
+separate from startup. The generated inventory has 404 keys. Next reconcile
+Memory and run combined verification before advancing main. Retain
+`.chromie/acceptance/main-integration/runtime-offline.log` for the failed
+candidate dry run. Artifact validation passed but command building still
+read the deleted RTX 5090 SGLang overlay. No container launched. The offline
+tool now holds that comparison policy independently of Basalt startup.
+`runtime-offline-resolved.log` in the same directory records 62 identical
+arguments on each of two ports compared with the offline branch, plus
+260 passes, 15 subtests, one optional dependency skip and two deprecations.
+The combined gate has not run. Live and hardware checks are paused.
 
 The following earlier SC results belong to `/home/chromie/github/chromie`.
 The isolated configuration uses Basalt 0.7.1

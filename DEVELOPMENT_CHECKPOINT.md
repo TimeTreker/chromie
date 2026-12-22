@@ -138,7 +138,9 @@ duplicating provider constraints. SC now receives a bounded copy of the
 current question with its receipts or the Planner's limitation facts.
 The owner requested integration of all branches. The first merge reconciles
 `aab37efbe` with `f748c99ee` and keeps the later single-service RTX 5090
-profile. Continue with offline tooling and Memory in the isolated checkout.
+profile. The second merge includes the opt-in offline tools from `4911c7d42`.
+The generated inventory retains both sets of internal settings. Continue
+with Memory in the isolated checkout before full local validation.
 The nine-case comparison remains pending. The adjacent Soridormi provider changes are local and
 their separate identity must be checked before using the previous setup.
 The candidate is unqualified. The provider suite also retains a Dockerfile
