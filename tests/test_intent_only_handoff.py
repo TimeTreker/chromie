@@ -1406,6 +1406,36 @@ async def test_unsettled_referent_is_clarified_with_a_gap_citing_umi_wording(cit
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("offer,outcome,role", [
+    ("Shall I tell you what I can see?", "Report the visible objects.", "complete_response"),
+    ("Shall I bring you the bottle?", "Bring the user the bottle of water.", "capability"),
+])
+async def test_same_reply_and_scene_preserve_the_effect_of_the_accepted_offer(offer, outcome, role):
+    # Check the two handoffs with fixed decisions, without scoring model judgment.
+    request = request_for("Please do.")
+    request.history = [{"role": "assistant", "sid": "earlier", "text": offer,
+                        "metadata": {"source": "social_cognition_communicative_delivery"}}]
+    request.context["situation"] = observed_scene()
+    request.responsibilities[0] = request.responsibilities[0].model_copy(update={"outcome": outcome})
+    if role == "capability":
+        raw = work([activity("deliver", {"source": {"status": "known"}},
+                             {"source": {"situation_interpretation_ref": SEEN_WATER}})])
+    else:
+        raw = perceived_answer(["observation1"], "answer_from_perception")
+    model = Model([raw])
+    [frame] = [f async for f in PlannerResolver(model, Catalog([provider_source_capability()])).stream_advance(request)]
+    [(prompt, _)] = model.packets
+    task = next(json.loads(line) for line in prompt.splitlines() if line.startswith('{"available_delivery":'))
+    assert task["history"] == request.history
+    assert task["original_user_text"] == "Please do."
+    assert task["assigned_outcomes"] == [{"ref": "r1", "outcome": outcome}]
+    assert isinstance(frame, FastPlannerStreamTerminal), frame
+    [result] = frame.advance.activities
+    assert result.role == role
+    assert result.source_responsibility_refs == ["r1"]
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("observed, provider_source, expected", [
     (True, True, True),
     (False, True, False),  # nothing observed: no Situation citation to offer
@@ -1419,6 +1449,8 @@ async def test_situation_source_guidance_appears_only_where_it_can_apply(observe
     model = Model([work([])])
     _ = [frame async for frame in PlannerResolver(model, Catalog([entry])).stream_advance(request)]
     prompt = model.packets[0][0]
+    assert ("First ground the requested effect and item" in prompt) is provider_source
+    assert ("It leaves any requested action due" in prompt) is observed
     assert ("never retype a location" in prompt) is provider_source
     assert ("trust what you observe and cite the observation" in prompt) is expected
     assert ("observed_in_situation" in prompt) is expected

@@ -161,6 +161,10 @@ EXPLICIT_NUMERIC_ARGUMENT_GROUNDING_PROMPT = (
 )
 
 PROVIDER_SOURCE_PROMPT = (
+    "First ground the requested effect and item in the assigned outcome. A need alone "
+    "does not select a particular item from the scene. For a contextual reference, cite "
+    "the owning outcome_source_tokens that identify the item, not the brief reply. "
+    "Preserve the requested description. Only then establish where to find it. "
     "A provider-owned resource source is only its status plus cited evidence of where; "
     "never retype a location, distance or direction into it, because trusted code keeps "
     "the cited surface and the provider resolves the place itself. If the person said "
@@ -188,13 +192,12 @@ FAST_PERCEIVED_ANSWER_PROMPT = (
     "When a current situation.interpretations entry already observes what an information "
     "Responsibility asks (for example whether something is here, or where it is), that observation "
     "is its Evidence: ground the answer in each observation used. "
-    "No Capability is needed to check, fetch or confirm an already observed fact. Beside executable "
+    "An observed fact can complete an information request. It leaves any requested action due. Beside executable "
     "Work, still author that Responsibility's complete_response Need with its position and explicit "
     "timing relative to Work; Host carries the cited observations, never chooses that order. "
     "Otherwise choose a source that establishes the requested fact. Perception "
     "shows things and people around Chromie, never the time, the weather or other facts. Offering "
-    "further help with what was found is Social Cognition's; plan that help only when the person "
-    "asked for it. "
+    "further help with what was found is Social Cognition's. Plan that help when requested or accepted. "
 )
 
 
@@ -926,7 +929,7 @@ _EVIDENCE_AND_SPEECH = (
 _COUNT_PLANNED_EFFECTS = (
     "\nFor Work begin reason_summary with the number of actual Activities. Count only positive requests. "
     "A prohibition requires no ability at all. A read includes the answer it enables, "
-    "so count that pair once. Ordinary courtesy and confirmation always count zero. "
+    "so count that pair once. Courtesy or agreement adds no extra Activity. "
     "Original speech, including telling a story or joke, is available now without any provider. "
     "Use complete_response only for such separately requested words. "
     "Omit it when verbal is zero. Each simultaneous Capability has empty depends_on."
@@ -940,6 +943,16 @@ _ACTION_SCOPE = (
     "同样，询问自身能力、说明条件、禁止的动作、用户自己要做的事都不是要求机器人执行。"
     "一般建议、推理计算、创作、安慰、介绍能力、回忆或确认听懂了：直接回答，ability_needs=[]。"
     "记录个人事实的提议由入口处理，不要假装已经写入。"
+)
+
+
+_ASSIGNED_EFFECTS = (
+    "\nFor each assigned outcome, what would remain undone after giving a complete spoken answer? "
+    "Use history to ground the current reply within that outcome. A requested or accepted effect "
+    "belongs in ability_needs even when the reply is brief. An observation can locate a target "
+    "or answer a question. It cannot perform the effect or grant permission. "
+    "A need with no remedy selected leaves the choice open. Social Cognition can offer options. "
+    "Do not schedule an option merely suggested, visible, declined or withdrawn."
 )
 
 
@@ -1092,7 +1105,6 @@ def fast_advance_layered_prompt(
             )
             if key in context
         },
-        "history": recent_dialogue_prompt_projection(request.history),
         "language": request.language,
         "situation": situation_prompt_projection(context),
         "capabilities": fast_advance_streaming_capability_prompt_projection(
@@ -1115,7 +1127,7 @@ def fast_advance_layered_prompt(
         + trusted_target_evidence_prompt_section(context)
         + "\nTrusted source facts JSON:\n" + required_json(facts, None, label="Fast complete Work source facts")
         + "\n" + immutable_source_turn_prompt(request, what_authority="UMI Responsibilities")
-        + "\n" + CAPABILITY_NEED_PROMPT
+        + ("\n" + CAPABILITY_NEED_PROMPT if capabilities else "")
     )
     if fact_sources is not None and fact_sources.observation_ids:
         rendered += (
@@ -1134,7 +1146,12 @@ def fast_advance_layered_prompt(
             "general knowledge, insufficient evidence or new provider work. Do not count reviewing "
             "supplied records as an external ability.\n"
         )
+    speech_prohibited = user_turn_prohibits_speech(context.get("user_turn_envelope"))
+    delivery: dict[str, Any] = {}
+    if not speech_prohibited:
+        delivery["complete_response"] = {"effects": ["speech"], "ability_needs": []}
     if capabilities:
+        delivery["capability"] = "Perform external Work. List only the external ability in ability_needs."
         timeline = (
             "Separate the delivery channels before the first field. Text Chromie can compose and speak now (answers, "
             "stories, greetings or creative lines) uses complete_response and takes zero external ability entries. "
@@ -1144,23 +1161,7 @@ def fast_advance_layered_prompt(
             "before the second creates a depends_on edge. Use the actual task below. Within each assigned outcome, "
             "read the person’s sequence in their own words before counting and placing Activities."
         )
-        outcomes = [{"ref": item.local_ref, "outcome": item.outcome} for item in responsibilities]
-        # The loaded contracts in facts already carry each provider's effects,
-        # scheduling and authorization together. Keep the assignment compact.
-        task: dict[str, Any] = {
-            "available_delivery": {
-                "capability": "Perform external Work. List only the external ability in ability_needs.",
-                "complete_response": {"effects": ["speech"], "ability_needs": []},
-            },
-            "assigned_outcomes": outcomes,
-        }
-        original = request.original_user_text
-        # The full immutable source is already above. Keep this final reminder
-        # compact without clipping a condition or temporal relation mid-sentence.
-        if len(original) <= 2048:
-            task["original_user_text"] = original
-        if user_turn_prohibits_speech(context.get("user_turn_envelope")):
-            del task["available_delivery"]["complete_response"]
+        if speech_prohibited:
             rendered += (
                 "\nSpeech is switched off for this turn. This is already enforced. It consumes zero Activities, "
                 "including gestures. Count the assigned external effects. Repetitions belong in the arguments "
@@ -1170,38 +1171,35 @@ def fast_advance_layered_prompt(
         else:
             rendered += "\n" + timeline
         rendered += _EXTERNAL_EFFECTS
-        if not user_turn_prohibits_speech(context.get("user_turn_envelope")):
+        if not speech_prohibited:
             rendered += _EVIDENCE_AND_SPEECH + _ACTION_SCOPE
-        rendered += "\n" + json.dumps(task, ensure_ascii=False)
-        if user_turn_prohibits_speech(context.get("user_turn_envelope")):
+
+    # Keep the exchange together, regardless of loaded providers or citable facts.
+    # The full immutable turn above remains available for longer inputs.
+    task: dict[str, Any] = {
+        "available_delivery": delivery,
+        "history": recent_dialogue_prompt_projection(request.history),
+    }
+    if len(request.original_user_text) <= 2048:
+        task["original_user_text"] = request.original_user_text
+    task["assigned_outcomes"] = [{"ref": item.local_ref, "outcome": item.outcome} for item in responsibilities]
+    rendered += "\n" + json.dumps(task, ensure_ascii=False, separators=(",", ":")) + _ASSIGNED_EFFECTS
+    if not capabilities:
+        # With no loaded contracts the first decision may still need a library search.
+        rendered += "\n" + CAPABILITY_NEED_PROMPT
+    else:
+        if speech_prohibited:
             rendered += "\n" + _COUNT_AFTER_ACTIVITIES
-        elif len(outcomes) == 1:
+        elif len(responsibilities) == 1:
             rendered += _COUNT_PLANNED_EFFECTS
-            # Put the direct answer path next to the first decision when the
-            # Planner can cite a dialogue or memory record.
+            rendered += (
+                "\nUse decision=answer when words alone fulfill the whole outcome. "
+                "For facts requiring a new observation, schedule the read with the question in "
+                "deferred_requirement. No answer before or alongside the read."
+            )
             if fact_sources is not None and fact_sources.context_ids:
-                rendered += (
-                    "\nSelect the first field from the result the person wants. Reading this conversation, "
-                    "applying a rule, counting supplied observations and composing words are built in. "
-                    "For those answers start with {\"ability_needs\":[],\"plan_relation\":\"exact\"} and choose "
-                    "decision=answer. Cite the matching supplied records. Never search the provider library "
-                    "for thinking or language. For facts requiring a new observation, first schedule the read. "
-                    "Its deferred_requirement carries the question. No answer before or alongside the read. "
-                    "For external effects list only the positive requests. A prohibited action takes zero entries. "
-                    "Match direction and meaning precisely. A head shake is side-to-side, a nod is vertical."
-                    "\nOffer before acting. A need or a general appeal for help leaves the remedy open. "
-                    "Answer with an offer, ability_needs=[], decision=answer. The scene establishes options only. "
-                    "Perform a physical action only if requested or accepted. A repeat request authorizes a "
-                    "fresh action even if the last one finished."
-                )
-            else:
-                # Without a prior offer, observing a possible remedy cannot
-                # establish that the person selected its physical effect.
-                rendered += (
-                    "\n只有用户已经指定或答应的身体动作才算 Work。表述需要、感受、不适、泛泛求助时，不得擅自去拿东西。"
-                    "先口头提供选择，等用户决定。只想知道眼前有什么就用观察记录回答，不开展取送。聊天、文字游戏也不附加礼节动作。"
-                )
-        elif len(outcomes) == 2:
+                rendered += " Cite the matching supplied records for answers based on dialogue or memory."
+        elif len(responsibilities) == 2:
             # The constraint on a response may live on a different Responsibility.
             rendered += (
                 "\nDecide timing from the entire request before writing the first Activity. "

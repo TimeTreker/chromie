@@ -5,6 +5,10 @@ remains available in Git history.
 
 ## Unreleased
 
+- Keep dialogue and assigned outcomes together for the streaming Planner.
+  Separate an accepted effect from an open request and from the evidence
+  that locates a possible target.
+
 - Require completed playback of the exact confirmation question before a
   later admitted reply can authorize the unchanged requests once.
 

@@ -89,6 +89,18 @@ Planner `argument_sources` carry closed `UserTurnEnvelope` token spans instead o
 model-retyped quotes. Trusted code materializes canonical `source_quote` text from those
 spans; canonical parameter resolutions and time conditions retain their existing quote
 forms. Provenance still does not prove semantic conversion accuracy.
+
+The initial streaming Planner reads recent dialogue, the current reply
+and the scoped UMI outcomes together before choosing abilities. Long
+turns retain their full immutable source without a shortened reminder.
+An accepted effect remains due even if agreeing adds no Activity.
+An open request can leave the choice of remedy to a later exchange.
+Dialogue and Memory citations establish facts for an answer. They do
+not change the scope of Work. UMI continues to express WHAT in words.
+
+For a contextual item the Planner can cite the owning outcome when the
+reply alone lacks the description. An observation can establish where
+to look. It cannot supply the person's selection of an item.
 Runtime retains canonical binding, confirmation, sequential physical execution,
 cancellation, restart-safe timers and evidence.
 

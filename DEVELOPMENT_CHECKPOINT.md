@@ -264,8 +264,16 @@ matching, fully played question followed by an admitted reply in the same
 conversation. The original expiry and single-use request binding survive
 asynchronous delivery and GA resolution. See [local evidence](HANDOFF.md#current-snapshot).
 
-Keep ordinary offers and direct requests separate. Cases 57 and 36 never
-entered this confirmation path. Retain both alongside direct request,
+The [Planner replay](HANDOFF.md#planner-decision-verification) reproduces two
+independent directions of error. Both UMI outcomes were intact. The initial
+Work decision widened an open request in 57 and omitted a selected effect
+in 36. Neither used formal confirmation. Keep UMI and the Planner wire
+contract unchanged. The streaming Planner now reads the exchange beside
+the assigned outcomes, independently of which facts it can cite. Do not
+infer authorization from literal word overlap. The discarded item check
+also rejected direct and contextual requests. Both old outputs remain
+structurally admissible. Native decisions for both remain unverified.
+Retain both alongside direct request,
 refusal, withdrawal, changed target and unrelated scene controls. Request
 identity alone cannot prove a physical target is still valid. Keep the
 active Issue, semantic owners, live pause and qualification order in force.

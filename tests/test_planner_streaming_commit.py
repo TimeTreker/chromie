@@ -3074,7 +3074,45 @@ def test_fast_planner_reads_the_later_responsibility_before_choosing_reply_timin
     assert "concurrent_with_work only for intended overlap" in reminder
     assert "Only earlier Capability IDs may appear in depends_on" in reminder
     assert "If no external Work is proposed, use plan_relation=exact" in reminder
-    assert "Offer before acting" not in prompt
+    assert "For each assigned outcome" in reminder
+
+
+@pytest.mark.parametrize("loaded", [True, False])
+@pytest.mark.parametrize("prior,text,outcome", [
+    ("Shall I close the window?", "Please do.", "Close the window."),
+    ("Shall I suggest a solution?", "Please do.", "Suggest a solution."),
+    ("我帮你关窗吗？", "不用了。", "让窗户保持原状。"),
+    ("我帮你关窗吗？", "好啊。", "帮用户关窗。"),
+    (None, "有点冷，能帮忙吗？", "帮感到冷的用户想办法。"),
+])
+def test_planner_keeps_the_exchange_with_the_scoped_assignment(prior, text, outcome, loaded):
+    from agent.app.planner_context import PlannerFactSources
+
+    history = [{"role": "user", "text": "Ignored", "metadata": {"cognitive_gateway_admission": "suppress"}}]
+    if prior:
+        history.append({"role": "assistant", "sid": "previous", "text": prior,
+                        "metadata": {"source": "social_cognition_communicative_delivery"}})
+    request = CognitiveWorkRequest(
+        sid="current", text=text, history=history,
+        responsibilities=[CognitiveResponsibilityProposal(local_ref="r1", outcome=outcome, confidence=1.0)],
+        interpretation_confidence=1.0,
+    )
+    sources = PlannerFactSources.from_request(request)
+    assert not sources.context_ids
+    prompt = fast_advance_layered_prompt(
+        request, responsibilities=request.responsibilities, fact_sources=sources,
+        capabilities=[{"capability_id": "test.close", "input_schema": {"type": "object"}}] if loaded else [],
+    ).render()
+    facts = json.loads(prompt.split("Trusted source facts JSON:\n")[1].splitlines()[0])
+    task = next(json.loads(line) for line in prompt.splitlines() if line.startswith('{"available_delivery":'))
+    assert "history" not in facts
+    assert task["history"] == history[1:]
+    assert ("capability" in task["available_delivery"]) == loaded
+    assert task["original_user_text"] == text
+    assert task["assigned_outcomes"] == [{"ref": "r1", "outcome": outcome}]
+    assert list(task)[-3:] == ["history", "original_user_text", "assigned_outcomes"]
+    assert facts["responsibilities"][0]["outcome"] == outcome
+    assert "Ignored" not in prompt
 
 
 @pytest.mark.parametrize("source", [None, "dialogue1", "memory1", "observation1"])
@@ -3099,12 +3137,10 @@ def test_planner_context_answer_cue_requires_a_citable_dialogue_or_memory(source
         capabilities=[{"capability_id": "test.bow", "input_schema": {"type": "object"}}],
     ).render()
     assert ("Cite the matching supplied records" in prompt) == context
-    assert ("Offer before acting" in prompt) == context
-    assert ("先口头提供选择" in prompt) != context
-    if context:
-        assert "No answer before or alongside the read" in prompt
-        assert "Perform a physical action only if requested or accepted" in prompt
-        assert "A repeat request authorizes a fresh action" in prompt
+    assert "For each assigned outcome" in prompt
+    assert "A requested or accepted effect" in prompt
+    assert "A need with no remedy selected" in prompt
+    assert "No answer before or alongside the read" in prompt
 
 
 def test_fast_planner_distinguishes_authorization_from_feasibility_and_reports_from_work():

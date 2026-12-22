@@ -9,14 +9,89 @@ Replace current facts; history remains in Git and [CHANGELOG](CHANGELOG.md).
 
 Resume on `chromie/harness-architecture` in `/home/chromie/github/chromie`
 at the latest revision containing this handoff, checkpoint and status.
-The [approved design](ROADMAP.md#architecture-review-order) is on origin
-at `b43cf9f8a` over main `ce91406a0`. The first implementation changes
-formal spoken confirmation in the Host. No profile changed.
+The [approved design](ROADMAP.md#architecture-review-order) at `b43cf9f8a`
+and formal spoken confirmation at `8b1f9ef3f` are on origin over main
+`ce91406a0`. The local change covers initial Planner Work. No profile changed.
 
 Keep online inference, simulator, physical audio, hardware, training and
 deployment paused. RTX 5090 startup uses one two-slot Basalt service for
 all roles. RTX 4090 Laptop keeps SGLang. Memory defaults to lexical
 ranking. No running service was changed.
+
+### Planner decision verification
+
+The local evidence root is `.chromie/acceptance/planner-choice.1X6mfzAe/`.
+`capture.py` retains two historical outputs with model, option and message
+identities. `contrast.py` adds distinct valid controls and paired English
+and Chinese window scenarios. `probe.py` reconstructs Work inputs from
+the delivered dialogue, accepted UMI result, visible Situation and catalog
+contracts. It replays fixed outputs through the current streaming resolver
+without model calls. These are structural probes, not new native decisions.
+
+```text
+36  delivered offer → accepted reply → UMI ┬→ GA relates new Goal
+                                          └→ Planner answers from observation → speech only
+57  broad request → UMI ┬→ GA records new Goal
+                        └→ Planner selects item → validation → Value Judgment → simulated Work
+```
+
+| Owner | Case 36 | Case 57 |
+| --- | --- | --- |
+| UMI and prior SC | Correct. SC `51475452` offered retrieval. Playback completed in `f9d434a7`. UMI `5f30c24b` interpreted the short reply in `e7c2ff39` as acceptance of that action. | Correct. UMI `81617852` preserved an open need in `990af467`. No prior offer was accepted. |
+| Planner | Incorrect. `27e8bb4d` acknowledged acceptance in its rationale but cited observations 6 and 7 with no ability or Activity. The requested effect remained due. | Incorrect. `dbfc0ab6` chose an observed item as exact Work without a selected remedy. Keep the option open for SC. |
+| Agent validation | Accepted an observation-only answer. A visible object cannot establish retrieval. | The citation `t4` was within scope but expressed a condition. The observation located an item. Neither established a request for it. |
+| Downstream | The projected response led to a spoken promise. No delivery Work reached the provider. | Value review permitted the historical Work. No formal confirmation applied. The simulator began retrieval. No current provider was invoked. |
+
+The original `fast_planner.streaming_advance` inputs treated confirmation
+as always counting zero and varied the action guidance with availability
+of citable dialogue or Memory. This is a local `prompt_or_profile` ambiguity.
+In the candidate the recent exchange appears once beside the assigned
+outcomes. An agreement adds no extra Activity. An accepted effect still
+requires its ability. Only the citation guidance depends on those records.
+UMI, capability loading, wire Schema, GA and SC ownership are unchanged.
+There is no semantic retry. Canonical resolution and Evidence re-entry
+keep their separate inputs.
+
+The 28 frozen proposals include 14 controls and 14 deliberate mismatches.
+`contrasts-before.log` and `context-verified.json` show all 28 admissible
+in both runs, including the two wrong decisions. `context-comparison.log`
+compares their reconstructed inputs and Schema. Fixed outputs establish
+no improvement in model accuracy. Compare new native decisions on the same
+conditions when authorized. Keep the pause in force.
+
+The original calls and playback are under
+`.chromie/acceptance/sc-planner-20261220/` in `full-index.json` and
+`full-playback.json`. `all_packets.py` compares the prior and current
+projections on reconstructed inputs from all 369 accepted streaming calls
+in 285 scenarios. It excludes 22 cancelled calls. `all-packets.json`
+shows preserved dialogue, source, outcomes and remaining facts, including
+93 calls with history and 78 with activated Memory. The 213 Chinese and
+156 English inputs grew by 90–911 characters. Native token cost and latency
+remain unknown.
+
+Discarded `literal-candidate.patch` required an exact item description
+inside the cited words. It blocked 57 but also rejected translated names,
+paraphrases and contextual references. The first item replay omitted
+Memory for two decisions. `items_context.py` restored the supplied records
+and replayed all 17 item plans. `items-comparison.json` shows 14 literal
+mismatches including 11 proposals from ten previously passing episodes.
+Word overlap cannot establish permission. Existing validation stays intact.
+
+`projection-red.log` retains the initial context failures. `planner-final.log`
+identified the missing final ability guidance with an empty catalog.
+`context-focused.log` passed 23 checks after restoring the order.
+`planner-context.log` passed 928 tests and 306 subtests.
+`level-a-context/summary.json` reports 45/45 offline. The auxiliary
+stale-motion and invalid UMI fixture warnings below remain.
+`canonical-context.log` passed 177 benchmarks, 4,731 main tests,
+1,215 subtests and 20 legacy Agent tests with six skips and three
+deprecation warnings. `context.sha256` matched before and after the run.
+Exclude `grounding-canonical.log` (the earlier empty-catalog failure)
+and `canonical.log` (source changed during the run).
+`workflow-context/summary.json` verifies unchanged source and all 6,000
+offline expectations, including 2,700 expected rejections. No native
+model ran. Exclude the earlier `workflow-reference/` run because source
+changed during the replay. Its per-case records are compressed.
 
 ### Spoken confirmation verification
 
@@ -428,14 +503,16 @@ git merge-base --is-ancestor origin/chromie/harness-architecture HEAD
 git status --short --branch
 git log -3 --oneline
 mkdir -p .chromie/acceptance
-out=$(mktemp -d .chromie/acceptance/when-to-act.XXXXXXXX)
-python -m pytest -q tests/test_confirmation_dialogue.py tests/test_confirmation_goal_association_contract.py \
-  tests/test_orchestrator_tts_alignment.py tests/test_cognitive_gateway_reflex.py \
-  tests/test_named_goal_cancellation_closure.py tests/test_goal_cancellation_evidence_reentry.py \
-  tests/test_capability_runtime.py tests/test_playback_delivery_lifecycle.py \
-  tests/test_playback_transport_extraction.py tests/test_interaction_coordinator.py \
-  tests/test_cognitive_gateway_regressions.py tests/test_cognitive_runtime_orchestrator.py \
-  tests/test_provider_state_cognitive_reentry.py tests/test_soridormi_scene_perception.py --tb=short
+out=$(mktemp -d .chromie/acceptance/planner-choice.XXXXXXXX)
+python -m pytest -q tests/test_intent_only_handoff.py tests/test_planner_streaming_commit.py \
+  tests/test_planner_canonical_contract.py tests/test_planner_resolver.py \
+  tests/test_planner_prompt_module.py tests/test_weather_goal_scope_contract.py --tb=short
+proof=.chromie/acceptance/planner-choice.1X6mfzAe
+if test -f "$proof/context_probe.py"
+then
+  PYTHONPATH=. python "$proof/context_probe.py" > "$out/replay.log"
+  python "$proof/review.py" "$PWD/$out/replay.log" "$PWD/$out/replay.json"
+fi
 python scripts/check_repository_policies.py
 ./scripts/run_tests.sh
 python scripts/check_docs.py
