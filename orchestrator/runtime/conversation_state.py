@@ -12,7 +12,7 @@ from uuid import uuid4
 
 from pydantic import ValidationError
 
-from orchestrator.runtime.memory_embeddings import MemoryEncoder
+from orchestrator.runtime.memory_embeddings import MemoryEncoder, MemoryVectorCache
 from orchestrator.runtime.memory import (
     MemoryEntry,
     MemoryExtractor,
@@ -170,7 +170,9 @@ class ConversationStateManager:
             max_entries=self.durable_memory_max_entries,
         )
         self._memory_extractor = MemoryExtractor()
-        self.memory_encoder = memory_encoder
+        self._vectors = MemoryVectorCache(memory_encoder)
+        self._memory_store.on_change = self._vectors.invalidate
+        self._durable_memory.store.on_change = self._vectors.invalidate
         self.speaker_person_refs = [PRIMARY_PERSON_REF]
         self._participants: tuple[str | None, tuple[str, ...]] | None = None
         self.last_split_reason: str | None = None
@@ -1910,6 +1912,56 @@ class ConversationStateManager:
             if str(value or "").strip()
         ][:16]
 
+    @property
+    def memory_encoder(self) -> MemoryEncoder | None:
+        return self._vectors.encoder
+
+    @memory_encoder.setter
+    def memory_encoder(self, encoder: MemoryEncoder | None) -> None:
+        self._vectors.invalidate()
+        self._vectors.encoder = encoder
+
+    def _memory_scope(self, audience: list[str]) -> tuple:
+        return self.conversation_id, self.resolved_speaker(), tuple(audience)
+
+    def _observation_cues(self, texts: list[str] | None) -> list[str]:
+        return [self._compact_text(value, limit=260) for value in (texts or [])[:16] if str(value or "").strip()]
+
+    def _dialogue_query(self, current_text: str | None) -> str:
+        if current_text is not None:
+            return current_text
+        return str((self._latest_turn("user") or {}).get("text") or "")
+
+    async def prepare_memory(
+        self, *, current_text: str | None = None, activation_texts: list[str] | None = None,
+        audience_refs: list[str] | None = None, current: Callable[[], bool] = lambda: True,
+    ) -> bool:
+        """Prepare semantic scores immediately before projection. False retires a stale turn."""
+        if not current():
+            return False
+        if self.memory_encoder is None:
+            return True
+        observation = activation_texts is not None
+        audience = resolved_audience(audience_refs) if observation else self._dialogue_audience()
+        scope = self._memory_scope(audience)
+        query = " ".join(self._observation_cues(activation_texts)) if observation else self._dialogue_query(current_text)
+        if not query.strip():
+            return current()
+        _, visible = MemoryPromptBuilder.eligible(self._memory_store, self._durable_memory, audience)
+
+        def active() -> bool:
+            refs = resolved_audience(audience_refs) if observation else self._dialogue_audience()
+            return current() and scope == self._memory_scope(refs)
+
+        def unchanged() -> bool:
+            if not active():
+                return False
+            _, fresh = MemoryPromptBuilder.eligible(self._memory_store, self._durable_memory, audience)
+            return fresh == visible
+
+        await self._vectors.prepare(scope, query, visible, current=unchanged)
+        return active()
+
     def activated_memory_context(
         self,
         *,
@@ -1929,18 +1981,14 @@ class ConversationStateManager:
 
         audience_refs = resolved_audience(audience_refs)
         base_activation_texts = self._memory_activation_texts()
-        extra_activation_texts = [
-            self._compact_text(value, limit=260)
-            for value in list(activation_texts or [])[:16]
-            if str(value or "").strip()
-        ]
+        extra_activation_texts = self._observation_cues(activation_texts)
         combined_activation_texts = [
             *base_activation_texts,
             *extra_activation_texts,
         ][:32]
         combined_entries, _ = MemoryPromptBuilder.build(
             self._memory_store, self._durable_memory,
-            encoder=self.memory_encoder, semantic_query=" ".join(extra_activation_texts),
+            vectors=self._vectors, scope=self._memory_scope(audience_refs), semantic_query=" ".join(extra_activation_texts),
             activation_texts=combined_activation_texts, activation_subject_refs=activation_subject_refs,
             audience_refs=audience_refs, limit=limit,
         )
@@ -1977,8 +2025,7 @@ class ConversationStateManager:
         combined_entries, durable_entries = MemoryPromptBuilder.build(
             self._memory_store, self._durable_memory,
             activation_texts=activation_texts, audience_refs=audience,
-            encoder=self.memory_encoder,
-            semantic_query=current_text if current_text is not None else str((latest_user or {}).get("text") or ""),
+            vectors=self._vectors, scope=self._memory_scope(audience), semantic_query=self._dialogue_query(current_text),
         )
         combined_summary_lines = [f"- {entry['text']}" for entry in combined_entries if entry.get("text")]
         summaries = [

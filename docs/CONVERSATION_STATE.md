@@ -191,8 +191,18 @@ rank eligible Memory. It leaves the latest accepted turn, transcript and profile
 untouched. Without pending words the latest user turn supplies the cue.
 [Hybrid retrieval](MEMORY_EXTRACTION.md#hybrid-retrieval) accepts a trusted
 in-process encoder through the optional `memory_encoder` constructor argument.
-Leave it unset for lexical retrieval. For a Goal-free observation, `activated_memory_context` uses the supplied subjects and
-audience. Host builds both cognitive requests from this selection and excludes
+Leave it unset for lexical retrieval. The routed Host awaits `prepare_memory`
+after protective controls and before `snapshot`, using the same normalized
+words for both. A stale conversation retires the pending turn. A cancelled
+turn releases admission without recording it as accepted. Other synchronous
+event-loop readers only consume exact prepared scores or rank lexically.
+The [Memory owner](MEMORY_EXTRACTION.md#asynchronous-lookup) defines cache
+lifetime, invalidation and overload handling.
+
+For a Goal-free observation, `prepare_memory` and `activated_memory_context` use
+the observation's cues and audience. Exact subject precedence applies at ranking.
+A newer revision from that source retires the waiter before activation.
+The Host builds both cognitive requests from this selection and excludes
 the previous speaker's nested session, task and dialogue projections. The
 interaction ledger supplies speech state, Activity IDs and Situation signatures
 to these requests. Prior words and claims stay in the Host for delivery checks.

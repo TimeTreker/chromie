@@ -244,6 +244,18 @@ async def handle_routed_text(
             )
 
         session = await host.get_http_session()
+        conversation = host.conversation_state
+        if getattr(conversation, "memory_encoder", None) is not None:
+            if not await conversation.prepare_memory(
+                current_text=turn_capture.normalized_text,
+                current=lambda: host.conversation_state is conversation,
+            ):
+                host.session_log(session_id, "memory_retrieval_retired: reason=conversation_changed")
+                state = host.sessions.state.get(session_id)
+                if state is not None:
+                    state["llm_done"] = True
+                host.maybe_session_done(session_id)
+                return
         context = host.build_context(session_id, current_text=turn_capture.normalized_text)
         if residual_semantic_input:
             # The protective receipt is retained before admission. It is this

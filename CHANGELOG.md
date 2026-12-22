@@ -5,6 +5,10 @@ remains available in Git history.
 
 ## Unreleased
 
+- Run optional Host Memory encoding off the event loop. Reuse unchanged
+  MiniLM batches per conversation, discard stale work and compare cached
+  retrieval with full scoring in the offline benchmark.
+
 - Add optional local multilingual semantic scoring to keyword Memory retrieval.
   Recheck eligible rows after inference and compare both paths on frozen queries.
 

@@ -332,12 +332,12 @@ Keep lexical startup and existing delivery gates in force.
    support separately. A laptop operating system cannot establish laptop count.
    Use independent cases for any future threshold comparison. Hold entry and
    role budgets constant and test multiple insertion orders.
-2. Bound voice-path latency and verify deterministic interruption before rollout.
-   The current CPU path recomputes every eligible row. An offline experiment
-   reused unchanged batches successfully on a fixed audience. Require isolation
-   by participant, deletion, expiry, correction and model revision before any
-   reuse in production. Benchmark restart and contention before considering
-   a storage change. Wider episode retention needs a separate owner decision.
+2. Measure cold starts, frequent writes, listener changes and contention on
+   the intended Host. The local [async path](docs/MEMORY_EXTRACTION.md#asynchronous-lookup)
+   reuses unchanged batches and bounds the wait. A candidate change makes
+   the next lookup cold. Measure the resulting lexical fallback rate and
+   interruption delay with actual workloads before any voice rollout. Keep
+   the default lexical. Wider retention needs a separate owner decision.
 3. Qualify authenticated speaker and complete audience changes on real adapters
    before deploying [shared conversations](docs/CONVERSATION_STATE.md#shared-conversations).
    A vehicle provider would also need separate execution permissions, current

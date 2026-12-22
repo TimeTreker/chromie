@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import asyncio
 import hashlib
 import json
 import random
@@ -12,7 +13,7 @@ from collections import Counter
 from pathlib import Path
 
 from orchestrator.runtime.conversation_state import ConversationStateManager
-from orchestrator.runtime.memory import _activation_tokens, _memory_prompt_activation_score
+from orchestrator.runtime.memory import MemoryEntry, _activation_tokens, _memory_prompt_activation_score
 from orchestrator.runtime.memory_embeddings import LocalMemoryEncoder, semantic_scores
 from shared.chromie_contracts.memory import role_memory_entries
 from shared.chromie_contracts.situation import SituationSourceRef
@@ -62,7 +63,22 @@ def _seed(path, sample, order):
     return [values[index] for index in indices]
 
 
-def _project(path, owner, cue, values, encoder):
+async def _prepared(state, cue):
+    if not await state.prepare_memory(current_text=cue):
+        raise ValueError("unexpected conversation change")
+    return state.session_memory(current_text=cue)
+
+
+def _verify(reference, actual, reader, scores):
+    # The two independent readers have different conversation identities.
+    if actual != {**reference, "conversation_id": actual["conversation_id"]}:
+        raise ValueError("cached Memory projection differs from full encoding")
+    projection = reader._vectors._projection
+    if projection is None or projection.scores != scores:
+        raise ValueError("missing or mismatched semantic scores")
+
+
+def _project(path, owner, cue, values, encoder, *, warm=None):
     # Capture the one real batch for attribution, with no second model call.
     calls = []
 
@@ -81,6 +97,12 @@ def _project(path, owner, cue, values, encoder):
         raise ValueError("hybrid run missing its encoder batch")
     rows = [{"text": value} for value in values]
     scores = semantic_scores((lambda _: calls[0]) if calls else None, cue, rows)
+    if warm is not None:
+        runner, reader, times = warm
+        started = time.perf_counter()
+        projected = runner.run(_prepared(reader, cue))
+        times.append((time.perf_counter() - started) * 1000)
+        _verify(session, projected, reader, scores)
     promoted = {value for value, score in zip(values, scores, strict=True) if score > 0}
     result = {}
     for role in ROLES:
@@ -107,17 +129,25 @@ def _queries(sample):
         yield "unrelated", index, cue, None
 
 
-def measure(path, sample, order, encoder):
+def _latency(samples):
+    return {"n": len(samples), "median_ms": round(statistics.median(samples), 3),
+            "p95_ms": round(statistics.quantiles(samples, n=100, method="inclusive")[94], 3)}
+
+
+def measure(path, sample, order, encoder, *, runner=None):
     values = _seed(path, sample, order)
     methods = {"keyword": None, "hybrid": encoder}
     metrics = {name: {} for name in methods}
     timings = {name: [] for name in methods}
     records = []
+    if runner is not None:
+        timings["async_reuse"] = []
     for owner in PEOPLE:
+        warm = (runner, _open(path, owner, [owner], encoder), timings["async_reuse"]) if runner is not None else None
         for label, index, cue, target in _queries(sample):
             record = {"group": label, "item": index, "owner": owner}
             for name, model in methods.items():
-                roles, elapsed = _project(path, owner, cue, values, model)
+                roles, elapsed = _project(path, owner, cue, values, model, warm=warm if model else None)
                 timings[name].append(elapsed)
                 record[name] = {}
                 for role, rows in roles.items():
@@ -138,26 +168,70 @@ def measure(path, sample, order, encoder):
             session = state.session_memory(current_text=sample["queries"][0][-1])
             if session["active_memory"]["entries"] or session["durable_profile_memory"]["entries"]:
                 raise ValueError("restricted projection")
-    latency = {name: {"n": len(samples), "median_ms": round(statistics.median(samples), 3),
-                      "p95_ms": round(statistics.quantiles(samples, n=100, method="inclusive")[94], 3)}
-               for name, samples in timings.items()}
+    latency = {name: _latency(samples) for name, samples in timings.items()}
     return {"metrics": metrics, "latency": latency, "restricted_checks": 4, "records": records}
+
+
+def _performance(path, samples, encoder, runner, size):
+    """Alternate order for fresh full encoding and cached retrieval on identical rows."""
+    values = [row[1] for group in samples.values() for row in group["queries"]]
+    values.extend(text for group in samples.values() for text in group["distractors"])
+    queries = [row[4] for group in samples.values() for row in group["queries"]][:20]
+    if len(values) < size or len(set(queries)) != 20:
+        raise ValueError("insufficient distinct fixture inputs")
+    full = ConversationStateManager(durable_memory_enabled=True, durable_memory_path=path, memory_encoder=encoder)
+    for i, text in enumerate(values[:min(64, size)]):
+        full.record_personal_fact(sid="fixture", key=f"slot_{i}", text=text)
+    warm = ConversationStateManager(durable_memory_enabled=True, durable_memory_path=path, memory_encoder=encoder)
+    for i, text in enumerate(values[64:size], 64):
+        row = MemoryEntry(scope="session", kind="note", key=f"slot_{i}", text=text)
+        full._memory_store.add(row)
+        warm._memory_store.add(row)
+    if len(full._memory_store.entries()) + len(full._durable_memory.snapshot()) != size:
+        raise ValueError("incorrect fixture size")
+    timings = {name: [] for name in ("full", "changed_query", "same_query")}
+    runner.run(_prepared(warm, queries[-1]))
+    for i, cue in enumerate(queries):
+        full._vectors.invalidate()
+        for name in (("full", "changed_query") if i % 2 else ("changed_query", "full")):
+            started = time.perf_counter()
+            if name == "full":
+                reference = full.session_memory(current_text=cue)
+            else:
+                projected = runner.run(_prepared(warm, cue))
+            timings[name].append(1000 * (time.perf_counter() - started))
+        if full._vectors._projection is None:
+            raise ValueError("reference lookup failed")
+        _verify(reference, projected, warm, full._vectors._projection.scores)
+        started = time.perf_counter()
+        repeated = runner.run(_prepared(warm, cue))
+        timings["same_query"].append(1000 * (time.perf_counter() - started))
+        _verify(reference, repeated, warm, full._vectors._projection.scores)
+    return {name: _latency(times) for name, times in timings.items()}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model-dir", type=Path, required=True)
     parser.add_argument("--order", choices=("all", "oldest", "newest", "shuffled"), default="all")
+    parser.add_argument("--verify-cache", action="store_true",
+                        help="Require async score and projection parity, then time fixed-size profiles")
     args = parser.parse_args()
     inputs = DATA.read_bytes()
     samples = json.loads(inputs)
     encoder = LocalMemoryEncoder(args.model_dir)
     orders = ["oldest", "shuffled", "newest"] if args.order == "all" else [args.order]
     result = {"fixture_sha256": hashlib.sha256(inputs).hexdigest(), "results": {}}
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory() as tmp, asyncio.Runner() as runner:
         for name, sample in samples.items():
             result["results"][name] = {
-                order: measure(Path(tmp) / f"{name}-{order}", sample, order, encoder) for order in orders
+                order: measure(Path(tmp) / f"{name}-{order}", sample, order, encoder,
+                               runner=runner if args.verify_cache else None) for order in orders
+            }
+        if args.verify_cache:
+            result["performance"] = {
+                str(n): _performance(Path(tmp) / str(n), samples, encoder, runner, n)
+                for n in (1, 8, 30, 64, 88)
             }
     print(json.dumps(result, ensure_ascii=False, sort_keys=True))
 

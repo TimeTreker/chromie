@@ -797,7 +797,15 @@ async def resolve_goal_free_situation_response(
                 interpretation.value,
             ]
         )
-    relational_memory = host.conversation_state.activated_memory_context(
+    state = host.conversation_state
+    if getattr(state, "memory_encoder", None) is not None:
+        if not await state.prepare_memory(
+            activation_texts=situation_activation_texts,
+            audience_refs=list(observation.projection.audience_refs),
+            current=lambda: host.conversation_state is state and revisions.get(observation.source_id) == identity,
+        ):
+            return None
+    relational_memory = state.activated_memory_context(
         activation_texts=situation_activation_texts,
         activation_subject_refs=list(opportunity.subject_refs),
         # Host code never infers an audience.  A source-specific trusted

@@ -22,15 +22,15 @@ observed identities and verification commands.
 ## Active Issue — everyday live-cohort root-cause repairs
 
 The owner approved development in existing responsibilities, local testing and
-publication of the first two phases on `chromie/context-memory`. Participant
-support was pushed at `20660a2da`. Keep the branch unmerged. The separate
+publication through the hybrid retrieval baseline `f28a84a00` on
+`chromie/context-memory`. Keep the branch unmerged. The separate
 development checkout retains its own correction and withdrawal work.
 Online inference, simulator, physical audio and hardware remain paused.
 
 ## Resume point — Planner grounding and cross-session safety
 
-Resume [P0 in the feature worktree](HANDOFF.md#current-snapshot). The delivery
-order remains unchanged. UMI, GA, Planner and SC retain their distinct semantic
+Resume [the P0 performance review](HANDOFF.md#current-snapshot) in the feature
+worktree. The delivery order remains unchanged. UMI, GA, Planner and SC retain their distinct semantic
 responsibilities. No model-role prompt, permission or runtime control changed.
 
 - Existing Gateway admission samples bounded fresh observations and uses the
@@ -45,18 +45,24 @@ responsibilities. No model-role prompt, permission or runtime control changed.
   candidate set discards the entire score batch and uses fresh lexical results.
   Goal-free activation and SC no longer build a prior dialogue snapshot to obtain
   conversation identity and Mind. Runtime still checks current expression targets.
-- [Local evaluation](HANDOFF.md#current-snapshot) distinguishes matching from
-  recent fallback. It found stronger paraphrase retrieval, CPU latency growth
-  and extra matches for similar topics with missing attributes. The default
-  remains lexical. Do not treat retrieval as evidence of an answer or permission
-  to act. The separate batch reuse experiment has no production cache.
+- [Asynchronous lookup](docs/MEMORY_EXTRACTION.md#asynchronous-lookup) keeps
+  the most recent scores and later MiniLM batches per manager. The Host owns
+  eligibility, invalidation and publication. Preserve the first quantized batch
+  intact, drop stale results and propagate cancellation. Keep one outstanding
+  job and the 500 ms wait budget. Protective controls run before admission.
+- [Local evaluation](HANDOFF.md#retrieval-evidence) required exact agreement
+  with full computation across 672 paired queries and 104 independent pairs.
+  Stable profiles benefit most. A changed record still requires full encoding.
+  Nearby topics can match despite a missing attribute. Keep lexical startup
+  and verify answer support and interruption on the intended Host before rollout.
 - C81 and C84 still need full admission, persistence, retrieval and answer proof.
   The selected everyday reference remains 103/128. The close-time candidate
   remains outside the runtime. Keep the 24 Planner references out of training.
 
-The full local gate passed. The separate development line advanced to
-`f748c99ee` during verification. Its three overlapping source files match the
-inputs to the temporary test. No integration, training or deployment is authorized.
+The [local evidence and remaining gaps](HANDOFF.md#verification-and-limits)
+include an isolated compatibility check against `f748c99ee`. Any later
+integration must invalidate in-place fact updates and use filtered user history
+for the fallback query. No merge, training or deployment is authorized.
 
 ## Owner decisions in force
 

@@ -9,13 +9,13 @@ import os
 import re
 import time
 from collections import deque
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Deque, Iterable, Literal, cast
 
-from orchestrator.runtime.memory_embeddings import MemoryEncoder, semantic_scores
+from orchestrator.runtime.memory_embeddings import MemoryVectorCache
 from shared.chromie_contracts.memory import resolve_memory_cognitive_roles
 from shared.chromie_runtime.atomic_files import atomic_write_json
 
@@ -439,9 +439,11 @@ class MemoryEntry:
 class MemoryStore:
     def __init__(self, *, max_entries: int = 24) -> None:
         self.max_entries = max(1, int(max_entries))
+        self.on_change: Callable[[], None] = lambda: None
         self._entries: Deque[MemoryEntry] = deque(maxlen=self.max_entries)
 
     def clear(self) -> None:
+        self.on_change()
         self._entries.clear()
 
     def entries(self) -> list[MemoryEntry]:
@@ -449,7 +451,7 @@ class MemoryStore:
         return list(self._entries)
 
     def replace(self, entries: Iterable[MemoryEntry]) -> None:
-        self._entries = deque(maxlen=self.max_entries)
+        self.clear()
         self.add_many(list(entries))
 
     def remove(self, *, key: str | None = None, entry_id: str | None = None) -> int:
@@ -464,12 +466,14 @@ class MemoryStore:
         ]
         removed = len(self._entries) - len(retained)
         if removed:
+            self.on_change()
             self._entries = deque(retained, maxlen=self.max_entries)
         return removed
 
     def add(self, entry: MemoryEntry) -> None:
         if not entry.text:
             return
+        self.on_change()
         if entry.key:
             for index, existing in enumerate(self._entries):
                 if (
@@ -536,6 +540,7 @@ class MemoryStore:
             if entry.expires_ms is None or entry.expires_ms > current_ms
         ]
         if len(retained) != len(self._entries):
+            self.on_change()
             self._entries = deque(retained, maxlen=self.max_entries)
 
 
@@ -865,29 +870,30 @@ class ProtectedDurableMemoryStore:
 
 class MemoryPromptBuilder:
     @staticmethod
+    def eligible(
+        store: MemoryStore, profile: ProtectedDurableMemoryStore, audience_refs: list[str],
+    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        working = store.prompt_entries(limit=store.max_entries, audience_refs=audience_refs)
+        durable = profile.prompt_entries(limit=profile.store.max_entries, audience_refs=audience_refs)
+        for entry in working:
+            entry.update(memory_tier="working", memory_backing="ram")
+        for entry in durable:
+            entry.update(memory_tier="long_term", memory_backing="disk")
+        return durable, [*durable, *working]
+
+    @classmethod
     def build(
-        store: MemoryStore, profile: ProtectedDurableMemoryStore, *, activation_texts: list[str], audience_refs: list[str],
+        cls, store: MemoryStore, profile: ProtectedDurableMemoryStore, *, activation_texts: list[str],
+        audience_refs: list[str], vectors: MemoryVectorCache, scope: tuple, semantic_query: str,
         activation_subject_refs: list[str] | None = None, limit: int = 12,
-        encoder: MemoryEncoder | None = None, semantic_query: str = "",
     ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
         """Rank once across both bounded tiers, without reversing already ranked ties."""
-        def eligible():
-            working = store.prompt_entries(limit=store.max_entries, audience_refs=audience_refs)
-            durable = profile.prompt_entries(limit=profile.store.max_entries, audience_refs=audience_refs)
-            for entry in working:
-                entry.update(memory_tier="working", memory_backing="ram")
-            for entry in durable:
-                entry.update(memory_tier="long_term", memory_backing="disk")
-            return durable, [*durable, *working]
-
-        # Both stores prune expiry and enforce the audience before encoding.
-        # Never hold a profile lock during inference. If another writer or a
-        # deadline changed the inputs, rank fresh eligible rows lexically once.
-        durable, visible = eligible()
-        scores = semantic_scores(encoder, semantic_query, visible)
-        if encoder is not None and semantic_query.strip() and visible:
-            durable, current = eligible()
+        durable, visible = cls.eligible(store, profile, audience_refs)
+        scores, encoded = vectors.scores(scope, semantic_query, visible)
+        if encoded:
+            durable, current = cls.eligible(store, profile, audience_refs)
             if current != visible:
+                vectors.invalidate()
                 logger.warning("memory_semantic_fallback reason=candidates_changed")
                 visible = current
                 scores = [0.0] * len(current)

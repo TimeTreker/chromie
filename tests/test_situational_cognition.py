@@ -919,3 +919,43 @@ async def test_superseded_situation_stops_before_sending_social_context():
     )
     assert result is None
     social.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_new_observation_during_async_memory_retrieval_retires_earlier_context():
+    import threading
+    from unittest.mock import AsyncMock
+    import numpy as np
+    from orchestrator.runtime.conversation_state import ConversationStateManager
+    from orchestrator.runtime.memory import MemoryEntry
+
+    loop = asyncio.get_running_loop()
+    entered = asyncio.Event()
+    release = threading.Event()
+
+    def blocked(texts):
+        loop.call_soon_threadsafe(entered.set)
+        assert release.wait(3)
+        return np.ones((len(texts), 2))
+
+    host = bare_voice_assistant()
+    host.cognitive_runtime_policy = CognitiveRuntimePolicy(mode="apply", planner_timeout_ms=3000)
+    host.cognitive_runtime = SimpleNamespace(interaction_ledger=None)
+    host.session_log = lambda *_args, **_kwargs: None
+    host.conversation_state = ConversationStateManager(memory_encoder=blocked)
+    host.conversation_state._memory_store.add(MemoryEntry(scope="session", kind="note", text="public observation"))
+    host.mind = SimpleNamespace(context=dict)
+    host.get_http_session = AsyncMock(return_value=object())
+    host.agent_client = AsyncMock()
+    first, second = goal_free_observation(), goal_free_observation(revision=2)
+    task = asyncio.create_task(resolve_goal_free_situation_response(
+        host, observation=first, opportunity=derive_situation_revision_opportunity(first), session_id=None, language="en",
+    ))
+    try:
+        await asyncio.wait_for(entered.wait(), 2)
+        host._social_situation_revisions[first.source_id] = (2, second.projection.digest)
+    finally:
+        release.set()
+    assert await task is None
+    host.agent_client.resolve_cognitive_activation.assert_not_awaited()
+    assert host.conversation_state._vectors._projection is None

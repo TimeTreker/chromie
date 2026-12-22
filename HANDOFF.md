@@ -8,92 +8,104 @@ Replace current facts; history remains in Git and [CHANGELOG](CHANGELOG.md).
 ## Current snapshot
 
 Use `/home/chromie/.codex/worktrees/context-memory/chromie` on
-`chromie/context-memory`. Both local and remote pointed to `20660a2da` after
-the participant delivery. Resume P0 from the local changes here until committed,
-then use the latest commit containing this handoff, the checkpoint and status.
-Keep the branch unmerged. The separate development checkout at
-`/home/chromie/github/chromie` advanced to `f748c99ee` during verification.
-That revision contains the 142 previously pending paths. Its three conflicting
-source hashes match the inputs to the temporary test. Both remote refs were
-verified independently.
+`chromie/context-memory`. Both local and remote pointed to `f28a84a00` after
+the P0 hybrid retrieval delivery. Resume performance work from the changes
+here until committed, then use the latest commit containing this handoff, the
+checkpoint and status. Keep this branch unmerged. The separate development
+checkout at `/home/chromie/github/chromie` remains at `f748c99ee`.
 
-The current [Memory design](docs/MEMORY_EXTRACTION.md#hybrid-retrieval) supports
-a pinned multilingual MiniLM encoder. Only synthetic inputs and local CPU
-inference were used for retrieval. No deployed model, simulator, vehicle, audio
-or robot was exercised. The Basalt UMI and SGLang downstream profile remains
-untouched. Use `.chromie/acceptance/hybrid/` in this worktree for the files below.
-Earlier local inputs remain in `.chromie/acceptance/participants/` and
-`.chromie/acceptance/context-memory/`.
+The [Memory design](docs/MEMORY_EXTRACTION.md#hybrid-retrieval) supports
+optional multilingual MiniLM. Verification used synthetic inputs and local
+CPU inference only. The Basalt UMI and downstream SGLang profile remains
+untouched. Keep deployed models, simulator, vehicle, audio and hardware paused.
+Current artifacts are under `.chromie/acceptance/memory-performance/` in this
+worktree. Model artifacts, frozen inputs and the P0 reference live
+in `.chromie/acceptance/hybrid/`. Both directories are ignored by Git.
 
 ### Retrieval evidence
 
-The [paired runner](benchmarks/modules/memory_retrieval.py) reopens a protected
-file for every query. Each person has 30 entries. The [frozen dataset](benchmarks/datasets/memory_retrieval.json)
-covers three synthetic sets, each replayed with targets oldest, shuffled and
-newest. This gives 672 paired queries. Each query exercises UMI, GA and Planner.
-Counts include the same wording for two separately scoped accounts. A hit
-requires both a positive retrieval score and presence in the role budget.
-A recency-only row does not count. Negative controls count any positively
-matched entry. The following results use the oldest targets.
+The [paired runner](benchmarks/modules/memory_retrieval.py) reopens the
+protected file per reference query. With `--verify-cache` it also keeps one
+async reader per owner and insertion order. It checks every semantic score
+and the entire session projection except the independent conversation ID.
+A score mismatch, missing result or content difference fails the replay.
 
-| Measure | Keyword | Hybrid at 0.50 |
-| --- | ---: | ---: |
-| Direct cues, all roles | 64/64 | 64/64 |
-| Natural questions, UMI | 42/48 | 48/48 |
-| Natural questions, GA and Planner | 46/48 | 48/48 |
-| Paraphrase hits, all roles | 6/64 | 46/64 |
-| Paraphrases with target first | 4/64 | 40/64 |
-| Unrelated questions with a match, lower is better | 10/48 | 10/48 |
+- `paired.json` and `parity.log` cover 672 pairs on the [frozen dataset](benchmarks/datasets/memory_retrieval.json).
+  The three samples use oldest, shuffled and newest target positions, each
+  with two owners. The roles, matching keys, ranks and metrics agree with
+  `hybrid/paired-final.json`. All 36 audience controls passed. With older
+  targets, lexical and hybrid retrieval respectively matched 6/64 and 46/64
+  paraphrases, 64/64 direct cues each and 10/48 unrelated controls each.
+  Shuffled unrelated matches were 10/48 and 12/48. Recency alone is excluded.
+- `independent-warm.py` and `independent-results.json` repeat 104 pairs against
+  the separately frozen `hybrid/independent.json` and local P0 results.
+  Scores and projections agreed. Paraphrase hits remain 2/24 lexical and
+  20/24 hybrid. Neither selector establishes answer support. On questions
+  about absent attributes of related subjects, 12/16 and 14/16 received
+  matches. No answering model was invoked.
+- `isolation.json` covers two concurrent readers and a mixed audience
+  sharing one CPU model and protected profile. Eight corrections or removals
+  yielded 48 scoped projections identical to fresh readers and 24 withheld
+  mixed-audience views. Clearing one account left the other intact.
+- `retention.json` measured 273,408 bytes of retained MiniLM vector data at
+  96 candidates. Twenty changed queries reused the existing tail array.
+  Weak references cleared after four record replacements and one encoder
+  removal. This measures array lifetime only, excluding model and process memory.
+- The 0.50 cutoff and quantized model are unchanged. Earlier calibration,
+  model metadata and installation logs remain under `hybrid/`. The first
+  comparison script read `paired.json` before the writer finished (`extra.log`).
+  After completion, `compare.py` verified all records against the P0 reference.
 
-All 36 mixed or unresolved audience controls kept private rows out of the
-encoder and projections. Shuffling yielded 48/64 hybrid paraphrase hits and
-12/48 unrelated matches versus 10/48 lexically. Ranking and quantized batching
-can depend on order. Both paths still fill unused slots by recency.
+Each row below uses 20 distinct queries on unchanged visible records. The
+runner alternates full and warm measurement order. The repeated query runs
+immediately after the first retrieval. Full scoring invalidates before each
+query with the same model already loaded. All 200 warm and repeat projections
+agreed. Times in `paired.json` measure session projection in milliseconds.
 
-- `paired.json` retains the initial 0.45 run. It matched 54/64 paraphrases and
-  12/48 unrelated controls with older targets. The calibration replay
-  (`calibrate.py`, `calibration.json`) used only the two earlier sets. Their
-  largest unrelated cosine was about 0.49. The final 0.50 cutoff trades recall
-  for fewer false matches. `paired-final.json`, `report.py` and `summary.json`
-  retain final ranks, matching keys and counts. The three sets were visible
-  during development and are diagnostic.
-- A separate sample written after the cutoff was fixed (`independent.json`,
-  `independent.sha256`, `independent.py`, `independent-results.json`) adds
-  104 pairs in home, cabin, travel and work contexts. Paraphrase hits rose
-  from 2/24 to 20/24. Only 12/24 put the target first. Both methods matched
-  6/16 unrelated prompts. Related topics with no answering fact triggered
-  matches for 12/16 lexical and 14/16 hybrid prompts. A question about laptop
-  count retrieved an operating system. No answer model was invoked.
-- Median session projection cost at 30 visible rows ranged from 4.1 to 4.6 ms
-  lexical and 105 to 137 ms hybrid across the three oldest-target sets.
-  `latency.py` and `latency.json` isolate repeated calls at 1, 8, 30, 64 and
-  88 visible rows. At 88 the median was 370 ms. Reusing unchanged batches in
-  the synthetic test reduced it to 38 ms. All 100 projections matched the
-  full computation. That experiment kept the audience and rows fixed. It
-  cannot establish safe invalidation or voice latency.
+| Visible rows | Full median | New query median | New query p95 | Same query median |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 10.99 | 12.82 | 15.22 | 0.94 |
+| 8 | 36.21 | 33.15 | 39.06 | 2.42 |
+| 30 | 154.94 | 46.04 | 55.00 | 6.53 |
+| 64 | 236.90 | 43.34 | 49.49 | 11.56 |
+| 88 | 386.49 | 52.72 | 60.58 | 13.85 |
+
+There is no reusable tail below eight candidates. The one-row case pays
+async overhead. In `stress.json`, alternating a changed record and a changed
+query at 88 rows produced 393.1 and 50.4 ms medians respectively (six each).
+The largest observed event-loop callback gap there was 12.43 ms using a 2 ms
+timer. Host-side filtering and profile access still run on the owner thread.
+These are local diagnostics with other tests running. They exclude model
+startup and are insufficient for a voice latency or deployment claim.
 
 ### Reproduced workflows and repair boundaries
 
-| Input and handoff | First wrong boundary or risk | Current contract and verification |
+| Input and handoff | First limiting boundary | Current output and evidence |
 | --- | --- | --- |
-| Consented preference → file → fresh Host → role context | The file contained the correct older fact. Lexical overlap was zero on 16 disjoint paraphrases and recency displaced all targets. | The eligible set is encoded locally. Cosine contributes only to ordering. The original disjoint probe now matches 12/16 with the same budgets. |
-| New perception → Host context → activation and SC | Building the full previous dialogue to obtain identity would also encode the previous audience's facts. | Read conversation ID and Mind directly. Encode only the new audience's eligible entries and observation cues. The test rejects prior context access. Runtime expression checks still run at dispatch. |
-| Candidate snapshot → local encoding concurrent with correction and expiry → Host output | `stale-before.log` reproduced an obsolete value in the prototype snapshot. The encoder worked on a valid but superseded copy. | Reread both tiers after encoding. On change discard scores, rank current rows lexically once and read aggregate diagnostics afterwards. The regression verifies one call, the new value and absence of both stale rows. |
-| Malformed or unavailable encoder → ranking | Partial scores could bias ordering or disclose private exception payloads. | Shape, norm, finite value and capacity checks restore the full lexical result. Log only category and count. `integrity.log` covers missing or altered artifacts, example usage and four actual CPU audience projections. |
+| Host session → 16 eligible rows + query → 100 ms synthetic encoder → ranking | P0 recomputed 17 inputs twice in the loop. A queued callback waited 102.11 and 101.73 ms. | The Host awaits a worker and reuses the repeated result. One batch, callback delays 3.54 and 6.06 ms (`probe-before.log`, `probe-after.log`). |
+| Store snapshot → worker → concurrent correction, expiry or owner reset → context | Authorized inputs can be superseded during the wait. Stale scores must never restore a withdrawn row. | Invalidate locally and recheck both stores before publishing. Rank changed rows lexically. Retire an obsolete conversation or Situation revision before activation. Focused tests cover reloads, user changes, deletion, expiry and supersession. |
+| 96 long entries → CPU worker → 500 ms wait deadline → projection | A synchronous call could delay all other Host work. | `stress.py` observed a 516.3 ms total lookup with 235 timer callbacks, maximum gap 13.92 ms. The result equalled lexical output. The completed worker published nothing. A busy manager admits no second job. |
+| Ordinary text → admission lock → CPU MiniLM → concurrent protective text | Stopping cannot wait for encoding or publish the cancelled turn. | Five local Host trials in `reflex-final.json` finished the cancellation before the 89-input worker returned. Only the protective turn entered history and Gateway evidence. Cancellation dispatch was stubbed. The initial double lacked an evidence recorder (`reflex.log`). `reflex-final.py` adds and checks it. |
 
 ### Verification and limits
 
 | Local files | Evidence |
 | --- | --- |
-| `canonical.log`, `final-source.sha256` | The full local gate passed 176 benchmarks, 4,529 main tests, 1,168 subtests and 20 legacy Agent tests. Five Host skips are covered separately. FastAPI and aiohttp emitted three deprecation warnings. |
-| `focused-final.log`, `additional.log` | 558 focused tests and 70 subtests passed, five skipped and two deprecation warnings. Policy, ownership, Ruff and mypy passed. The first test run exposed a missing dispatch-context double. A second test cue shared the word “the” with its target. Restored the dispatch double and made the paraphrase control disjoint. |
-| `xgrammar.log` | All five Host skips passed offline on CPU in cached image `ab5368ff1306`. There were 61 unknown asyncio mark warnings while collecting the module. The selected tests are synchronous. |
-| `level-a/summary.json`, `level-a.log` | Level A met 45/45 assertions. The stale-motion case rejected unknown capabilities and made zero dispatches. Its auxiliary SC fixture still logs a missing `canonical_plan_resolution`. |
-| `overlay-final.log`, `manifest.json`, `merge-review/` | A temporary source copy with the development edits passed 606 tests and 99 subtests, five skipped and two warnings. Ten source conflict regions spanned Conversation State, Host Memory and the shared Memory contract. Preserve correction targets, scoped history, withdrawals and serialized budgets at integration. Verify the three hashes per file first. No Git merge occurred. |
+| `canonical.log`, `final-source.sha256` | Full local gate passed 176 benchmarks, 4,536 main tests, 1,168 subtests and 20 legacy Agent tests. Five decoder skips are covered separately. FastAPI and aiohttp emitted three deprecation warnings. |
+| `review.log`, `revisions.log` | Policy, ownership, Ruff, mypy, documentation and source checks passed. Remote feature and development heads matched the two revisions above. |
+| `focused-final.log`, `additional.log` | 565 focused tests and 70 subtests passed, five skipped and two deprecation warnings. |
+| `xgrammar.log` | All five skips passed offline on CPU in cached image `ab5368ff1306`. The image reported 62 unknown asyncio mark warnings while collecting the module. The selected tests are synchronous. |
+| `level-a/summary.json`, `level-a.log` | 45/45 Level A assertions passed. The auxiliary SC fixture still logs a missing `canonical_plan_resolution` in the stale-motion case. |
+| `manifest.json`, `overlay-final.log` | A temporary source copy with the separate development edits passed 652 tests and 99 subtests, five skipped and two warnings. The restricted environment stalled in asyncio teardown after 38 passes (`overlay-debug.log`). The rerun used the normal local Python environment. Neither checkout was merged. |
 
-The changelog, roadmap, design and delivery documents also overlap the development checkout.
-[Open work](docs/STATUS.md#current-open-work) includes independent answer
-support and latency validation. These checks qualify only offline retrieval.
+The temporary copy had ten overlapping regions across Conversation State,
+Host Memory and the shared Memory contract. Review the three hashes per
+file in `manifest.json`. The temporary `adapt.py` invalidates in-place fact
+updates and selects projected history for the fallback cue. Preserve these
+rules, correction targets, withdrawal filtering and role budgets on future
+integration. Resolve the overlapping delivery and design documents then
+rerun all gates. [Open work](docs/STATUS.md#current-open-work) includes
+answer support, cold lookup rates and target interruption evidence.
 
 ## Retained evidence
 
@@ -273,17 +285,25 @@ test "$(git branch --show-current)" = chromie/context-memory
 git status --short --branch
 git diff --check
 root=.chromie/acceptance/hybrid
-if test -f "$root/final-source.sha256"
+out=.chromie/acceptance/memory-performance
+mkdir -p "$out"
+if test -f "$out/final-source.sha256"
 then
-  sha256sum --check "$root/final-source.sha256"
+  sha256sum --check "$out/final-source.sha256"
 fi
-PYTHONPATH="$root/cpu-deps" HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 python -m benchmarks.modules.memory_retrieval --model-dir "$root/minilm" > "$root/replay.json"
-if test -f "$root/independent.py"
-then
-  (cd "$root" && sha256sum --check independent.sha256)
-  PYTHONPATH=.:"$root/cpu-deps" python "$root/independent.py" > "$root/independent-replay.json"
-  python "$root/report.py" replay.json
-fi
+(
+  export PYTHONPATH=.:"$root/cpu-deps" HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1
+  python -m benchmarks.modules.memory_retrieval --model-dir "$root/minilm" --verify-cache > "$out/replay.json"
+  if test -f "$out/independent-warm.py"
+  then
+    (cd "$root" && sha256sum --check independent.sha256)
+    python "$out/independent-warm.py" > "$out/independent-replay.json"
+    python "$out/stress.py" > "$out/stress-replay.json"
+    python "$out/reflex-final.py" > "$out/reflex-replay.json"
+    python "$out/isolation.py" > "$out/isolation-replay.json"
+    python "$out/retention.py" > "$out/retention-replay.json"
+  fi
+)
 python -m pytest -q tests/test_situational_cognition.py tests/test_memory_activation.py \
   tests/test_cognitive_gateway_modules.py tests/test_cognitive_gateway_regressions.py \
   tests/test_cognitive_gateway_reflex.py tests/test_conversation_state.py \
@@ -292,7 +312,7 @@ python -m pytest -q tests/test_situational_cognition.py tests/test_memory_activa
   tests/test_cognitive_runtime_orchestrator.py tests/test_social_world_ingress.py \
   tests/test_remote_inference_disclosure.py tests/test_social_feedback_loop.py \
   tests/test_social_experience_memory.py
-python scripts/general_ability_acceptance.py --mode level-a --evidence-dir "$root/level-a-resume"
+python scripts/general_ability_acceptance.py --mode level-a --evidence-dir "$out/level-a-resume"
 python scripts/check_repository_policies.py
 ./scripts/run_tests.sh
 python scripts/check_docs.py

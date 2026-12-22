@@ -662,3 +662,256 @@ def test_offline_retrieval_comparison_keeps_fallback_separate_from_matching(tmp_
         assert keyword["matched"] == 0 and keyword["selected"] == 2
         assert report["metrics"]["hybrid"]["paraphrase"][role]["matched"] == 2
         assert report["metrics"]["hybrid"]["unrelated"][role]["any_match"] == 2
+
+
+def _batch_encoder():
+    import numpy as np
+    from orchestrator.runtime.memory_embeddings import LocalMemoryEncoder
+
+    class Batches(LocalMemoryEncoder):
+        def __init__(self):
+            self.calls = []
+
+        def __call__(self, texts):
+            self.calls.append(tuple(texts))
+            # Vary each row with its batch neighbours, like quantized inference.
+            rows = []
+            for start in range(0, len(texts), 8):
+                group = texts[start:start + 8]
+                seed = sum(sum(map(ord, text)) for text in group)
+                rows.extend([[seed % 11 + 1, sum(map(ord, text)) % 13] for text in group])
+            return np.asarray(rows)
+
+    return Batches()
+
+
+def test_cache_keeps_query_batch_intact_and_invalidates_on_store_and_identity_changes(tmp_path, monkeypatch):
+    from orchestrator.runtime import memory
+
+    now = memory.now_ms()
+    monkeypatch.setattr(memory, "now_ms", lambda: now)
+    encoder = _batch_encoder()
+    path = tmp_path / "profile"
+    state = ConversationStateManager(memory_encoder=encoder, durable_memory_enabled=True, durable_memory_path=path)
+    writer = ConversationStateManager(durable_memory_enabled=True, durable_memory_path=path)
+    for index in range(16):
+        writer.record_personal_fact(sid="s", key=f"key_{index}", text=f"fact {index}")
+
+    def read(query, rows):
+        count = len(encoder.calls)
+        result = state.session_memory(current_text=query)
+        assert [len(call) for call in encoder.calls[count:]] == rows
+        return result
+
+    first = read("cold", [17])
+    assert read("cold", []) == first
+    warm = read("different words", [8])
+    assert encoder.calls[-1][1:] == encoder.calls[0][1:8]
+    reference = ConversationStateManager(memory_encoder=_batch_encoder(), durable_memory_enabled=True,
+                                         durable_memory_path=path)
+    assert warm == reference.session_memory(current_text="different words")
+    assert state._vectors._projection.tail.shape == (9, 2)
+    assert not state._vectors._projection.tail.flags.writeable
+    writer.record_personal_fact(sid="s", key="key_12", text="replacement")
+    read("different words", [17])
+    assert "replacement" in encoder.calls[-1] and "fact 12" not in encoder.calls[-1]
+    writer.forget_durable_memory(key="key_12")
+    read("different words", [16])
+    assert "replacement" not in encoder.calls[-1]
+    state._memory_store.add(MemoryEntry(scope="session", kind="note", text="temporary", expires_ms=now + 10))
+    assert state._vectors._projection is None
+    read("different words", [17])
+    now += 11
+    read("different words", [16])
+    state.speaker_person_refs = ["person:guest"]
+    assert not read("different words", [])["extracted_memory"]
+    assert state._vectors._projection is None
+    state.speaker_person_refs = ["person:primary"]
+    read("different words", [16])
+    state.start_new_conversation(reason="test")
+    assert state._vectors._projection is None
+    read("different words", [16])
+    encoder = _batch_encoder()
+    state.memory_encoder = encoder
+    read("different words", [16])
+    state.clear_durable_memory()
+    assert state._vectors._projection is None
+    assert not read("different words", [])["extracted_memory"]
+
+
+def test_cache_separates_identical_public_rows_by_audience_and_encoder_contract():
+    state = ConversationStateManager()
+    for i in range(12):
+        state._memory_store.add(MemoryEntry(scope="session", kind="note", text=f"visible {i}", disclosure_scope="public"))
+    encoder = _batch_encoder()
+    state.memory_encoder = encoder
+    for audience in (["person:a"], ["person:a"], ["person:b"], [], ["person:a"]):
+        state.activated_memory_context(activation_texts=["signal"], audience_refs=audience)
+    assert [len(call) for call in encoder.calls] == [13, 13, 13, 13]
+    calls = []
+    state.memory_encoder = _encoder_for("visible 1", calls)
+    for cue in ("one", "one", "two"):
+        state.session_memory(current_text=cue)
+    assert [len(call) for call in calls] == [13, 13]
+
+
+def test_async_retrieval_rechecks_profile_and_conversation_after_worker_returns(tmp_path, caplog):
+    import asyncio
+    import threading
+    import numpy as np
+
+    async def run():
+        loop = asyncio.get_running_loop()
+        entered = asyncio.Event()
+        release = threading.Event()
+        main_thread = threading.get_ident()
+        path = tmp_path / "profile"
+        writer = ConversationStateManager(durable_memory_enabled=True, durable_memory_path=path)
+        writer.record_personal_fact(sid="s", key="preference", text="old preference")
+
+        def blocked(texts):
+            assert threading.get_ident() != main_thread
+            loop.call_soon_threadsafe(entered.set)
+            assert release.wait(3)
+            return np.ones((len(texts), 2))
+
+        state = ConversationStateManager(memory_encoder=blocked, durable_memory_enabled=True, durable_memory_path=path)
+        for reset in (False, True):
+            release.clear()
+            entered.clear()
+            task = asyncio.create_task(state.prepare_memory(current_text="cue"))
+            try:
+                await asyncio.wait_for(entered.wait(), 2)
+                if reset:
+                    state.start_new_conversation(reason="changed")
+                else:
+                    writer.record_personal_fact(sid="s2", key="preference", text="new preference")
+            finally:
+                release.set()
+            assert await task is not reset
+            assert state._vectors._projection is None
+            summary = state.session_memory(current_text="cue")["memory_summary"]
+            assert "new preference" in summary and "old preference" not in summary
+
+    asyncio.run(run())
+    assert "reason=candidates_changed" in caplog.text
+
+
+def test_async_timeout_and_busy_paths_are_lexical_without_late_publication(monkeypatch, caplog):
+    import asyncio
+    import threading
+    import numpy as np
+    from orchestrator.runtime import memory_embeddings
+
+    async def run():
+        calls = []
+        release = threading.Event()
+
+        def blocked(texts):
+            calls.append(len(texts))
+            assert release.wait(3)
+            return np.ones((len(texts), 2))
+
+        state = ConversationStateManager()
+        state._memory_store.add(MemoryEntry(scope="session", kind="note", text="private payload"))
+        expected = state.session_memory(current_text="cue")
+        state.memory_encoder = blocked
+        monkeypatch.setattr(memory_embeddings, "_RETRIEVAL_TIMEOUT", 0.02)
+        try:
+            assert await state.prepare_memory(current_text="cue")
+            assert await state.prepare_memory(current_text="next")
+            assert state.session_memory(current_text="cue") == expected
+            job = state._vectors._pending
+        finally:
+            release.set()
+        await asyncio.wait_for(job, 2)
+        assert state._vectors._projection is None and calls == [2]
+        monkeypatch.setattr(memory_embeddings, "_RETRIEVAL_TIMEOUT", 1)
+        assert await state.prepare_memory(current_text="cue")
+        assert state._vectors._projection is not None and calls == [2, 2]
+
+    asyncio.run(run())
+    assert "reason=timeout" in caplog.text and "reason=busy" in caplog.text
+    assert "private payload" not in caplog.text
+
+
+def test_routed_turn_cancellation_during_encoding_releases_admission_and_discards_scores():
+    import asyncio
+    import threading
+    from unittest.mock import AsyncMock
+    import numpy as np
+
+    async def run():
+        loop = asyncio.get_running_loop()
+        entered = asyncio.Event()
+        release = threading.Event()
+
+        def blocked(texts):
+            loop.call_soon_threadsafe(entered.set)
+            assert release.wait(3)
+            return np.ones((len(texts), 2))
+
+        host = bare_voice_assistant()
+        state = ConversationStateManager(memory_encoder=blocked)
+        state._memory_store.add(MemoryEntry(scope="session", kind="note", text="existing"))
+        host.conversation_state = state
+        host.get_http_session = AsyncMock(return_value=object())
+        host.session_log = lambda *args: None
+        lifecycle = host.input_turn_lifecycle
+        task = asyncio.create_task(host.handle_routed_text("What did I say earlier?", "one", channel="text"))
+        lifecycle.register_turn(task, "one")
+        try:
+            await asyncio.wait_for(entered.wait(), 2)
+            job = state._vectors._pending
+            assert lifecycle.admission_lock.locked()
+            assert lifecycle.request_turn_cancellation(excluding=None, cancel_all=True, reason="stop") == ("one",)
+            await asyncio.wait_for(asyncio.gather(task, return_exceptions=True), 1)
+            assert task.cancelled() and not lifecycle.admission_lock.locked()
+        finally:
+            release.set()
+            lifecycle.unregister_turn(task)
+        await asyncio.wait_for(job, 2)
+        assert state.get_history() == [] and state._vectors._projection is None
+
+    asyncio.run(run())
+
+
+def test_async_scoring_matches_full_batches_and_survives_malformed_warm_results(tmp_path, caplog):
+    import asyncio
+    from benchmarks.modules.memory_retrieval import measure
+
+    sample = {
+        "queries": [["example", "left side", "left", "which side", "where to sit"]],
+        "distractors": [f"other {i}" for i in range(14)],
+        "unrelated": ["independent question"],
+    }
+    encoder = _batch_encoder()
+    with asyncio.Runner() as runner:
+        report = measure(tmp_path / "profile", sample, "oldest", encoder, runner=runner)
+    assert report["latency"]["async_reuse"]["n"] == 8
+    assert [len(call) for call in encoder.calls].count(8) == 6
+
+    async def run():
+        import numpy as np
+
+        class InvalidWarm(type(encoder)):
+            def __call__(self, texts):
+                if texts[0] == "second":
+                    return np.full((len(texts), 2), np.nan)
+                return super().__call__(texts)
+
+        state = ConversationStateManager()
+        for i in range(12):
+            state._memory_store.add(MemoryEntry(scope="session", kind="note", text=f"item {i}"))
+        lexical = state.session_memory(current_text="second")
+        model = InvalidWarm()
+        state.memory_encoder = model
+        assert await state.prepare_memory(current_text="first")
+        assert await state.prepare_memory(current_text="second")
+        assert state.session_memory(current_text="second") == lexical
+        assert state._vectors._projection is None
+        assert await state.prepare_memory(current_text="third")
+        assert [len(call) for call in model.calls] == [13, 13]
+
+    asyncio.run(run())
+    assert "reason=ValueError" in caplog.text

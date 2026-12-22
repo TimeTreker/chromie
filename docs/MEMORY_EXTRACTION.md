@@ -157,11 +157,24 @@ is required.
   times the cosine to the lexical score. The maximum bonus equals the lexical
   contribution of one exact key token. This score orders existing candidates
   only. It never establishes the truth or freshness of a remembered fact.
-- Collect both visible tiers before encoding and reuse scores in the active
-  and profile views. No text or vector index persists between lookups. After
-  encoding, reread eligible candidates. If their contents or order changed,
-  discard all scores and rank the fresh rows lexically, without a second
-  inference. This covers corrections, deletion and expiry during lookup.
+- Collect both eligible tiers before looking up scores. One conversation
+  manager retains at most one result in RAM. It holds digests, per-row scores
+  and a read-only copy of later batch vectors. It holds no query vector or
+  additional text. Cached data stays out of files, logs and model-facing context.
+  At 96 eligible rows and 384 dimensions the maximum retained vector payload
+  is 273,408 bytes (89 rows of 64-bit values). Treat vectors as personal data.
+- Bind reuse to the encoder instance, conversation, resolved speaker, complete
+  audience and ordered visible records including their disclosure metadata.
+  Reuse scores for the same bounded query. With a changed query, the pinned
+  quantized model must re-encode the first batch of up to eight inputs, including
+  the query. Padding and quantization depend on its neighbours. Other encoders
+  recompute every row on a changed query. Replace the encoder instance when
+  changing the model. Do not mutate it in place.
+- A store write, eviction, correction, forget, clear, expiry pruning, reload,
+  conversation reset or encoder replacement drops the local result. Recheck
+  participant and row identities on each read. External file changes and
+  elapsed expiry are discovered at the next store read. Managers never share
+  cached results. An unchanged query cannot bypass eligibility or role budgets.
 - Missing or mismatched artifacts fail explicit initialization. Without an
   encoder, without a cue or without visible entries, skip inference. Above
   96 eligible entries, on an encoder failure or on a malformed, zero-norm or
@@ -169,9 +182,31 @@ is required.
   Diagnostics omit input text and vectors. Runtime still filters by audience
   and role and applies the same serialization limits.
 
-The optional dependencies and model artifacts are local to the evaluation
-environment. With the artifacts described in [Handoff](../HANDOFF.md#resume-and-verify),
-the following example opens a single-person in-memory conversation.
+#### Asynchronous lookup
+
+Ordinary ingress runs deterministic controls first. Inside the existing
+admission lock, the Host gathers authorized rows and awaits `prepare_memory`
+before assembling context. A Goal-free Situation uses its own cues and audience
+and rechecks its source revision before activation. The executor receives
+bounded strings, the encoder and any immutable tail vectors. It cannot publish
+Memory. Profile reads, identity checks, score publication and ranking stay on
+the Host thread. No profile lock spans the wait.
+
+One manager permits a single outstanding encoding job. A busy worker, executor
+unavailability or a 500 ms wait timeout restores lexical ordering. The budget
+covers the executor wait. Filtering and projection add time. Task cancellation
+propagates immediately. Native work can finish later and holds the slot until
+completion. Only an active waiter can publish. Reread both stores before
+publication. If rows changed, discard the batch and rank fresh entries lexically
+without retry. Retire a replaced conversation, changed audience or superseded
+observation before handing context to the next role.
+
+Synchronous readers on a running event loop consume an exact prepared hit or
+use lexical ranking. Background diagnostics and re-entry cannot start blocking
+inference. Outside an event loop a synchronous call may encode on a miss.
+
+Using the local dependencies and artifacts in [Handoff](../HANDOFF.md#resume-and-verify),
+this example shows both interfaces for a single-person conversation.
 
 ```python
 from pathlib import Path
@@ -182,13 +217,21 @@ encoder = LocalMemoryEncoder(Path(".chromie/acceptance/hybrid/minilm"))
 state = ConversationStateManager(memory_encoder=encoder)
 state.record_personal_fact(sid="demo", key="seat", text="Seat heating on low")
 active = state.session_memory(current_text="warm the chair")["active_memory"]
+
+
+async def lookup(state, query):
+    if await state.prepare_memory(current_text=query):
+        return state.session_memory(current_text=query)["active_memory"]
+    return None  # The conversation or speaker changed.
 ```
 
 [Offline evaluation](../benchmarks/modules/memory_retrieval.py) compares both
 selectors after reopening a protected file per query. It separates target
 matches from recent rows, checks mixed audiences and measures session projection
-time. This synchronous CPU path needs latency and interruption review before
-any default voice deployment.
+time. With `--verify-cache` it also requires identical scores and session
+content from a long-lived asynchronous reader and times new and repeated
+queries separately. See [measured limits](../HANDOFF.md#retrieval-evidence)
+before considering voice deployment.
 
 ### Personal record lifetime
 

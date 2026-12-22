@@ -11,10 +11,10 @@ The current focus remains Goal-driven single-authority architecture.
 
 | Axis | Current evidence |
 | --- | --- |
-| Implementation | `chromie/context-memory` adds [optional hybrid retrieval](MEMORY_EXTRACTION.md#hybrid-retrieval) to the Host. Audience, expiry and role limits apply to both selectors. A change during encoding invalidates the scores. |
-| Automatic verification | The local gate passed 176 benchmarks, 4,529 main tests, 1,168 subtests and 20 legacy Agent tests. Five decoder tests skipped on the Host and passed separately offline. Level A met 45/45 assertions with an existing fixture warning. [Results and caveats](../HANDOFF.md#current-snapshot). |
-| Target validation | Offline CPU retrieval only. With older targets the hybrid selector matched 46/64 paraphrases versus 6/64 lexically. On independent questions about absent attributes of related subjects, it surfaced matches for 14/16 versus 12/16. Live answers, voice latency, interruptions, physical identity and vehicle behavior remain unqualified. |
-| Deployment state | Published base `20660a2da` contains participant support. Hybrid retrieval requires a locally supplied encoder. No merge, deployment, new environment key or automatic model download. The default Host remains lexical and assumes a single primary person. |
+| Implementation | `chromie/context-memory` adds [asynchronous semantic scoring](MEMORY_EXTRACTION.md#asynchronous-lookup) and bounded in-memory batch reuse to the optional hybrid selector. The Host filters by audience and invalidates stale scores. |
+| Automatic verification | The local gate passed 176 benchmarks, 4,536 main tests, 1,168 subtests and 20 legacy Agent tests. Five decoder tests skipped on the Host and passed separately offline. Level A met 45/45 assertions with an existing fixture warning. [Full gate and caveats](../HANDOFF.md#verification-and-limits). |
+| Target validation | Synthetic CPU evaluation preserved all scores and projections across 776 queries. With 88 unchanged rows the median for a changed query fell from 386 to 53 ms. Missing attributes can still produce positive matches. Live answers, audio interruption, identity and vehicle behavior remain unqualified. |
+| Deployment state | Hybrid retrieval was pushed at `f28a84a00`. Review the performance changes in the same feature worktree. No merge, deployment, new environment key or automatic model download. The default Host remains lexical and assumes a single primary person. |
 
 The owner authorized feature development and local verification. Online model,
 simulator and hardware tests remain paused. Earlier simulator scores (103/128
@@ -60,11 +60,13 @@ The [checkpoint](../DEVELOPMENT_CHECKPOINT.md) owns the active Issue and owner d
 
 Keep the parallel branch unmerged. Before considering a voice rollout, measure
 retrieval when related records cannot answer the question and distinguish
-matching from recency fallback. Verify CPU budgets, interruption and invalidation
-on participant changes, corrections, expiry and deletion. Any integration with
-the separate development revision `f748c99ee` must preserve correction targets, withdrawals and
-filtered history. Reconcile the three overlapping source files and the delivery
-documents, then repeat the gates on the combined revision. Keep deployment paused.
+matching from recency fallback. Quantify cold lookup and fallback rates during
+frequent writes, speaker switches and concurrent work. Verify interruption with
+real audio only after owner authorization. Any later integration with `f748c99ee`
+must preserve correction targets and withdrawals, use filtered history for the
+fallback cue and invalidate in-place updates. Reconcile the three overlapping
+source files and delivery documents, then repeat the gates on the combined
+revision. Keep deployment paused.
 
 On the everyday delivery line the following blockers remain open. Shared-GPU
 latency and same-artifact provider qualification remain tracked in the
