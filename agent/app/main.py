@@ -354,6 +354,7 @@ social_cognition_resolver = (
     SocialCognitionResolver(
         social_cognition_client, capability_catalog,
         deep_model=social_cognition_deep_client,
+        disclosure=settings.remote_inference_disclosure if settings.remote_inference else "full",
         num_ctx=max(settings.planner_num_ctx, settings.deliberative_num_ctx),
         num_predict=min(settings.deliberative_num_predict, 1024),
     )
@@ -604,7 +605,7 @@ async def resolve_cognitive_activation(
     if cognitive_activation_resolver is None:
         raise HTTPException(status_code=503, detail="Cognitive Activation is unavailable")
     try:
-        return await cognitive_activation_resolver.resolve(request)
+        return await cognitive_activation_resolver.resolve(_disclosed(request, "cognitive_activation"))
     except InferenceError as exc:
         raise HTTPException(status_code=503, detail=llm_failure_metadata(exc)) from exc
     except ValueError as exc:
@@ -648,7 +649,7 @@ async def resolve_social_cognition(request: SocialCognitionRequest):
     if social_cognition_resolver is None:
         raise HTTPException(status_code=503, detail="Social Cognition is unavailable")
     try:
-        return await social_cognition_resolver.resolve(_disclosed(request, "social_cognition"))
+        return await social_cognition_resolver.resolve(request)
     except InferenceError as exc:
         raise HTTPException(status_code=503, detail=llm_failure_metadata(exc)) from exc
     except ValueError as exc:

@@ -63,6 +63,7 @@ def test_public_only_keeps_explicitly_public_non_relational_memory() -> None:
     assert not memory_entry_is_public(RELATIONAL)  # people and relationships never leave
     assert not memory_entry_is_public(AUDIENCE)
     assert not memory_entry_is_public({**PUBLIC, "audience_refs": ["person:mei"]})
+    assert not memory_entry_is_public({**PUBLIC, "scope": "profile"})
     assert not memory_entry_is_public("not an entry")
 
 
@@ -99,3 +100,45 @@ def test_request_projection_keeps_the_request_type_and_other_fields() -> None:
     assert disclose_request_context(request, policy="full", purpose="social_cognition") is request
     without_memory = request.model_copy(update={"context": {"work": request.context["work"]}})
     assert disclose_request_context(without_memory, policy="public_only", purpose="social_cognition") is without_memory
+
+
+def test_public_only_removes_private_summary_profile_and_duplicate_context():
+    import json
+
+    context = _context()
+    memory = context["session_memory"]
+    memory.update(memory_summary=AUDIENCE["text"], durable_profile_memory={"entries": [AUDIENCE]})
+    context.update(gateway_context_snapshot={"context": {"session_memory": memory}},
+                   memory_summary=AUDIENCE["text"], extracted_memory=[AUDIENCE, PUBLIC],
+                   conversation={"session_memory": memory, "extracted_memory": [AUDIENCE]})
+    projected = apply_remote_inference_disclosure(context, policy="public_only", purpose="social_cognition")
+    assert AUDIENCE["text"] not in json.dumps(projected)
+    assert PUBLIC in projected["session_memory"]["active_memory"]["entries"]
+    assert context["session_memory"]["memory_summary"] == AUDIENCE["text"]
+
+
+def test_goal_free_activation_filters_summaries_even_without_session_memory():
+    from shared.chromie_contracts.cognitive_activation import CognitiveActivationContext
+
+    request = CognitiveActivationContext(
+        request_id="activation", trigger="situation_revision", allowed_authorities=["social_cognition"],
+        source_refs=["observation"], state={"memory_summary": AUDIENCE["text"], "situation": {"revision": 2}},
+    )
+    projected = disclose_request_context(request, policy="public_only", purpose="cognitive_activation")
+    assert projected.state == {"situation": {"revision": 2}}
+    assert request.state["memory_summary"] == AUDIENCE["text"]
+
+
+@pytest.mark.asyncio
+async def test_remote_social_cognition_keeps_host_request_identity_and_withholds_private_memory():
+    from agent.app.social_cognition import SocialCognitionResolver
+    from tests.test_situational_cognition import EmptyCatalog, FakeOllama, goal_free_observation, request_for
+
+    request = request_for(goal_free_observation())
+    request.context.update(_context(), memory_summary=AUDIENCE["text"])
+    model = FakeOllama({"disposition": "silence", "activities": [], "reason_summary": "No reply needed."})
+    result = await SocialCognitionResolver(model, EmptyCatalog(), disclosure="public_only").resolve(request)
+    assert model.calls == 1
+    assert AUDIENCE["text"] not in model.prompt
+    assert result.snapshot_digest == request.snapshot_digest()
+    result.validate_request(request)

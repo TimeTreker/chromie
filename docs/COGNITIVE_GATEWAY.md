@@ -168,29 +168,67 @@ accepted recent dialogue.
 
 ### 4.4 Context Assembly / 上下文组装
 
-Context Assembly gathers only bounded evidence the Core needs to reason. Every
-item identifies its source and capture time. The current implementation reads
-each item from in-process Host state at capture and records `freshness="current"`
-and `age_ms=0` for every reference; it does not measure the age of the underlying
-source (for example, when robot state was last observed) and records no
-confidence. The `stale` and `unknown` freshness values are reserved. Consumers
-that need a source's age must use timestamps carried inside that item. Missing
-context remains unknown; it is never filled with invented facts. The production
-projection does not copy aggregate Conversation State beside the same state's
-leaf projections: top-level canonical leaves win, aggregate-only compatibility
-input is mechanically flattened, and retained full task history plus duplicate
-Mind/Memory aliases stay outside the Gateway snapshot. The 256 KiB snapshot
-contract remains fail-closed for genuinely oversized canonical ingress evidence;
-it is not enlarged or bypassed to accommodate duplicate state.
+Context Assembly takes one bounded snapshot before admission. Host references carry
+the capture time and `age_ms=0` for the in-process read. For the age of underlying
+state, consumers still need the timestamps supplied by that owner. Canonical leaves
+win over an aggregate conversation. Full task history and duplicate Mind and Memory
+aliases stay outside the snapshot.
 
-Context Assembly does not decide that a turn belongs to an active goal. It
-provides bounded active-goal candidates and evidence; Goal Association in the
-Core decides the semantic relationship.
+A Host integrator may register up to eight trusted local readers at startup through
+`gateway.context_assembly.register_perception_source(owner, max_age_ms=..., read=...)`.
+No reader is registered by default. A reader must return immediately from its own
+disclosure-safe local cache. Polling, I/O and device credentials stay with the adapter.
+The synchronous callback has no preemption. Return `None` when unavailable, or return
+a tuple of the timezone-aware observation time, one `SituationSourceRef` of kind
+`perception` owned by the registered source, and a tuple of established
+`SituationInterpretation` rows referring only to that source. For example, a room or
+cabin adapter may contribute a zone temperature. The adapter cannot assign Goals,
+supply the current speaker or set an audience. Capability execution still requires
+the ordinary Planner and Trusted Runtime path.
+
+Each admitted sample retains its observation time and measured age in a context
+reference. Registration order breaks capacity ties. An invalid, future, expired,
+duplicate or unavailable sample contributes no rows. Readers should return
+`None` for an empty cache. Lookup, I/O, runtime, type and value errors are
+logged by class and omit that source. Unexpected software faults propagate.
+The existing Situation takes precedence within the limits of 12 interpretations, 16 source references and 32
+Gateway references. If the snapshot exceeds 256 KiB, omit the optional batch and
+its references together. Oversized mandatory state still fails admission. The
+envelope and downstream context use the same captured Situation, including when
+a protective reflex leaves semantic input. No sensor read initiates cognition.
+
+For a minimal offline integration, the following reader serves one synthetic
+sample for at most 500 ms. A real adapter replaces the cached tuple when it has
+a new observation and publishes a new source reference for that observation.
+
+```python
+from datetime import datetime, timezone
+from orchestrator.runtime.cognitive_gateway import CognitiveGateway
+from shared.chromie_contracts.situation import SituationInterpretation, SituationSourceRef
+
+gateway = CognitiveGateway()
+source = SituationSourceRef(kind="perception", owner="vehicle.cabin", reference_id="sample-42")
+reading = SituationInterpretation(
+    interpretation_id="left-42", subject_ref="zone:left", relation="temperature",
+    value="22 C", epistemic_status="established", source_refs=[source.reference_id],
+)
+sample = (datetime.now(timezone.utc), source, (reading,))
+gateway.context_assembly.register_perception_source(
+    source.owner, max_age_ms=500, read=lambda: sample,
+)
+turn = gateway.capture("How warm is it?", session_id="example", conversation_id="local")
+snapshot = gateway.assemble_context(turn, {})
+print(snapshot.context.get("situation"))
+```
+
+Context Assembly supplies bounded active-goal candidates and observations.
+Goal Association in the Core decides the semantic relationship.
 
 Overlapping ordinary inputs serialize their context capture, attention/admission
-and accepted-dialogue publication in the existing Host input lifecycle. A later
-snapshot therefore includes earlier admitted input even while its UMI or planning
-is unfinished. Suppressed or cancelled-before-admission input is not promoted into
+and accepted-dialogue publication in the existing Host input lifecycle. The normalized
+input can cue Memory selection for its own snapshot before admission. Only admitted
+input enters accepted history. A later snapshot includes earlier admitted input
+even while its UMI or planning is unfinished. Suppressed or cancelled-before-admission input is not promoted into
 accepted dialogue. The admission lock is released before ordinary Core cognition;
 protective reflexes run before it and never wait behind attention review.
 

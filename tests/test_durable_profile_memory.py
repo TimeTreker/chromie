@@ -640,5 +640,172 @@ class PersonalFactTests(unittest.TestCase):
             self.assertFalse((Path(directory) / "profile.json").exists())
 
 
+
+def _preference(text):
+    return _updates({"type": "extracted_memory", "value": {
+        "scope": "profile", "kind": "preference", "key": "temperature", "text": text,
+        "persistence_policy": "durable_with_explicit_consent", "consent_basis": "explicit_current_turn",
+        "retention_days": 30,
+    }})
+
+
+def test_explicit_preferences_require_one_speaker(tmp_path):
+    for speakers in ([], ["person:a", "person:b"], [""]):
+        state = ConversationStateManager(durable_memory_enabled=True, durable_memory_path=tmp_path / "profile")
+        state.speaker_person_refs = speakers
+        state.record_interaction_response("ambiguous", _preference("unknown person's preference"))
+        assert state._durable_memory.snapshot() == []
+
+
+def test_explicit_preferences_with_same_key_are_private_after_restart(tmp_path):
+    def manager(person):
+        state = ConversationStateManager(durable_memory_enabled=True, durable_memory_path=tmp_path / "profile")
+        state.speaker_person_refs = [person]
+        return state
+
+    manager("person:a").record_interaction_response("first", _preference("cooler"))
+    manager("person:b").record_interaction_response("second", _preference("warmer"))
+    for person, own, other in (("person:a", "cooler", "warmer"), ("person:b", "warmer", "cooler")):
+        state = manager(person)
+        context = state.session_memory()
+        assert own in context["memory_summary"]
+        assert other not in json.dumps(context)
+        assert own not in json.dumps(state.activated_memory_context(audience_refs=[person, "person:guest"]))
+    assert manager("person:b").forget_durable_memory(key="temperature") == 1
+    assert "cooler" in manager("person:a").session_memory()["memory_summary"]
+
+
+def test_legacy_profile_requires_primary_audience_and_keeps_id_on_update(tmp_path):
+    path = tmp_path / "profile"
+    old = _preference("historical")["metadata"]["memory_updates"][0]["value"]
+    path.write_text(json.dumps({"schema_version": 1, "entries": [{**old, "id": "historical-id"}]}))
+    before = path.read_bytes()
+    state = ConversationStateManager(durable_memory_enabled=True, durable_memory_path=path)
+    assert path.read_bytes() == before
+    assert "historical" in state.session_memory()["memory_summary"]
+    for audience in ([], ["person:guest"], ["person:primary", "person:guest"]):
+        assert "historical" not in json.dumps(state.activated_memory_context(audience_refs=audience))
+    state.record_interaction_response("correction", _preference("updated"))
+    [row] = state._durable_memory.snapshot()
+    assert (row["id"], row["text"]) == ("historical-id", "updated")
+
+
+def test_model_supplied_identity_cannot_choose_a_profile(tmp_path):
+    state = ConversationStateManager(durable_memory_enabled=True, durable_memory_path=tmp_path / "profile")
+    forged = _preference("forged")
+    forged["metadata"]["memory_updates"][0]["value"].update(
+        relation="self_fact", subject_refs=["person:guest"], audience_refs=["person:guest"],
+        source_person_refs=["person:guest"], disclosure_scope="shared_with_audience",
+    )
+    state.record_interaction_response("forged", forged)
+    assert state._durable_memory.snapshot() == []
+
+
+
+def test_restarted_recall_under_pressure_expiry_and_mixed_audience(tmp_path, monkeypatch):
+    from functools import partial
+    from orchestrator.runtime import memory
+    from shared.chromie_contracts.memory import role_memory_entries
+    from tests.test_social_world_ingress import participant_dialogue
+
+    open_dialogue = partial(participant_dialogue, tmp_path / "profile")
+    now = memory.now_ms()
+    monkeypatch.setattr(memory, "now_ms", lambda: now)
+    people = ["person:a", "person:b"]
+    for index, person in enumerate(people):
+        state = open_dialogue(person, [person])
+        for key, text in [("seat", "座椅加热"), ("tea", "green tea"),
+                          *[(f"note_{n}", f"unrelated {n}") for n in range(14)]]:
+            response = _preference(f"{person} {text}")
+            response["metadata"]["memory_updates"][0]["value"].update(key=key, retention_days=index + 1)
+            state.record_interaction_response(key, response)
+
+    for person in people:
+        for cue, key in (("座椅", "seat"), ("tea", "tea")):
+            for audience in ([person], people):
+                session = open_dialogue(person, audience).session_memory(current_text=cue)
+                for role in ("umi", "ga", "planner"):
+                    rows = role_memory_entries({"session_memory": session}, role=role)
+                    if len(audience) > 1:
+                        assert rows == []
+                    else:
+                        assert rows[0]["key"] == key
+                        assert all(item["subject_refs"] == [person] for item in rows)
+
+    now += 86400000
+    assert open_dialogue(people[0], [people[0]]).session_memory()["active_memory"]["entries"] == []
+    assert open_dialogue(people[1], [people[1]]).session_memory()["active_memory"]["entries"]
+    now += 86400000
+    assert open_dialogue(people[1], [people[1]]).session_memory()["active_memory"]["entries"] == []
+    assert json.loads((tmp_path / "profile").read_text())["entries"] == []
+
+
+def test_full_profile_preserves_other_people_and_permits_updates_and_deletion(tmp_path):
+    path = tmp_path / "profile"
+
+    def manager(person):
+        state = ConversationStateManager(
+            durable_memory_enabled=True, durable_memory_path=path, durable_memory_max_entries=1,
+        )
+        state.speaker_person_refs = [person]
+        return state
+
+    manager("person:a").record_interaction_response("first", _preference("cooler"))
+    before = path.read_bytes()
+    second = manager("person:b")
+    second.record_interaction_response("second", _preference("warmer"))
+    assert path.read_bytes() == before
+    assert second.snapshot()["durable_profile_memory"]["last_error"] == "profile_capacity_reached"
+    assert second.clear_durable_memory() == 0
+    first = manager("person:a")
+    first.record_interaction_response("correction", _preference("even cooler"))
+    assert "even cooler" in first.session_memory()["memory_summary"]
+    assert first.clear_durable_memory() == 1
+    second.record_interaction_response("retry", _preference("warmer"))
+    assert "warmer" in second.session_memory()["memory_summary"]
+    assert second.snapshot()["durable_profile_memory"]["last_error"] is None
+
+
+def test_lowering_profile_capacity_does_not_rewrite_or_truncate_other_owners(tmp_path):
+    path = tmp_path / "profile"
+    manager = ConversationStateManager(durable_memory_enabled=True, durable_memory_path=path)
+    for person in ("person:a", "person:b"):
+        manager.speaker_person_refs = [person]
+        manager.record_interaction_response(person, _preference(person))
+    before = path.read_bytes()
+    smaller = ConversationStateManager(
+        durable_memory_enabled=True, durable_memory_path=path, durable_memory_max_entries=1,
+    )
+    assert path.read_bytes() == before
+    assert smaller.snapshot()["durable_profile_memory"]["entries"] == []
+    assert smaller.snapshot()["durable_profile_memory"]["last_error"]
+    assert path.read_bytes() == before
+
+
+def test_overflowing_profile_batch_is_atomic_and_expiry_releases_space(tmp_path, monkeypatch):
+    from orchestrator.runtime import memory
+
+    now = memory.now_ms()
+    monkeypatch.setattr(memory, "now_ms", lambda: now)
+    path = tmp_path / "profile"
+    profile = memory.ProtectedDurableMemoryStore(enabled=True, path=path, max_entries=1)
+
+    def fact(person, text):
+        return memory.person_fact_entry(
+            person_ref=person, key="language", text=text, sid="turn", durable=True,
+        )
+
+    original = fact("person:a", "first")
+    assert profile.add_many([original]) == 1
+    before = path.read_bytes()
+    assert profile.add_many([fact("person:a", "change"), fact("person:b", "new")]) == 0
+    assert profile.snapshot()[0]["text"] == "first"
+    assert path.read_bytes() == before
+    assert not profile.add_if_current(fact("person:b", "new"), profile.revision())
+    now = original.expires_ms
+    assert profile.add_many([fact("person:b", "new")]) == 1
+    assert [row["text"] for row in profile.snapshot()] == ["new"]
+
+
 if __name__ == "__main__":
     unittest.main()

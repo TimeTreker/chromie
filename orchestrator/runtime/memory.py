@@ -9,12 +9,14 @@ import os
 import re
 import time
 from collections import deque
+from collections.abc import Callable, Mapping
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Deque, Iterable, Literal, cast
 
+from orchestrator.runtime.memory_embeddings import MemoryVectorCache
 from shared.chromie_contracts.memory import resolve_memory_cognitive_roles
 from shared.chromie_runtime.atomic_files import atomic_write_json
 
@@ -56,6 +58,20 @@ def _normalized_refs(value: Iterable[str] | None, *, limit: int = 16) -> list[st
     return out
 
 
+def resolved_audience(value: Iterable[str] | None) -> list[str]:
+    """A partial, truncated or malformed audience cannot establish disclosure."""
+    if not isinstance(value, Iterable) or isinstance(value, (str, bytes, Mapping)):
+        return []
+    refs: dict[str, None] = {}
+    for ref in value:
+        if not isinstance(ref, str) or not ref or len(ref) > 160 or ref != " ".join(ref.split()):
+            return []
+        refs[ref] = None
+        if len(refs) > 16:
+            return []
+    return list(refs)
+
+
 def _memory_prompt_visible(
     entry: dict[str, Any],
     *,
@@ -74,11 +90,7 @@ def _memory_prompt_visible(
     if scope in {"legacy_context", "public", "self_context"}:
         return True
     if scope == "shared_with_audience":
-        allowed = {
-            compact_text(str(item), limit=160)
-            for item in entry.get("audience_refs") or []
-            if compact_text(str(item), limit=160)
-        }
+        allowed = set(resolved_audience(entry.get("audience_refs")))
         return bool(audience_refs) and audience_refs.issubset(allowed)
     return False
 
@@ -109,23 +121,23 @@ def _activation_tokens(values: Iterable[str]) -> set[str]:
     a second model call.
     """
 
-    tokens: set[str] = set()
+    tokens: dict[str, None] = {}
     for raw in list(values)[:32]:
         value = compact_text(str(raw or ""), limit=320).casefold()
         if not value:
             continue
         for token in re.findall(r"[a-z0-9_][a-z0-9_.:-]*", value):
             if len(token) >= 2:
-                tokens.add(token[:80])
+                tokens.setdefault(token[:80])
         cjk = "".join(
             char
             for char in value
             if "\u3400" <= char <= "\u9fff"
         )
         for index in range(max(0, len(cjk) - 1)):
-            tokens.add(cjk[index : index + 2])
+            tokens.setdefault(cjk[index : index + 2])
         if len(cjk) == 1:
-            tokens.add(cjk)
+            tokens.setdefault(cjk)
         if len(tokens) >= 96:
             break
     return set(list(tokens)[:96])
@@ -136,7 +148,7 @@ def _memory_prompt_activation_score(
     *,
     activation_tokens: set[str],
     activation_subject_refs: set[str],
-) -> float:
+) -> tuple[int, float]:
     text_tokens = _activation_tokens(
         [
             str(entry.get("kind") or ""),
@@ -155,12 +167,12 @@ def _memory_prompt_activation_score(
     }
     subject_overlap = activation_subject_refs & subject_refs
     if not overlap and not subject_overlap:
-        return 0.0
+        return 0, 0.0
     confidence = max(0.0, min(1.0, float(entry.get("confidence") or 0.0)))
     return (
+        len(subject_overlap),
         float(len(overlap))
         + (2.0 * len(key_overlap))
-        + (16.0 * len(subject_overlap))
         + (0.1 * confidence)
     )
 
@@ -184,7 +196,7 @@ def rank_memory_prompt_entries(
     bounded_limit = max(0, int(limit))
     if bounded_limit == 0:
         return []
-    resolved_audience_refs = set(_normalized_refs(audience_refs, limit=16))
+    resolved_audience_refs = set(resolved_audience(audience_refs))
     items = [
         dict(item)
         for item in entries
@@ -194,16 +206,23 @@ def rank_memory_prompt_entries(
             audience_refs=resolved_audience_refs,
         )
     ]
-    if not items:
+    return _rank_visible(items, activation_texts, activation_subject_refs, bounded_limit, [0.0] * len(items))
+
+
+def _rank_visible(
+    items: list[dict[str, Any]], activation_texts: Iterable[str] | None,
+    activation_subject_refs: Iterable[str] | None, bounded_limit: int, similarities: list[float],
+) -> list[dict[str, Any]]:
+    if not items or bounded_limit <= 0:
         return []
     activation_tokens = _activation_tokens(list(activation_texts or []))
     resolved_subject_refs = set(
         _normalized_refs(activation_subject_refs, limit=16)
     )
-    if not activation_tokens and not resolved_subject_refs:
+    if not activation_tokens and not resolved_subject_refs and not any(similarities):
         return items[-bounded_limit:]
 
-    ranked: list[tuple[float, int, dict[str, Any]]] = []
+    ranked: list[tuple[tuple[int, float], int, dict[str, Any]]] = []
     unmatched: list[tuple[int, dict[str, Any]]] = []
     for index, item in enumerate(items):
         score = _memory_prompt_activation_score(
@@ -211,19 +230,45 @@ def rank_memory_prompt_entries(
             activation_tokens=activation_tokens,
             activation_subject_refs=resolved_subject_refs,
         )
-        if score > 0:
+        # Subject identity is always the primary sort key. A perfect cosine
+        # adds at most the weight of a single exact key token (one plus two).
+        score = (score[0], score[1] + 3.0 * similarities[index])
+        if score > (0, 0.0):
             ranked.append((score, index, item))
         else:
             unmatched.append((index, item))
     ranked.sort(key=lambda row: (row[0], row[1]), reverse=True)
-    selected = [item for _score, _index, item in ranked[:bounded_limit]]
+    # Preserve relevance order, including exact Situation subjects. In a full
+    # shared window, reserve the best matching entry for each represented
+    # role before filling the remaining slots. Unmatched rows get no quota.
+    chosen = set(range(min(len(ranked), bounded_limit)))
+    if len(ranked) > bounded_limit and bounded_limit >= 3:
+        covered: set[str] = set()
+        reserved: set[int] = set()
+        for position, (_score, _index, item) in enumerate(ranked):
+            roles = set(resolve_memory_cognitive_roles(
+                kind=str(item.get("kind") or "note"),
+                cognitive_roles=item.get("cognitive_roles"),
+            ))
+            if roles - covered:
+                reserved.add(position)
+                covered.update(roles)
+            if len(covered) == 3:
+                break
+        chosen = reserved.union(sorted(chosen - reserved)[:bounded_limit - len(reserved)])
+    selected = [ranked[i][2] for i in sorted(chosen)]
     if len(selected) < bounded_limit:
         selected.extend(
             item
             for _index, item in reversed(unmatched)
             if item not in selected
         )
-    return selected[:bounded_limit]
+    selected = selected[:bounded_limit]
+    logger.debug(
+        "memory_activation visible=%d matched=%d selected=%d capacity=%d",
+        len(items), len(ranked), len(selected), bounded_limit,
+    )
+    return selected
 
 
 @dataclass
@@ -262,7 +307,7 @@ class MemoryEntry:
         self.subject_refs = _normalized_refs(self.subject_refs)
         self.source_person_refs = _normalized_refs(self.source_person_refs)
         self.source_ref_ids = _normalized_refs(self.source_ref_ids)
-        self.audience_refs = _normalized_refs(self.audience_refs)
+        self.audience_refs = resolved_audience(self.audience_refs)
         self.cognitive_roles = list(
             resolve_memory_cognitive_roles(
                 kind=self.kind,
@@ -317,7 +362,17 @@ class MemoryEntry:
             scoped_key = self.key
             if self.key and self.relation == SELF_FACT_RELATION:
                 scoped_key = json.dumps([self.key, self.subject_refs, self.audience_refs], separators=(",", ":"))
+            elif self.is_relational:
+                scoped_key = json.dumps(
+                    [self.key or self.text.casefold(), self.disclosure_identity()],
+                    separators=(",", ":"),
+                )
             self.id = _memory_id(self.scope, self.kind, identity_text, scoped_key)
+
+    def disclosure_identity(self) -> tuple[Any, ...]:
+        """Keyed updates and duplicate evidence must refer to the same people."""
+        return (self.relation, self.disclosure_scope, sorted(self.subject_refs or []),
+                sorted(self.audience_refs or []), sorted(self.source_person_refs or []))
 
     @property
     def is_relational(self) -> bool:
@@ -422,9 +477,13 @@ class MemoryEntry:
 class MemoryStore:
     def __init__(self, *, max_entries: int = 24) -> None:
         self.max_entries = max(1, int(max_entries))
+        # None is a hard reset. Otherwise retire changed or removed identities.
+        # Every notification also invalidates scores and outstanding writers.
+        self.on_change: Callable[[set[str] | None], None] = lambda _ids: None
         self._entries: Deque[MemoryEntry] = deque(maxlen=self.max_entries)
 
     def clear(self) -> None:
+        self.on_change(None)
         self._entries.clear()
 
     def entries(self) -> list[MemoryEntry]:
@@ -432,8 +491,13 @@ class MemoryStore:
         return list(self._entries)
 
     def replace(self, entries: Iterable[MemoryEntry]) -> None:
-        self._entries = deque(maxlen=self.max_entries)
-        self.add_many(list(entries))
+        # A profile refresh replaces the deque atomically. Compare the final
+        # entries once so a correction does not erase unrelated vector batches.
+        updated = MemoryStore(max_entries=self.max_entries)
+        updated.add_many(list(entries))
+        current = {row.id: row for row in updated._entries}
+        self.on_change({row.id for row in self._entries if row.id and current.get(row.id) != row})
+        self._entries = updated._entries
 
     def remove(self, *, key: str | None = None, entry_id: str | None = None) -> int:
         normalized_key = compact_text(key, limit=120) if key else None
@@ -447,8 +511,13 @@ class MemoryStore:
         ]
         removed = len(self._entries) - len(retained)
         if removed:
-            self._entries = deque(retained, maxlen=self.max_entries)
+            self._retain(retained)
         return removed
+
+    def _retain(self, retained: list[MemoryEntry]) -> None:
+        remaining = {row.id for row in retained}
+        self.on_change({row.id for row in self._entries if row.id and row.id not in remaining})
+        self._entries = deque(retained, maxlen=self.max_entries)
 
     def update_personal_fact(
         self, *, target: dict[str, Any], person: str, sid: str, replacement: str | None,
@@ -464,6 +533,7 @@ class MemoryStore:
                 or entry.source_sids != target.get("source_sids")
                 or entry.to_prompt_dict()["text"] != target.get("text")):
             return False
+        self.on_change({entry.id} if entry.id else None)
         entry.update_kind = "withdraw" if replacement is None else "correct"
         entry.updated_ms = now_ms()
         entry.record_update(entry.update_kind)
@@ -488,10 +558,9 @@ class MemoryStore:
                         existing.update_kind == "correct" and existing.id == entry.id
                         and _own_fact(existing) and _own_fact(entry)
                     ))
-                    and (SELF_FACT_RELATION not in (existing.relation, entry.relation)
-                         or (existing.relation == entry.relation and existing.subject_refs == entry.subject_refs
-                             and existing.audience_refs == entry.audience_refs))
+                    and existing.disclosure_identity() == entry.disclosure_identity()
                 ):
+                    self.on_change({existing.id} if existing.id else None)
                     if _own_fact(entry) and entry.kind == "fact":
                         entry.update_history = list(existing.update_history)
                         if existing.text != entry.text:
@@ -506,6 +575,9 @@ class MemoryStore:
                     return
         for existing in self._entries:
             if existing.id == entry.id:
+                if existing.disclosure_identity() != entry.disclosure_identity():
+                    raise ValueError("memory identifier crosses disclosure scopes")
+                self.on_change({existing.id} if existing.id else None)
                 if (existing.update_kind == "withdraw" and entry.kind == "fact" and entry.key
                         and _own_fact(existing) and _own_fact(entry)
                         and existing.subject_refs == entry.subject_refs):
@@ -519,6 +591,8 @@ class MemoryStore:
                     turn_id=entry.source_turn_ids[-1] if entry.source_turn_ids else None,
                 )
                 return
+        evicted = self._entries[0].id if len(self._entries) == self.max_entries else None
+        self.on_change({evicted} if evicted else set())
         self._entries.append(entry)
 
     def add_many(self, entries: list[MemoryEntry]) -> None:
@@ -561,7 +635,7 @@ class MemoryStore:
             if entry.expires_ms is None or entry.expires_ms > current_ms
         ]
         if len(retained) != len(self._entries):
-            self._entries = deque(retained, maxlen=self.max_entries)
+            self._retain(retained)
 
 
 PRIMARY_PERSON_REF = "person:primary"
@@ -587,9 +661,20 @@ def person_fact_entry(*, person_ref: str, key: str, text: str, sid: str | None, 
     )
 
 
+def bind_personal_entry(entry: MemoryEntry, person: str, *, existing: bool = False) -> MemoryEntry:
+    """Attach Host-owned identity to a session preference or consented profile entry."""
+    return replace(
+        entry, id=entry.id if existing else None, relation=SELF_FACT_RELATION,
+        subject_refs=[person], source_person_refs=[person], audience_refs=[person],
+        disclosure_scope="shared_with_audience",
+    )
+
+
 def _own_fact(entry: MemoryEntry) -> bool:
     """A person's own fact (subject, source and audience are that one person) may be kept long-term."""
     return (entry.relation == SELF_FACT_RELATION and len(entry.subject_refs) == 1
+            and entry.disclosure_scope == "shared_with_audience"
+            and entry.kind not in _RELATIONAL_MEMORY_KINDS
             and entry.subject_refs == entry.source_person_refs == entry.audience_refs)
 
 
@@ -661,6 +746,7 @@ class ProtectedDurableMemoryStore:
             if not isinstance(payload, dict) or payload.get("schema_version") != self.schema_version:
                 raise ValueError("unsupported durable memory schema")
             entries: list[MemoryEntry] = []
+            scoped_on_read = False
             for item in payload.get("entries") or []:
                 if not isinstance(item, dict):
                     continue
@@ -708,11 +794,26 @@ class ProtectedDurableMemoryStore:
                     ),
                     id=str(item.get("id") or "") or None,
                 )
-                if not entry.is_relational or _own_fact(entry):
-                    entries.append(entry)
-            self.store.replace(entries)
-            self.store.prune_expired()
-            if payload.get("entries") != self.store.snapshot():
+                # Schema 1's unscoped consent records belonged to the primary
+                # person. Never adopt them into whichever account opened the file.
+                if (not entry.is_relational and entry.disclosure_scope == "legacy_context"
+                        and entry.consent_basis == "explicit_current_turn"):
+                    entry = bind_personal_entry(entry, PRIMARY_PERSON_REF, existing=True)
+                    scoped_on_read = True
+                if not _own_fact(entry):
+                    raise ValueError("invalid personal profile binding")
+                entries.append(entry)
+            # Never let the bounded working-store deque truncate other owners
+            # when a smaller limit is configured on restart.
+            current_ms = now_ms()
+            live = [e for e in entries if e.expires_ms is None or e.expires_ms > current_ms]
+            if len(live) > self.store.max_entries:
+                raise ValueError("profile exceeds configured capacity")
+            self.store.replace(live)
+            # Apply the legacy binding in RAM until the next real mutation.
+            # Expired entries must still be removed from disk on load.
+            if (len(self.store.entries()) != len(payload.get("entries") or [])
+                    or (not scoped_on_read and payload.get("entries") != self.store.snapshot())):
                 self.persist()
             else:
                 os.chmod(self.path, 0o600)
@@ -765,7 +866,11 @@ class ProtectedDurableMemoryStore:
 
     def _add_locked(self, entries: list[MemoryEntry]) -> int:
         accepted = 0
-        before = copy.deepcopy(self.store.entries())
+        before = self.store.entries()
+        # Stage the entire batch without eviction. Only genuinely new keys
+        # consume space, so a full profile can still accept corrections.
+        candidate = MemoryStore(max_entries=self.store.max_entries + len(entries))
+        candidate.replace(copy.deepcopy(before))
         for entry in entries:
             if (
                 entry.scope != "profile"
@@ -777,12 +882,18 @@ class ProtectedDurableMemoryStore:
                 # deletion, consent, and privacy policy rather than piggybacking on the
                 # owner's ordinary profile-memory consent surface. A person's own fact,
                 # bound to that person, is the owner-approved exception (2026-10-27).
-                or (entry.is_relational and not _own_fact(entry))
+                or not _own_fact(entry)
             ):
                 continue
-            self.store.add(entry)
+            candidate.add(entry)
             accepted += 1
         if accepted:
+            updated = candidate.entries()
+            if len(updated) > self.store.max_entries:
+                self.last_error = "profile_capacity_reached"
+                logger.warning("durable_memory_capacity_reached limit=%s", self.store.max_entries)
+                return 0
+            self.store.replace(updated)
             try:
                 self.persist()
             except (OSError, ValueError, TypeError):
@@ -806,8 +917,7 @@ class ProtectedDurableMemoryStore:
             before = self.store.entries()
             retained = []
             for row in before:
-                legacy_owner = not row.is_relational and person == "person:primary"
-                own_entry = person is None or row.audience_refs == [person] or legacy_owner
+                own_entry = person is None or row.audience_refs == [person]
                 matches = clear or (normalized_key and row.key == normalized_key) or (entry_id and row.id == entry_id)
                 if not (own_entry and matches):
                     retained.append(row)
@@ -875,28 +985,37 @@ class ProtectedDurableMemoryStore:
 
 
 class MemoryPromptBuilder:
+    @staticmethod
+    def eligible(
+        store: MemoryStore, profile: ProtectedDurableMemoryStore, audience_refs: list[str],
+    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        working = store.prompt_entries(limit=store.max_entries, audience_refs=audience_refs)
+        durable = profile.prompt_entries(limit=profile.store.max_entries, audience_refs=audience_refs)
+        for entry in working:
+            entry.update(memory_tier="working", memory_backing="ram")
+        for entry in durable:
+            entry.update(memory_tier="long_term", memory_backing="disk")
+        return durable, [*durable, *working]
+
+    @classmethod
     def build(
-        self,
-        store: MemoryStore,
-        *,
-        limit: int = 8,
-        activation_texts: Iterable[str] | None = None,
-        activation_subject_refs: Iterable[str] | None = None,
-        audience_refs: Iterable[str] | None = None,
-    ) -> dict[str, Any]:
-        entries = store.prompt_entries(
-            limit=limit,
-            activation_texts=activation_texts,
-            activation_subject_refs=activation_subject_refs,
-            audience_refs=audience_refs,
-        )
-        return {
-            "summary": (
-                "\n".join(f"- {entry['text']}" for entry in entries if entry.get("text"))
-                or "None"
-            ),
-            "entries": entries,
-        }
+        cls, store: MemoryStore, profile: ProtectedDurableMemoryStore, *, activation_texts: list[str],
+        audience_refs: list[str], vectors: MemoryVectorCache, scope: tuple, semantic_query: str,
+        activation_subject_refs: list[str] | None = None, limit: int = 12,
+    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        """Rank once across both bounded tiers, without reversing already ranked ties."""
+        durable, visible = cls.eligible(store, profile, audience_refs)
+        scores, encoded = vectors.scores(scope, semantic_query, visible)
+        if encoded:
+            durable, current = cls.eligible(store, profile, audience_refs)
+            if current != visible:
+                vectors.invalidate()
+                logger.warning("memory_semantic_fallback reason=candidates_changed")
+                visible = current
+                scores = [0.0] * len(current)
+        selected = _rank_visible(visible, activation_texts, activation_subject_refs, max(0, int(limit)), scores)
+        profile_view = _rank_visible(durable, activation_texts, activation_subject_refs, 8, scores[:len(durable)])
+        return selected, profile_view
 
 
 class MemoryExtractor:
@@ -1057,7 +1176,9 @@ class MemoryExtractor:
             subject_refs = self._ref_list(item.get("subject_refs"))
             source_person_refs = self._ref_list(item.get("source_person_refs"))
             source_ref_ids = self._ref_list(item.get("source_ref_ids"))
-            audience_refs = self._ref_list(item.get("audience_refs"))
+            audience_refs = resolved_audience(item.get("audience_refs"))
+            if item.get("audience_refs") and not audience_refs:
+                continue
             structured_social = bool(
                 kind in _RELATIONAL_MEMORY_KINDS
                 or relation

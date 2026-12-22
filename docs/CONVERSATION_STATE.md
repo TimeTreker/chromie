@@ -162,7 +162,65 @@ already-typed owner outputs such as structured extracted-memory metadata, truste
 Runtime outcomes, Reflection-approved local lessons, and explicitly consent-bound
 profile updates. The Host may validate/store those records but must not infer a
 preference, fact, or durable memory instruction from keywords or raw text. Keyed
-entries with the same `scope`, `kind`, and `key` revise the retained entry.
+updates revise a record only within the [same disclosure scope](MEMORY_EXTRACTION.md#cognitive-projections-and-storage-lifetime).
+Personal writes and deletion require one resolved speaker. The default Host
+constructor still assumes a single primary person. Use it only where that
+assumption holds.
+
+### Shared conversations
+
+A trusted Host adapter can open an isolated conversation once it knows who is
+speaking and who can hear. Supply a current `TrustedSocialPerceptionObservation`
+and an independently resolved speaker from the same scene.
+
+```python
+state = ConversationStateManager.for_participants(
+    observation=current_presence,
+    speaker_ref=verified_speaker,
+    durable_memory_enabled=True,
+    durable_memory_path=protected_profile_path,
+)
+```
+
+The adapter owns authentication, source freshness and change detection. The Host
+requires unique, established observations, resolved identities for everyone still
+present and an audience matching those people. An explicit `self:chromie` can
+also appear in the audience and remains subject to the stored grant. The Host
+never chooses a speaker from list order. Missing or inconsistent evidence leaves
+personal records unavailable. A verified speaker with guests can save a fact for
+themselves. The group cannot recall their personal profile.
+
+Open a **new manager** on any speaker or audience change. Retire the previous
+session, including outstanding work, before routing new turns. A reset clears
+the participant binding. Each manager gets a fresh conversation ID by default.
+Only the protected profile file may be shared. Persistent Goals have no owner
+binding, so this entry point rejects `task_store_enabled=True` before reading
+them. The default service has no participant adapter wired in. Neither room nor
+vehicle telemetry provides identity or permission to act.
+
+For ordinary ingress, `snapshot(current_text=...)` uses the pending words only to
+rank eligible Memory. It leaves the latest accepted turn, transcript and profile
+untouched. Without pending words the latest user turn supplies the cue.
+[Hybrid retrieval](MEMORY_EXTRACTION.md#hybrid-retrieval) accepts a trusted
+in-process encoder through the optional `memory_encoder` constructor argument.
+Leave it unset for lexical retrieval. The routed Host awaits `prepare_memory`
+after protective controls and before `snapshot`, using the same normalized
+words for both. A stale conversation retires the pending turn. A cancelled
+turn releases admission without recording it as accepted. Other synchronous
+event-loop readers only consume exact prepared scores or rank lexically.
+The [Memory owner](MEMORY_EXTRACTION.md#incremental-vector-reuse) retires
+changed batches and checks the order of all remaining rows. A store mutation
+invalidates scores even when some vectors can be reused. The [asynchronous
+lookup contract](MEMORY_EXTRACTION.md#asynchronous-lookup) defines overload
+and cancellation handling.
+
+For a Goal-free observation, `prepare_memory` and `activated_memory_context` use
+the observation's cues and audience. Exact subject precedence applies at ranking.
+A newer revision from that source retires the waiter before activation.
+The Host builds both cognitive requests from this selection and excludes
+the previous speaker's nested session, task and dialogue projections. The
+interaction ledger supplies speech state, Activity IDs and Situation signatures
+to these requests. Prior words and claims stay in the Host for delivery checks.
 
 This is separate from the durable mind and experience layer documented in
 [`CHROMIE_MIND.md`](CHROMIE_MIND.md). Session memory tracks the current

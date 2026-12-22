@@ -8,9 +8,11 @@ import time
 from collections import deque
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable, Deque
+from uuid import uuid4
 
 from pydantic import ValidationError
 
+from orchestrator.runtime.memory_embeddings import MemoryEncoder, MemoryVectorCache
 from orchestrator.runtime.memory import (
     MemoryEntry,
     MemoryExtractor,
@@ -18,8 +20,10 @@ from orchestrator.runtime.memory import (
     MemoryStore,
     PRIMARY_PERSON_REF,
     ProtectedDurableMemoryStore,
+    bind_personal_entry,
     person_fact_entry,
     rank_memory_prompt_entries,
+    resolved_audience,
 )
 
 if TYPE_CHECKING:
@@ -38,6 +42,7 @@ from shared.chromie_contracts.execution_outcome import (
 )
 from shared.chromie_contracts.situation import CognitiveOpportunity, GoalTimeCondition
 from shared.chromie_contracts.reflex import CancellationDispatchReceipt
+from shared.chromie_contracts.social_world import TrustedSocialPerceptionObservation
 from shared.chromie_contracts.reflection import ReflectionResolution
 from shared.chromie_contracts.plan import PlannerInformationGap
 from shared.chromie_contracts.semantic_task import (
@@ -106,6 +111,7 @@ class ConversationStateManager:
         durable_memory_path: str | os.PathLike[str] | None = None,
         durable_memory_max_entries: int = 64,
         reflection_memory_max_ttl_sec: int | None = None,
+        memory_encoder: MemoryEncoder | None = None,
     ) -> None:
         self.base_conversation_id = base_conversation_id or "local_default"
         self.enabled = enabled
@@ -165,17 +171,41 @@ class ConversationStateManager:
             max_entries=self.durable_memory_max_entries,
         )
         self._memory_extractor = MemoryExtractor()
-        self.speaker_person_refs = [PRIMARY_PERSON_REF]  # who is talking; no speaker identification yet
-        self._memory_prompt_builder = MemoryPromptBuilder()
+        self._vectors = MemoryVectorCache(memory_encoder)
+        self._memory_store.on_change = self._vectors.invalidate
+        self._durable_memory.store.on_change = self._vectors.invalidate
+        self.speaker_person_refs = [PRIMARY_PERSON_REF]
+        self._participants: tuple[str | None, tuple[str, ...]] | None = None
         self.last_split_reason: str | None = None
         if self.task_store_enabled:
             self._restore_task_contexts()
 
     @classmethod
+    def for_participants(
+        cls, *, observation: TrustedSocialPerceptionObservation | None,
+        speaker_ref: str | None, **options: Any,
+    ) -> "ConversationStateManager":
+        """Start isolated dialogue for a source-identified speaker and audience.
+
+        The trusted Host adapter must open a fresh scope on participant change.
+        Only protected profile storage can be shared across such conversations.
+        """
+        if options.get("task_store_enabled"):
+            raise ValueError("persistent Goals have no participant binding")
+        audience = resolved_audience(observation.resolved_audience()) if observation is not None else []
+        speaker = speaker_ref if speaker_ref in audience and speaker_ref != "self:chromie" else None
+        options.setdefault("base_conversation_id", f"conversation_{uuid4().hex}")
+        state = cls(**options)
+        state.speaker_person_refs = [speaker] if speaker else []
+        state._participants = speaker, tuple(audience)
+        return state
+
+    @classmethod
     def from_settings(
-        cls, settings: "ConversationSettings"
+        cls, settings: "ConversationSettings", *, memory_encoder: MemoryEncoder | None = None,
     ) -> "ConversationStateManager":
         return cls(
+            memory_encoder=memory_encoder,
             base_conversation_id=settings.base_conversation_id,
             enabled=settings.enabled,
             max_turns=settings.max_turns,
@@ -212,27 +242,41 @@ class ConversationStateManager:
             resolved = _PROJECT_ROOT / resolved
         return resolved
 
+    def _store_working_entry(self, entry: MemoryEntry) -> None:
+        if entry.scope == "profile":
+            return
+        if entry.kind == "preference" and not entry.is_relational:
+            person = self.resolved_speaker()
+            if person is None or entry.disclosure_scope != "legacy_context":
+                return
+            entry = bind_personal_entry(entry, person)
+        self._memory_store.add(entry)
+
     def _store_explicit_memory_entries(self, entries: list[MemoryEntry]) -> None:
-        # A delayed final response can repeat a delivered ingress write.
-        entries = [entry for entry in entries if entry.relation != "self_fact"
-                   or self._superseded_fact_sids.isdisjoint(entry.source_sids)]
-        session_entries = [
-            entry
-            for entry in entries
-            if not (
-                entry.scope == "profile"
-                and entry.persistence_policy == "durable_with_explicit_consent"
-            )
-        ]
-        durable_entries = [
-            entry
-            for entry in entries
-            if entry.scope == "profile"
-            and entry.persistence_policy == "durable_with_explicit_consent"
-        ]
-        self._memory_store.add_many(session_entries)
-        if durable_entries:
-            self._durable_memory.add_many(durable_entries)
+        person = self.resolved_speaker()
+        durable = []
+        for entry in entries:
+            if entry.scope != "profile":
+                self._store_working_entry(entry)
+                continue
+            # Explicit updates cannot supply an owner, third-party relation or
+            # broader disclosure policy. Only the Host binds a personal record.
+            if (person and not entry.is_relational and entry.disclosure_scope == "legacy_context"
+                    and entry.persistence_policy == "durable_with_explicit_consent"
+                    and entry.consent_basis == "explicit_current_turn" and entry.expires_ms is not None):
+                durable.append(bind_personal_entry(entry, person))
+        if durable:
+            self._durable_memory.add_many(durable)
+
+    def record_personal_fact(self, *, sid: str | None, key: str, text: str) -> None:
+        person = self.resolved_speaker()
+        if person is None or sid in self._superseded_fact_sids:
+            return
+        entry = person_fact_entry(person_ref=person, key=key, text=text, sid=sid, durable=self._durable_memory.enabled)
+        if self._durable_memory.enabled:
+            self._durable_memory.add_many([entry])
+        else:
+            self._memory_store.add(entry)
 
     def record_trusted_relational_memory(
         self,
@@ -313,15 +357,29 @@ class ConversationStateManager:
         self._memory_store.add_many(entries)
         return [entry.to_dict() for entry in entries]
 
+    def resolved_speaker(self) -> str | None:
+        refs = resolved_audience(self.speaker_person_refs)
+        if len(refs) != 1 or len(self.speaker_person_refs) != 1:
+            return None
+        if self._participants is not None and self._participants[0] != refs[0]:
+            return None
+        return refs[0]
+
+    def _dialogue_audience(self) -> list[str]:
+        person = self.resolved_speaker()
+        if person is None:
+            return []
+        return list(self._participants[1]) if self._participants is not None else [person]
+
     def personal_fact_writer(
         self, sid: str, conversation_id: str, active_facts: dict[str, dict[str, Any]],
     ) -> Callable[[SocialPersonalFact], bool] | None:
         """Bind a delayed ingress write to the admitted user, turn and profile version."""
         origin = self._latest_turn("user")
+        person = self.resolved_speaker()
         if (not self.enabled or not sid or origin is None or origin.get("sid") != sid
-                or self.conversation_id != conversation_id or len(self.speaker_person_refs) != 1):
+                or self.conversation_id != conversation_id or person is None):
             return None
-        person = self.speaker_person_refs[0]
         targets = copy.deepcopy(active_facts)
         forget_revision = self._memory_forget_revision
         profile = self._durable_memory
@@ -384,16 +442,18 @@ class ConversationStateManager:
         return write
 
     def forget_durable_memory(self, *, key: str) -> int:
-        if len(self.speaker_person_refs) != 1:
+        person = self.resolved_speaker()
+        if person is None:
             return 0
         self._memory_forget_revision += 1
-        return self._durable_memory.remove(key=key, person=self.speaker_person_refs[0])
+        return self._durable_memory.remove(key=key, person=person)
 
     def clear_durable_memory(self) -> int:
-        if len(self.speaker_person_refs) != 1:
+        person = self.resolved_speaker()
+        if person is None:
             return 0
         self._memory_forget_revision += 1
-        return self._durable_memory.clear(person=self.speaker_person_refs[0])
+        return self._durable_memory.clear(person=person)
 
     @staticmethod
     def _authorized_durable_mutation(value: Any, *, operation: str) -> bool:
@@ -1400,6 +1460,9 @@ class ConversationStateManager:
         self.started_ms = _now_ms()
         self.last_activity_ms = self.started_ms
         self._turns.clear()
+        if self._participants is not None:
+            self._participants = None, ()
+            self.speaker_person_refs = []
         self._pending_tasks.clear()
         self._task_contexts.clear()
         self._superseded_fact_sids.clear()
@@ -1888,12 +1951,16 @@ class ConversationStateManager:
             "execution_outcome_bundle": bundle.model_dump(mode="json"),
         })
 
-    def _memory_activation_texts(self) -> list[str]:
+    def _memory_activation_texts(self, current_text: str | None = None) -> list[str]:
         """Project current context into bounded deterministic Memory cues."""
 
         values: list[str] = []
         latest_user = self._latest_turn("user", projected=True)
-        if latest_user:
+        # Admission captures the context before publishing a dialogue turn.
+        # Use the incoming words as a cue without storing them in history.
+        if current_text is not None:
+            values.append(current_text)
+        elif latest_user:
             values.append(str(latest_user.get("text") or ""))
         for context in self._active_memory_tasks()[-4:]:
             values.extend(
@@ -1929,6 +1996,56 @@ class ConversationStateManager:
             if str(value or "").strip()
         ][:16]
 
+    @property
+    def memory_encoder(self) -> MemoryEncoder | None:
+        return self._vectors.encoder
+
+    @memory_encoder.setter
+    def memory_encoder(self, encoder: MemoryEncoder | None) -> None:
+        self._vectors.invalidate()
+        self._vectors.encoder = encoder
+
+    def _memory_scope(self, audience: list[str]) -> tuple:
+        return self.conversation_id, self.resolved_speaker(), tuple(audience)
+
+    def _observation_cues(self, texts: list[str] | None) -> list[str]:
+        return [self._compact_text(value, limit=260) for value in (texts or [])[:16] if str(value or "").strip()]
+
+    def _dialogue_query(self, current_text: str | None) -> str:
+        if current_text is not None:
+            return current_text
+        return str((self._latest_turn("user", projected=True) or {}).get("text") or "")
+
+    async def prepare_memory(
+        self, *, current_text: str | None = None, activation_texts: list[str] | None = None,
+        audience_refs: list[str] | None = None, current: Callable[[], bool] = lambda: True,
+    ) -> bool:
+        """Prepare semantic scores immediately before projection. False retires a stale turn."""
+        if not current():
+            return False
+        if self.memory_encoder is None:
+            return True
+        observation = activation_texts is not None
+        audience = resolved_audience(audience_refs) if observation else self._dialogue_audience()
+        scope = self._memory_scope(audience)
+        query = " ".join(self._observation_cues(activation_texts)) if observation else self._dialogue_query(current_text)
+        if not query.strip():
+            return current()
+        _, visible = MemoryPromptBuilder.eligible(self._memory_store, self._durable_memory, audience)
+
+        def active() -> bool:
+            refs = resolved_audience(audience_refs) if observation else self._dialogue_audience()
+            return current() and scope == self._memory_scope(refs)
+
+        def unchanged() -> bool:
+            if not active():
+                return False
+            _, fresh = MemoryPromptBuilder.eligible(self._memory_store, self._durable_memory, audience)
+            return fresh == visible
+
+        await self._vectors.prepare(scope, query, visible, current=unchanged)
+        return active()
+
     def activated_memory_context(
         self,
         *,
@@ -1946,43 +2063,18 @@ class ConversationStateManager:
         current audience and an empty audience never widens disclosure.
         """
 
+        audience_refs = resolved_audience(audience_refs)
         base_activation_texts = self._memory_activation_texts()
-        extra_activation_texts = [
-            self._compact_text(value, limit=260)
-            for value in list(activation_texts or [])[:16]
-            if str(value or "").strip()
-        ]
+        extra_activation_texts = self._observation_cues(activation_texts)
         combined_activation_texts = [
             *base_activation_texts,
             *extra_activation_texts,
         ][:32]
-        extracted = self._memory_prompt_builder.build(
-            self._memory_store,
-            limit=limit,
-            activation_texts=combined_activation_texts,
-            activation_subject_refs=activation_subject_refs,
-            audience_refs=audience_refs,
-        )
-        durable_entries = self._durable_memory.prompt_entries(
-            limit=limit,
-            activation_texts=combined_activation_texts,
-            activation_subject_refs=activation_subject_refs,
-            audience_refs=audience_refs,
-        )
-        working_entries = [
-            {**copy.deepcopy(entry), "memory_tier": "working", "memory_backing": "ram"}
-            for entry in extracted["entries"]
-        ]
-        long_term_entries = [
-            {**copy.deepcopy(entry), "memory_tier": "long_term", "memory_backing": "disk"}
-            for entry in durable_entries
-        ]
-        combined_entries = rank_memory_prompt_entries(
-            [*long_term_entries, *working_entries],
-            activation_texts=combined_activation_texts,
-            activation_subject_refs=activation_subject_refs,
-            audience_refs=audience_refs,
-            limit=limit,
+        combined_entries, _ = MemoryPromptBuilder.build(
+            self._memory_store, self._durable_memory,
+            vectors=self._vectors, scope=self._memory_scope(audience_refs), semantic_query=" ".join(extra_activation_texts),
+            activation_texts=combined_activation_texts, activation_subject_refs=activation_subject_refs,
+            audience_refs=audience_refs, limit=limit,
         )
         summary_lines = [
             f"- {entry['text']}"
@@ -2002,45 +2094,22 @@ class ConversationStateManager:
                         if str(item or "").strip()
                     ]
                 ),
-                "audience_resolved": bool(
-                    [item for item in list(audience_refs or []) if str(item or "").strip()]
-                ),
+                "audience_resolved": bool(audience_refs),
             },
         }
 
-    def session_memory(self) -> dict[str, Any]:
+    def session_memory(self, *, current_text: str | None = None) -> dict[str, Any]:
         active_tasks = self._active_pending_tasks()
         active_task_contexts = self._active_memory_tasks()
         current_task_context = self._current_memory_task()
         latest_user = self._latest_turn("user", projected=True)
         latest_assistant = self._latest_turn("assistant", projected=True)
-        activation_texts, speaker = self._memory_activation_texts(), self.speaker_person_refs
-        extracted_memory = self._memory_prompt_builder.build(
-            self._memory_store,
-            limit=12,
-            activation_texts=activation_texts, audience_refs=speaker,
-        )
-        durable_entries = self._durable_memory.prompt_entries(
-            limit=12,
-            activation_texts=activation_texts, audience_refs=speaker,
-        )
-        working_entries = [
-            {**copy.deepcopy(entry), "memory_tier": "working", "memory_backing": "ram"}
-            for entry in extracted_memory["entries"]
-        ]
-        long_term_entries = [
-            {**copy.deepcopy(entry), "memory_tier": "long_term", "memory_backing": "disk"}
-            for entry in durable_entries
-        ]
-        combined_entries = rank_memory_prompt_entries(
-            [*long_term_entries, *working_entries],
-            activation_texts=activation_texts, audience_refs=speaker,
-            limit=12,
-        )
-        durable_entries = rank_memory_prompt_entries(
-            long_term_entries,
-            activation_texts=activation_texts, audience_refs=speaker,
-            limit=8,
+        activation_texts = self._memory_activation_texts(current_text)
+        audience = self._dialogue_audience()
+        combined_entries, durable_entries = MemoryPromptBuilder.build(
+            self._memory_store, self._durable_memory,
+            activation_texts=activation_texts, audience_refs=audience,
+            vectors=self._vectors, scope=self._memory_scope(audience), semantic_query=self._dialogue_query(current_text),
         )
         combined_summary_lines = [f"- {entry['text']}" for entry in combined_entries if entry.get("text")]
         summaries = [
@@ -2066,12 +2135,12 @@ class ConversationStateManager:
             "memory_tiers": {
                 "working": {
                     "storage": "ram",
-                    "entry_count": len(working_entries),
+                    "entry_count": sum(e["memory_tier"] == "working" for e in combined_entries),
                     "goal_count": len(self.working_goal_memory(limit=4)),
                 },
                 "long_term": {
                     "storage": "disk",
-                    "entry_count": len(long_term_entries),
+                    "entry_count": sum(e["memory_tier"] == "long_term" for e in combined_entries),
                     "goal_count": len(self.long_term_goal_memory(limit=4)),
                 },
             },
@@ -2121,7 +2190,9 @@ class ConversationStateManager:
             },
         }
 
-    def snapshot(self) -> dict[str, Any]:
+    def snapshot(self, *, current_text: str | None = None) -> dict[str, Any]:
+        # Read aggregate diagnostics only after any local encoding and its freshness check.
+        session = self.session_memory(current_text=current_text)
         return {
             "enabled": bool(self.enabled),
             "conversation_id": self.conversation_id,
@@ -2149,10 +2220,13 @@ class ConversationStateManager:
             "durable_profile_memory": {
                 "enabled": self.durable_memory_enabled,
                 "path": str(self.durable_memory_path),
-                "entries": self._durable_memory.snapshot(),
+                "entries": rank_memory_prompt_entries(
+                    self._durable_memory.snapshot(), audience_refs=self._dialogue_audience(),
+                    limit=self.durable_memory_max_entries,
+                ),
                 "last_error": self._durable_memory.last_error,
             },
-            "session_memory": self.session_memory(),
+            "session_memory": session,
             "task_store": {
                 "enabled": self.task_store_enabled,
                 "path": str(self.task_store_path),
@@ -2297,14 +2371,10 @@ class ConversationStateManager:
             existing["metadata"] = {**existing_metadata, **turn_metadata}
         if sid in self._superseded_fact_sids:
             return
-        self._memory_store.add_many(
-            self._memory_extractor.extract_user_turn(
-                sid=sid,
-                text=compact,
-                metadata=turn_metadata,
-                task_context=self._current_memory_task(),
-            )
-        )
+        for entry in self._memory_extractor.extract_user_turn(
+            sid=sid, text=compact, metadata=turn_metadata, task_context=self._current_memory_task(),
+        ):
+            self._store_working_entry(entry)
         self.last_activity_ms = _now_ms()
 
     def record_assistant_turn(

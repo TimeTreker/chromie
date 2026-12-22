@@ -15,7 +15,7 @@ length as a closed tuple. The role schema remains the validation authority.
 Two frozen Planner replays and the focused joke-before-wave simulator turn passed.
 The SC prompt now distinguishes replay of an existing same-turn question from a distinct act.
 The Basalt adapter also preserves required members of bounded string arrays in any order.
-The working SC branch retains two-slot Basalt with Gemma 4 12B. Muted turns
+The integrated runtime retains two-slot Basalt with Gemma 4 12B. Muted turns
 preserve requested physical work. For two assigned outcomes the primary
 Planner now considers both before placing speech relative to Work. The live
 observer checks every linked task playback interval against the matching
@@ -121,7 +121,7 @@ Chromie's canonical local gate and all 45 Level A checks passed after
 that refresh. Local verification leaves the simulator failures open.
 
 Review of the 36 strict losses identified five rejected substitutions
-among six full-run timing conflicts. The untested SC revision binds
+among six full-run timing conflicts. The SC revision awaiting live verification binds
 the existing fitting ability requirement to the providers admitted by each
 native timing alternative. The Host retains its per-action identity check.
 All 45 full-run Evidence re-entries had zero method candidates. Neither
@@ -136,12 +136,29 @@ answer, a proposed unobserved object and a claimed search service. The
 current assignment separates built-in speech from external needs without
 duplicating provider constraints. SC now receives a bounded copy of the
 current question with its receipts or the Planner's limitation facts.
-The owner requested integration of all branches. The first merge reconciles
-`aab37efbe` with `f748c99ee` and keeps the later single-service RTX 5090
-profile. The second merge includes the opt-in offline tools from `4911c7d42`.
-The generated inventory retains both sets of internal settings. Continue
-with Memory in the isolated checkout before full local validation.
-The nine-case comparison remains pending. The adjacent Soridormi provider changes are local and
+
+The owner authorized publishing each local branch and integrating all branches
+into main after local checks. The integrated source combines `aab37efbe`,
+SC `f748c99ee`, [offline tools](scripts/finetuning/README.md) `4911c7d42`
+and Host context and Memory `81fdfe884`. Preserve the one-service RTX 5090
+startup and keep SGLang candidate comparison isolated. The combined local gate, Level A and all 6,000
+offline workflows passed. The nine-case live comparison remains open.
+The configuration inventory grew from 397 to 404 keys, with three simulator
+settings and four offline tool settings. The public boolean count remains one.
+The offline tool README brings Markdown files from 98 to 99. Keep its
+operator commands there and the core reading path at 15. The retired
+RTX 5090 SGLang startup overlay stays removed. No model training, promotion or deployment.
+
+[Memory retrieval](docs/MEMORY_EXTRACTION.md#hybrid-retrieval) defaults to
+lexical ranking. Optional local semantic scoring runs off the Host event
+loop, rechecks audience and revisions, and reuses only complete unchanged
+batches. In-place corrections and withdrawals retire affected vectors by
+record ID. Fallback cues come from projected user history. A ranking match
+does not establish answer support or authorize a disclosure. Retain the
+current role budgets and keep speaker and audience verification with the Host.
+See the [local evidence](HANDOFF.md#retrieval-evidence) for limits.
+
+The adjacent Soridormi provider changes are local and
 their separate identity must be checked before using the previous setup.
 The candidate is unqualified. The provider suite also retains a Dockerfile
 assertion failure reproduced on clean `a49a87f`. The six dedicated services

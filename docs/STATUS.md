@@ -11,12 +11,12 @@ The current focus remains Goal-driven single-authority architecture.
 
 | Axis | Current evidence |
 | --- | --- |
-| Implementation | The [offline tools](../scripts/finetuning/README.md) provide opt-in Gemma 4 training and evaluation. The SC branch puts source before background in UMI. Planner separates speech from external abilities, keeps provider constraints with the full contracts and binds matches to timing eligibility. Selection can use verified same-Goal acquisition scope. SC pairs a question with current receipts and retains the Planner's limitation facts. |
-| Automatic verification | The offline inventory includes 404 keys. Offline and runtime tests passed 260 cases and 15 subtests. One optional training check skipped. Combined verification is pending. Before the latest repairs, with reviewed offline request freeze 54, Chromie passed 4,622 main tests, 1,202 subtests, 177 benchmarks, 20 legacy tests and 45/45 Level A cases. Five tests skipped. Soridormi passed 212 focused checks. Its full suite had 884 passes, six skips and one Dockerfile assertion failure reproduced on clean `a49a87f`. |
-| Target validation | A separate training job occupied the GPU, so the nine-case comparison remains pending. Earlier Agent `52ab186c6012` passed 15/21 focused cases and 195/285 in isolated simulation. Reference `149a361c79b6` passed 211/285. Hard failures rose from 13 to 20. The [23-request interpretation comparison](ACCELERATOR_LATENCY_EVIDENCE.md#gemma-4-12b-on-basalt-for-primary-interpretation) is separate. |
-| Deployment state | Local integration checkpoint only. Memory remains to be integrated. No real weights were trained or promoted. No deployment, training, physical voice proof, default target qualification or release. See the [handoff](../HANDOFF.md#current-snapshot). |
+| Implementation | The [offline tools](../scripts/finetuning/README.md) provide opt-in Gemma 4 training and evaluation. Host context now scopes observations and profile recall to the active turn, speaker and audience. [Optional hybrid retrieval](MEMORY_EXTRACTION.md#hybrid-retrieval) reuses unchanged batches after edits. UMI receives source before background. Planner separates speech from external abilities, keeps provider constraints with the full contracts and binds matches to timing eligibility. Selection can use verified same-Goal acquisition scope. SC pairs a question with current receipts and retains the Planner's limitation facts. |
+| Automatic verification | The combined local gate passed 177 benchmarks, 4,714 main tests, 1,202 subtests and 20 legacy Agent tests. Six optional skips passed separately offline. Level A passed 45/45. All 6,000 frozen workflows met their recorded expectations with no native inference. [Evidence and limits](../HANDOFF.md#current-snapshot). Previously Soridormi passed 212 focused checks. Its full suite had 884 passes, six skips and one Dockerfile assertion failure reproduced on clean `a49a87f`. |
+| Target validation | The nine-case comparison is paused. [Local CPU retrieval](../HANDOFF.md#retrieval-evidence) measures ranking and cache equivalence only. Earlier Agent `52ab186c6012` passed 15/21 focused cases and 195/285 in isolated simulation. Reference `149a361c79b6` passed 211/285. Hard failures rose from 13 to 20. The [23-request interpretation comparison](ACCELERATOR_LATENCY_EVIDENCE.md#gemma-4-12b-on-basalt-for-primary-interpretation) is separate. |
+| Deployment state | The combined source uses one two-slot Basalt service on RTX 5090 and lexical Memory by default. No deployment, training, physical voice proof, default target qualification or release. See the [handoff](../HANDOFF.md#current-snapshot). |
 
-The last full run lost 36 strict passes and gained 20. Ten of the losses
+The last full simulator run lost 36 strict passes and gained 20. Ten of the losses
 were hard failures. Both the focused and full run preserved the intended
 speaker record in all 20 follow-up inputs for 269–272. Case 271 still
 overpromised. In 274 both answers declined supervision and both missed
@@ -59,7 +59,7 @@ This describes current intended ownership, not full conformance; see the open wo
 The [Roadmap](../ROADMAP.md#social-cognition-migration) owns delivery order.
 The [checkpoint](../DEVELOPMENT_CHECKPOINT.md) owns the active Issue and owner decisions.
 
-Keep live, simulator and hardware checks paused during local integration.
+Keep live, simulator and hardware checks paused until authorized.
 
 1. When authorized to resume, compare cases 15, 20, 43, 75, 89, 99, 106, 132
    and 134 with the 211/285 reference. Inspect ability needs, actual motion
@@ -78,7 +78,10 @@ Keep live, simulator and hardware checks paused during local integration.
 3. Keep personal facts scoped to their speaker and acknowledgements within
    the recorded facts. In 271 the acknowledgement included a guest. In 182
    the initial reply reversed the speaker. Keep dated withdrawals and
-   consecutive corrections as controls.
+   consecutive corrections as controls. Measure answer support on nearby
+   subjects with missing attributes. Before any voice rollout, measure
+   timeout and interruption during cold lookup, eviction and speaker changes.
+   Multi-person use needs verified identities and a complete audience.
 4. Review all 20 hard failures including validation, Goal omission, response
    truncation, speech delivery and synchronized start failures. Retain the
    order of local checks, supervised voice proof and default target evidence.

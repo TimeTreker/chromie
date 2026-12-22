@@ -22,6 +22,7 @@ from .planner_context import (
     auxiliary_social_capability_payloads, auxiliary_social_prompt_context, recent_dialogue_prompt_projection,
 )
 from .prompt_projection import required_json
+from .remote_disclosure import RemoteInferenceDisclosure, disclose_request_context
 
 from shared.chromie_contracts.plan import FastProgressKind, validate_communicative_activity_identity
 from shared.chromie_contracts.social_cognition import (
@@ -2413,8 +2414,9 @@ class SocialCognitionResolver:
     def __init__(
         self, model: InferenceRuntime, catalog: CapabilityCatalog, *,
         deep_model: InferenceRuntime | None = None, num_ctx: int = 8192,
-        num_predict: int = 1024,
+        num_predict: int = 1024, disclosure: RemoteInferenceDisclosure = "full",
     ) -> None:
+        self.disclosure = disclosure
         self.model = model
         self.deep_model = deep_model
         self.catalog = catalog
@@ -2424,8 +2426,11 @@ class SocialCognitionResolver:
     async def resolve(self, request: SocialCognitionRequest) -> SocialCognitionResolution:
         # Copy before the first await: concurrent Goal/Work changes cannot mutate
         # the inference packet or the digest attached to the returned decision.
-        request = request.model_copy(deep=True)
-        digest = request.snapshot_digest()
+        source_request = request.model_copy(deep=True)
+        digest = source_request.snapshot_digest()
+        # Disclosure limits model input. The Host still validates the result
+        # against its original request and immutable delivery evidence.
+        request = disclose_request_context(source_request, policy=self.disclosure, purpose="social_cognition")
         entries = await self.catalog.prompt_entries(scope="all", refresh=False)
         candidates = [item for item in auxiliary_social_capability_payloads(entries)
                       if item["capability_id"] not in planner_work_capability_ids(request.context)]
@@ -2446,7 +2451,7 @@ class SocialCognitionResolver:
             **output.model_dump(), request_id=request.request_id,
             snapshot_digest=digest, model_call_count=calls,
         )
-        result.validate_request(request)
+        result.validate_request(source_request)
         return result
 
     async def _generate(

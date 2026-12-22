@@ -15,11 +15,12 @@ less, and record that they did.
 
 from __future__ import annotations
 
-import copy
 import logging
 from typing import Any, Literal, TypeVar
 
 from pydantic import BaseModel
+
+from shared.chromie_contracts.cognitive_activation import CognitiveActivationContext
 
 logger = logging.getLogger("chromie.agent.remote_disclosure")
 
@@ -43,7 +44,7 @@ _RequestT = TypeVar("_RequestT", bound=BaseModel)
 def memory_entry_is_public(entry: Any) -> bool:
     """One entry the operator's ``public_only`` policy lets a remote model see."""
 
-    if not isinstance(entry, dict):
+    if not isinstance(entry, dict) or entry.get("scope") == "profile":
         return False
     if str(entry.get("kind") or "note").strip().casefold() in RELATIONAL_MEMORY_KINDS:
         return False
@@ -61,30 +62,38 @@ def apply_remote_inference_disclosure(
         return context
     if policy != "public_only":
         raise ValueError(f"unsupported remote inference disclosure policy: {policy!r}")
-    memory = context.get("session_memory")
-    if not isinstance(memory, dict):
-        return context
-    projected = dict(context)
-    memory = copy.deepcopy(memory)
-    projected["session_memory"] = memory
+    # Flat summaries and raw profile/aggregate copies carry no checkable
+    # per-item grant. Only structured entries can cross this boundary.
     withheld = 0
-    active = memory.get("active_memory")
-    if isinstance(active, dict) and isinstance(active.get("entries"), list):
-        kept = [entry for entry in active["entries"] if memory_entry_is_public(entry)]
-        withheld += len(active["entries"]) - len(kept)
-        active["entries"] = kept
-    for key in _MEMORY_ENTRY_LISTS:
-        entries = memory.get(key)
-        if isinstance(entries, list):
-            kept = [entry for entry in entries if memory_entry_is_public(entry)]
-            withheld += len(entries) - len(kept)
-            memory[key] = kept
+
+    def visible_fields(source: dict[str, Any]) -> dict[str, Any]:
+        nonlocal withheld
+        result = dict(source)
+        for key in ("memory_summary", "durable_profile_memory", "conversation", "gateway_context_snapshot"):
+            result.pop(key, None)
+        for key in _MEMORY_ENTRY_LISTS:
+            if key in result:
+                entries = result[key] if isinstance(result[key], list) else []
+                kept = [entry for entry in entries if memory_entry_is_public(entry)]
+                withheld += len(entries) - len(kept)
+                result[key] = kept
+        active = result.pop("active_memory", None)
+        if isinstance(active, dict) and isinstance(active.get("entries"), list):
+            kept = [entry for entry in active["entries"] if memory_entry_is_public(entry)]
+            withheld += len(active["entries"]) - len(kept)
+            result["active_memory"] = {**active, "entries": kept}
+        return result
+
+    projected = visible_fields(context)
+    memory = projected.pop("session_memory", None)
+    if isinstance(memory, dict):
+        projected["session_memory"] = visible_fields(memory)
     if withheld:
         logger.info(
             "remote_inference_disclosure purpose=%s policy=%s withheld_memory_entries=%s",
             purpose, policy, withheld,
         )
-    return projected
+    return context if projected == context else projected
 
 
 def disclose_request_context(
@@ -92,10 +101,11 @@ def disclose_request_context(
 ) -> _RequestT:
     """Apply the policy to a cognitive request's ``context`` without re-validating it."""
 
-    context = getattr(request, "context", None)
+    field = "state" if isinstance(request, CognitiveActivationContext) else "context"
+    context = getattr(request, field, None)
     if not isinstance(context, dict):
         return request
     projected = apply_remote_inference_disclosure(context, policy=policy, purpose=purpose)
     if projected is context:
         return request
-    return request.model_copy(update={"context": projected})
+    return request.model_copy(update={field: projected})

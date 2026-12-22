@@ -5,6 +5,23 @@ remains available in Git history.
 
 ## Unreleased
 
+- Reuse unchanged MiniLM batches after Memory edits. Release batches containing
+  retired records and verify incremental vectors and ranking against a full pass.
+
+- Run optional Host Memory encoding off the event loop. Reuse unchanged
+  MiniLM batches per conversation, discard stale work and compare cached
+  retrieval with full scoring in the offline benchmark.
+
+- Add optional local multilingual semantic scoring to keyword Memory retrieval.
+  Recheck eligible rows after inference and compare both paths on frozen queries.
+
+- Accept fresh, source-bound local observations in Context Assembly. Rank working
+  and profile entries together using the incoming words and preserve relevant
+  role matches under pressure. Isolate personal updates and Goal-free recall.
+- Bind profile records and session preferences to a trusted speaker. Filter
+  Memory for all listeners and close duplicate disclosure paths in remote requests.
+  Reject profile overflow without evicting another person's records.
+
 - Add private reviewed transaction export, current Planner/Social Cognition SFT,
   pinned HF model checks, opt-in PEFT training/merge, isolated SGLang evaluation
   and non-regression/rollback instructions. Clean retired-role test examples.

@@ -244,7 +244,19 @@ async def handle_routed_text(
             )
 
         session = await host.get_http_session()
-        context = host.build_context(session_id)
+        conversation = host.conversation_state
+        if getattr(conversation, "memory_encoder", None) is not None:
+            if not await conversation.prepare_memory(
+                current_text=turn_capture.normalized_text,
+                current=lambda: host.conversation_state is conversation,
+            ):
+                host.session_log(session_id, "memory_retrieval_retired: reason=conversation_changed")
+                state = host.sessions.state.get(session_id)
+                if state is not None:
+                    state["llm_done"] = True
+                host.maybe_session_done(session_id)
+                return
+        context = host.build_context(session_id, current_text=turn_capture.normalized_text)
         if residual_semantic_input:
             # The protective receipt is retained before admission. It is this
             # turn's evidence, not a previously accepted dialogue turn.
@@ -290,10 +302,12 @@ async def handle_routed_text(
             recent_terminal_goals=context.get("recent_goal_snapshots") or [],
         )
         context_snapshot = gateway.assemble_context(turn_capture, context)
+        if context_snapshot.context.get("situation") is not None:
+            context["situation"] = context_snapshot.context["situation"]
         if residual_semantic_input:
             # The protective control has already run. Preserve its envelope and
             # admit the unchanged whole utterance to the one semantic authority.
-            turn_envelope = gateway.for_reflex(turn_capture, context=context)
+            turn_envelope = gateway.turn_admission.for_reflex(turn_capture, context_snapshot)
             record_cognitive_gateway_evidence(
                 getattr(host, "cognitive_evidence", None),
                 turn_envelope,

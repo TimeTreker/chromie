@@ -7,18 +7,46 @@ Replace current facts; history remains in Git and [CHANGELOG](CHANGELOG.md).
 
 ## Current snapshot
 
-Use `/home/chromie/.codex/worktrees/merge-all/chromie` on `chromie/merge-all`.
-This merge brings `4911c7d42` into `6a4e48897`. The offline tooling stays
-separate from startup. The generated inventory has 404 keys. Next reconcile
-Memory and run combined verification before advancing main. Retain
-`.chromie/acceptance/main-integration/runtime-offline.log` for the failed
+Resume on `main` in `/home/chromie/github/chromie/.chromie/worktrees/rtx5090-basalt-primary`
+at the latest commit containing this handoff, checkpoint and status.
+The integration checkout `/home/chromie/.codex/worktrees/merge-all/chromie`
+on `chromie/merge-all` combines main `aab37efbe`, SC `f748c99ee`, offline
+tools `4911c7d42` and Memory `81fdfe884`. The other source branches are
+ancestors. All branches are retained. Verification artifacts are local to
+the integration checkout in `.chromie/acceptance/main-integration/`.
+
+Keep online inference, simulator, physical
+audio, hardware, training and deployment paused. RTX 5090 startup uses one
+two-slot Basalt service for all roles. RTX 4090 Laptop keeps SGLang.
+Memory defaults to lexical ranking. No running service was changed.
+
+### Combined verification
+
+The source and test files in `source.sha256` match the staged tree
+`a7d6520c2` tested before updating these three delivery documents.
+`inputs.log` identifies the two parents and original branch tips.
+The original SC runtime supersedes the overlapping main cherry-picks.
+Keep its single-service startup checks. The one deleted file relative to
+the main baseline is the old RTX 5090 SGLang overlay.
+
+| Artifact | Result |
+| --- | --- |
+| `canonical.log`, `final.log` | Passed 177 benchmarks, 4,714 main tests, 1,202 subtests and 20 legacy Agent tests. Six skipped on the Host. The main suite reported 3 warnings. The final review rechecks source identities, policies and documentation. |
+| `decoder.log` | All six skips passed separately without network or GPU in cached image `ab5368ff1306`. Five decoder tests and one tiny random CPU adapter test. Collection emitted 64 unknown asyncio mark warnings and PEFT emitted a vocabulary warning. |
+| `workflow-focused.log`, `workflow-reference/summary.json` | 462 focused tests and 38 subtests passed. All 6,000 frozen workflows met expectations including deliberate rejections. Zero native or external candidate calls and unchanged source. |
+| `focused.log`, `level-a/summary.json` | 72 Memory and offline tool tests passed. Level A passed 45/45. The stale-motion fixture still logs an auxiliary missing `canonical_plan_resolution`. The invalid meaning fixture exercises the authority guard. |
+| `memory-merge.log` | 617 passed, 99 subtests, five decoder skips. The integrated writer retired exactly the affected batch on working and durable corrections and withdrawals. In all four cases a second write failed, filtered history provided no stale cue and the next lookup encoded 16 of 24 inputs. |
+| `replay.log`, `paired.json`, `independent-results.json`, `tiers.json` | On CPU the integrated tree preserved the branch's 672 frozen and 104 independent retrieval results, 36 audience checks and row counts for 200 updates. All projections matched recomputation. On the 88-entry single-store correction the median was 75.01 ms versus 390.34 ms full. This run overlapped local tests. |
+
+`runtime-offline.log` records the failed
 candidate dry run. Artifact validation passed but command building still
 read the deleted RTX 5090 SGLang overlay. No container launched. The offline
 tool now holds that comparison policy independently of Basalt startup.
 `runtime-offline-resolved.log` in the same directory records 62 identical
 arguments on each of two ports compared with the offline branch, plus
 260 passes, 15 subtests, one optional dependency skip and two deprecations.
-The combined gate has not run. Live and hardware checks are paused.
+
+### Earlier Social Cognition results
 
 The following earlier SC results belong to `/home/chromie/github/chromie`.
 The isolated configuration uses Basalt 0.7.1
@@ -127,6 +155,100 @@ The earlier rejected experiment used Gemma 4 12B revision
 `707f0a3b8a3c7ad586ed01e27eafbad8a27dd0f7` and all 28 original budgets.
 The original Agent image was restored and the six test services stopped.
 
+### Retrieval evidence
+
+These CPU comparisons are from the Memory branch at `81fdfe884`.
+Paths below are relative to
+`/home/chromie/.codex/worktrees/context-memory/chromie/.chromie/acceptance/memory-incremental/`.
+The `hybrid` and `memory-performance` directories are its siblings.
+
+The [paired runner](benchmarks/modules/memory_retrieval.py) reopens the
+protected file per reference query. With `--verify-cache` it also keeps one
+async reader per owner and insertion order. It checks every semantic score
+and the entire session projection except the independent conversation ID.
+A score mismatch, missing result or content difference fails the replay.
+
+- `paired.json` and `parity.log` cover 672 pairs on the [frozen dataset](benchmarks/datasets/memory_retrieval.json).
+  The three samples use oldest, shuffled and newest target positions, each
+  with two owners. The roles, matching keys, ranks and metrics agree with
+  `memory-performance/paired.json`. All 36 audience controls passed. With older
+  targets, lexical and hybrid retrieval respectively matched 6/64 and 46/64
+  paraphrases, 64/64 direct cues each and 10/48 unrelated controls each.
+  Shuffled unrelated matches were 10/48 and 12/48. Recency alone is excluded.
+- `independent-warm.py` and `independent-results.json` repeat 104 pairs against
+  the separately frozen `hybrid/independent.json` and local P0 results.
+  Scores and projections agreed. Paraphrase hits remain 2/24 lexical and
+  20/24 hybrid. Neither selector establishes answer support. On questions
+  about absent attributes of related subjects, 12/16 and 14/16 received
+  matches. No answering model was invoked.
+- `isolation.json` covers two concurrent readers and a mixed audience
+  sharing one CPU model and protected profile. Eight corrections or removals
+  yielded 48 scoped projections identical to fresh readers and 24 withheld
+  mixed-audience views. Clearing one account left the other intact.
+- `retention.json` measured 273,408 bytes of retained MiniLM vector data at
+  96 candidates. Twenty changed queries reused all twelve arrays. Each of
+  four edits released only its affected array. Removing the encoder released
+  all arrays. These weak-reference checks exclude model and process memory.
+- `sweep.json` checks 437 changes with a synthetic encoder sensitive to batch
+  neighbours. Full and incremental results agreed for 96 appends, 96 in-place
+  corrections, 150 multi-record changes and 95 tail deletions. The pinned
+  model and 0.50 threshold are unchanged.
+
+#### Updates after warming the cache
+
+The `updates` section of `paired.json` compares asynchronous incremental
+lookup and synchronous full recomputation on identical working entries after
+each change. This experiment uses a single working store sized for the test. The runner alternates timing order. Every cell uses 20 mutations
+with the model already loaded. It checks all retained vectors, semantic
+scores and session projections. Times are milliseconds and exclude writes.
+
+| Initial records | Mutation | Encoded inputs incl. query | Full median | Incremental median | Incremental p95 |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 30 | Correct middle | 16 / 31 | 155.00 | 83.36 | 88.09 |
+| 30 | Append one | 16 / 32 | 157.25 | 81.70 | 95.99 |
+| 30 | Undo append | 15 / 31 | 160.54 | 79.65 | 91.79 |
+| 30 | Drop oldest, append one | 31 / 31 | 148.28 | 153.11 | 164.76 |
+| 88 | Correct middle | 16 / 89 | 416.37 | 76.19 | 81.73 |
+| 88 | Append one | 10 / 90 | 412.57 | 62.04 | 70.78 |
+| 88 | Undo append | 9 / 89 | 406.85 | 57.60 | 66.36 |
+| 88 | Drop oldest, append one | 89 / 89 | 383.83 | 378.77 | 425.26 |
+
+Every one of the 160 comparisons agreed. Dropping the oldest entry changed
+all group boundaries. That path still paid for a full pass. At 88 unchanged
+records the median new-query time was 52.36 ms and the repeated-query median
+was 13.99 ms. All 200 stable and repeated projections matched across sizes
+1, 8, 30, 64 and 88. At one record there is no tail to reuse.
+
+`tiers.py` repeats the comparison at the usual capacity split with a protected
+file enabled. With 64 profile rows followed by 24 working rows, 20 profile
+corrections from a separate writer required 16/89 inputs. Median retrieval
+fell from 409.57 to 104.26 ms. Twenty working-store evictions affected only
+the suffix, requiring 33/89 inputs. Their median fell from 406.02 to 171.28 ms.
+All 40 comparisons agreed on vectors, scores and session content (`tiers.json`).
+
+In `stress.json`, six edits at 88 rows took a median 87.75 ms and six
+changed queries took 45.24 ms. The same probe at P0 recorded 393.08 ms and
+50.44 ms respectively in a separate run. The largest observed callback gap
+in the new 88-row run was 9.72 ms with a 2 ms timer. Profile reads, filtering
+and ranking still run on the owner thread. These synthetic CPU measurements
+include concurrent tests and do not establish voice latency or answer quality.
+
+### Reproduced workflows and repair boundaries
+
+| Input and handoff | First limiting boundary | Current output and evidence |
+| --- | --- | --- |
+| One edit among 88 records → store notification → vector cache → worker → session | The notification erased all cached vectors. The probe encoded 89 rows after a single correction, 90 after append and 89 after undoing that append (`before.log`). | Invalidate all scores, retire changed IDs and regroup eligible rows. The worker receives a plan of matching batches and encodes 16, 10 and 9 inputs respectively (`probe.json`). The first group always includes the query on a miss. |
+| Store snapshot → worker → concurrent correction, expiry or owner reset → context | Authorized inputs can be superseded during the wait. Stale scores must never restore a withdrawn row. | Invalidate locally and recheck both stores before publishing. Rank changed rows lexically. Retire an obsolete conversation or Situation revision before activation. Focused tests cover reloads, user changes, deletion, expiry and supersession. |
+| 96 long entries → CPU worker → 500 ms wait deadline → projection | A synchronous call could delay all other Host work. | `stress.py` observed a 518.4 ms total lookup with 236 timer callbacks, maximum gap 13.85 ms. The result equalled lexical output. The completed worker published nothing. A busy manager admits no second job. |
+| Ordinary text → admission lock → CPU MiniLM → concurrent protective text | Stopping cannot wait for encoding or publish the cancelled turn. | Five local Host trials in `reflex-final.json` finished the cancellation before the 89-input worker returned. Only the protective turn entered history and Gateway evidence. Cancellation dispatch was stubbed. |
+
+### Verification and limits
+
+The Memory branch passed 176 benchmarks, 4,540 main tests, 1,168 subtests
+and 20 legacy tests. Five decoder skips passed separately in a local image.
+The original offline tool evidence is retained in `4911c7d42:HANDOFF.md`.
+Those results do not establish performance of the combined tree.
+
 ## Retained evidence
 
 The nine paired traces and untested repair are under
@@ -223,23 +345,71 @@ All 19 fixed requests have native model outputs. Seven came from the earlier ide
 source-classification run and twelve from its held-out cases. The final Host replay did
 not call the model. It excluded the withdrawn parrot name and protected other speakers.
 The profile oracle passed 16/19. No substantive summary survived its privacy signal.
-The current feature keeps the tested storage improvements and ordinary at-turn write path.
+That revision kept the tested storage improvements and ordinary at-turn write path.
 Its `branch-canonical.log` records 4,433 main tests, 1,046 subtests and 20 legacy checks.
 `concurrent-store.json` records 12 concurrent owner processes and six correctly scoped deletions.
 
 ## Resume and verify
 
-Use the integration checkout. The isolated nine-case launcher is pinned to
-an older source identity. Keep its historical inputs under
+The isolated nine-case launcher is pinned to an older source identity.
+Keep its historical inputs under
 `/home/chromie/github/chromie/.chromie/acceptance/sc-nine-20261221/`.
-Keep all live, simulated and hardware runs paused.
+Use local checks only. The optional CPU replay uses pinned artifacts
+from the Memory checkout. The evidence directories are ignored by Git.
 
 ```bash
 set -e
-cd /home/chromie/.codex/worktrees/merge-all/chromie
+cd /home/chromie/github/chromie/.chromie/worktrees/rtx5090-basalt-primary
+test "$(git branch --show-current)" = main
 git status --short --branch
 git log -3 --oneline
+mkdir -p .chromie/acceptance
+out=$(mktemp -d .chromie/acceptance/main-integration.XXXXXXXX)
 python scripts/check_repository_policies.py
 ./scripts/run_tests.sh
 python scripts/check_docs.py
+python scripts/general_ability_acceptance.py --mode level-a --evidence-dir "$out/level-a"
+python -m scripts.finetuning --help
+python scripts/run_workflow_replay.py --workers 8 --evidence-dir "$out/workflow-reference"
+root=.chromie/acceptance/hybrid
+if ! test -d "$root/minilm"
+then
+  root=/home/chromie/.codex/worktrees/context-memory/chromie/.chromie/acceptance/hybrid
+fi
+PYTHONPATH=.:"$root/cpu-deps" HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 \
+  python -m benchmarks.modules.memory_retrieval --model-dir "$root/minilm" --verify-cache > "$out/replay.json"
+```
+
+For a fresh evaluation environment only, the following commands obtain public
+dependencies. This step needs artifact access. The runtime itself never downloads
+weights or uploads text. The [encoder](orchestrator/runtime/memory_embeddings.py)
+verifies both SHA-256 digests at construction. `model-meta.json` and
+`install.log` retain the original source metadata and local installation.
+
+```bash
+set -e
+root=.chromie/acceptance/hybrid
+mkdir -p "$root/minilm"
+python -m pip install --no-deps --only-binary=:all: --target "$root/cpu-deps" onnxruntime==1.23.2 tokenizers==0.22.2
+url=https://huggingface.co/Xenova/paraphrase-multilingual-MiniLM-L12-v2/resolve/2c4055b12046f11709e9df2c122e59ffbdc2f900
+curl -fsSL "$url/onnx/model_quantized.onnx" -o "$root/minilm/model_quantized.onnx"
+curl -fsSL "$url/tokenizer.json" -o "$root/minilm/tokenizer.json"
+```
+
+To repeat the separate decoder and synthetic adapter checks with the same local image,
+run this from the checkout root. The process has no network, GPU or model server.
+
+```bash
+set -e
+mounts=()
+for path in scripts agent shared orchestrator benchmarks tests config capabilities tts asr
+do
+  mounts+=(-v "$PWD/$path:/source/$path:ro")
+done
+docker run --rm --pull=never --network none --runtime=runc --cap-drop ALL \
+  --security-opt no-new-privileges -e NVIDIA_VISIBLE_DEVICES=void -e CUDA_VISIBLE_DEVICES= \
+  -e PYTHONDONTWRITEBYTECODE=1 -e HF_HUB_OFFLINE=1 -e TRANSFORMERS_OFFLINE=1 \
+  -w /source --entrypoint python3 "${mounts[@]}" ab5368ff1306 \
+  -m pytest -p no:cacheprovider -q -rs \
+  tests/test_social_cognition.py::test_xgrammar_preserves_fresh_ids_after_hexadecimal_prefixes tests/test_finetuning_training.py
 ```

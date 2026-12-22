@@ -323,11 +323,28 @@ Each widening requires explicit stop/recovery proof and operator rollback.
 
 ## Later work
 
-- richer perception and social-attention providers;
-- durable memory with explicit consent, retention, inspection, and deletion;
-- additional local information providers;
-- provider-neutral multi-robot capability composition;
-- publication and signed release artifacts after a release target exists.
+Host Memory supports [hybrid retrieval](docs/MEMORY_EXTRACTION.md#hybrid-retrieval).
+The [offline results](HANDOFF.md#retrieval-evidence) support further evaluation.
+Keep lexical startup and existing delivery gates in force.
+
+1. Test nearby subjects with absent attributes, conflicting facts, cross-language
+   cues and explicit corrections. Measure match, position, fallback and answer
+   support separately. A laptop operating system cannot establish laptop count.
+   Use independent cases for any future threshold comparison. Hold entry and
+   role budgets constant and test multiple insertion orders.
+2. Measure the mix of cold starts, in-place edits, queue evictions, listener
+   changes and concurrent work on the intended Host. [Incremental retrieval](docs/MEMORY_EXTRACTION.md#incremental-vector-reuse)
+   can reuse whole groups after a local edit. Removing the oldest record
+   shifts later boundaries. A stable profile prefix can still be reused. Quantify the resulting
+   timeout rate and interruption delay before any voice rollout. Keep lexical
+   startup and require separate owner approval for wider retention.
+3. Qualify authenticated speaker and complete audience changes on real adapters
+   before deploying [shared conversations](docs/CONVERSATION_STATE.md#shared-conversations).
+   A vehicle provider would also need separate execution permissions, current
+   state checks, cancellation, confirmation and observed effects.
+
+Other later work covers local information providers, provider-neutral multi-robot
+composition and signed release artifacts once a release target exists.
 
 ## Anti-drift review
 

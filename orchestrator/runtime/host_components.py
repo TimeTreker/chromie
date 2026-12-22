@@ -29,6 +29,7 @@ from orchestrator.runtime.interaction_coordinator import (
 )
 from orchestrator.runtime.presentation_compute_lease import PresentationComputeLease
 from orchestrator.runtime.interaction_ledger import InteractionLedger
+from orchestrator.runtime.memory_embeddings import MemoryEncoder
 from orchestrator.runtime.mind import MindManager
 from orchestrator.runtime.session import SessionTracker
 from shared.chromie_runtime.accelerator_telemetry import (
@@ -53,6 +54,7 @@ def build_host_support(
     settings: HostSettingsSnapshot,
     *,
     timing_enabled: bool,
+    memory_encoder: MemoryEncoder | None = None,
 ) -> HostSupportComponents:
     telemetry = settings.telemetry
     accelerator_sampler = AcceleratorTelemetrySampler(
@@ -106,7 +108,7 @@ def build_host_support(
     return HostSupportComponents(
         accelerator_sampler=accelerator_sampler,
         sessions=sessions,
-        conversation_state=ConversationStateManager.from_settings(settings.conversation),
+        conversation_state=ConversationStateManager.from_settings(settings.conversation, memory_encoder=memory_encoder),
         mind=MindManager.from_settings(settings.mind),
         experience=ExperienceManager.from_settings(settings.experience),
         episode_recorder=EpisodeRecorder.from_settings(settings.episode),

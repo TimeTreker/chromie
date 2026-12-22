@@ -5,13 +5,14 @@
 Implemented. The host Orchestrator has bounded `MemoryEntry`, `MemoryStore`,
 `MemoryExtractor`, and `MemoryPromptBuilder` support. `ConversationStateManager`
 exposes `memory_summary` and `extracted_memory`, records typed task/context and
-trusted Runtime outcome memory, and keeps explicitly consent-bound profile Memory
-in protected owner-local storage. Relational Memory extends the same entry with bounded relational
+trusted Runtime outcome memory, and keeps permitted profile facts in protected
+owner-local storage under the [Charter](PROJECT_CHARTER.md) retention rules. Relational Memory extends the same entry with bounded relational
 provenance (`relation`, `subject_refs`, `source_person_refs`, `audience_refs`, and
 `disclosure_scope`) without adding a SocialGraph or relationship-memory service. Prompt
 selection is current-context-conditioned: the latest user turn, open Goal/task context,
 discourse focus, or exact trusted Situation subject refs can activate an older relevant
-entry ahead of unrelated recent entries; recency remains fallback. Privacy-aware entries
+entry ahead of unrelated recent entries. A trusted Host may also supply a local
+sentence encoder for [hybrid retrieval](#hybrid-retrieval). Recency remains the fallback. Privacy-aware entries
 are mechanically filtered before model projection, and unresolved/private social Memory
 fails closed. No `memory` route, separate memory agent, vector database, or retrieval LLM
 owns Memory semantics. Raw transcript and non-projectable retained Memory remain bounded
@@ -142,17 +143,187 @@ not make the user's meaning unresolved. A clear requirement to observe again can
 fulfilled by substituting an older remembered result. Memory never grants execution
 authority, changes accepted meaning or substitutes remembered intent for completed Work.
 
+The Host uses the same selection procedure for ordinary turns and trusted observations.
+
+1. Prune expired records. Filter both bounded stores by the current audience before
+   ranking. A missing, malformed or over-capacity audience (over 16 distinct references)
+   cannot unlock a shared record. The trusted caller must establish completeness.
+2. Rank eligible profile and working entries together once. Exact subject overlap
+   sorts ahead of both lexical and semantic evidence. Within that order use
+   the lexical score plus any qualifying semantic contribution. Ties prefer
+   later input rows. Up to 96 distinct lexical cues are taken in encounter
+   order. The lexical score counts shared terms, adds two per shared key term
+   and adds up to 0.1 for confidence on a lexical or subject match.
+3. Keep at most 12 entries on the standard path. When matches overflow a window of
+   at least three slots, reserve the best match for each represented role, counting
+   a shared match once. Fill remaining slots in rank order, then use recent rows
+   from the combined input when there are too few matches. A selected record still
+   needs to fit the consumer's budget.
+
+### Hybrid retrieval
+
+The default Host uses lexical ranking. A trusted application can supply a
+`LocalMemoryEncoder` to `VoiceAssistant`, `ConversationStateManager`,
+`from_settings` or `for_participants`. Construct it once before accepting turns.
+Do not use network encoders. The optional encoder receives only a bounded
+query and eligible entry text. It cannot write records, grant access, choose
+a Goal or authorize actions. No API field, role prompt or new model decision
+is required.
+
+- Use the pending user text or the last accepted user text for the semantic
+  query. Goal-free opportunities supply their own observation cues and audience.
+  The Host reads identity and Mind directly for that request, avoiding an
+  unrelated full dialogue lookup. Task and discourse cues retain lexical weight.
+- The [local encoder](../orchestrator/runtime/memory_embeddings.py) checks both
+  artifacts before use. The pinned quantized multilingual MiniLM model uses
+  CPU inference in batches of eight, at most 128 tokens per input and
+  attention-mask mean pooling. For cosine similarity at least 0.50 add three
+  times the cosine to the lexical score. The maximum bonus equals the lexical
+  contribution of one exact key token. This score orders existing candidates
+  only. It never establishes the truth or freshness of a remembered fact.
+- Collect both eligible tiers before looking up scores. One conversation
+  manager keeps one set of scores and at most twelve later MiniLM batches in
+  RAM. At 96 eligible rows and 384 dimensions the retained vector data uses
+  at most 273,408 bytes (89 rows of 64-bit values). Digests and Python object
+  overhead are separate. The cache holds no query vector or additional text.
+  Keep these private arrays out of files, logs and model-facing context.
+- Missing or mismatched artifacts fail explicit initialization. Without an
+  encoder, without a cue or without visible entries, skip inference. Above
+  96 eligible entries, on an encoder failure or on a malformed, zero-norm or
+  nonfinite result, log the reason and use the original lexical ranking.
+  Diagnostics omit input text and vectors. Runtime still filters by audience
+  and role and applies the same serialization limits.
+
+#### Incremental vector reuse
+
+An exact score hit requires the same bounded query, encoder, conversation,
+resolved speaker, complete audience and ordered eligible records. Check these
+inputs after pruning and disclosure filtering on every projection. Replacing
+the encoder, changing participant scope or resetting the conversation clears
+all batches. Managers never share cached results. Replace an encoder instance
+when changing the model. Do not mutate it in place.
+
+1. On a store change, invalidate scores and advance the generation so older
+   workers cannot publish. Each corrected, evicted, removed or expired record
+   retires the entire batch containing its ID. During a profile refresh,
+   compare the final entries by ID and content once. Detect external edits
+   and expired entries at the next store read. Each batch owns its array so
+   the cache can release it without retaining the full original matrix.
+2. Regroup the authorized rows in their current order. Only a complete group
+   with the same ordered record digests, including provenance, tier, lifetime
+   and disclosure fields, can be reused. A group can move intact. Insertion
+   or deletion can shift all later boundaries. Drop unmatched groups. Never
+   splice individual rows across groups because quantization and padding
+   depend on the other inputs in the batch.
+3. On a score miss, always keep the query and first seven candidates together.
+   Pack that group and the missing later groups into a single encoder call.
+   Only the final group can be short. Reassemble the original sequence,
+   validate the whole matrix and compute cosine scores before ranking.
+   Only the pinned MiniLM implementation guarantees independent groups.
+   An opaque encoder receives the full sequence on every score miss.
+
+For example, 88 records plus the query occupy twelve batches. Correcting
+record 44 (one-based) requires the eight query-batch inputs and the eight
+inputs in the corrected group. Replacing the oldest row by appending a new
+one shifts all groups and may require all 89 inputs again.
+
+#### Asynchronous lookup
+
+Ordinary ingress runs deterministic controls first. Inside the existing
+admission lock, the Host gathers authorized rows and awaits `prepare_memory`
+before assembling context. A Goal-free Situation uses its own cues and audience
+and rechecks its source revision before activation. The executor receives
+bounded strings, the encoder and the reusable read-only batches. It cannot publish
+Memory. Profile reads, identity checks, score publication and ranking stay on
+the Host thread. No profile lock spans the wait.
+
+One manager permits a single outstanding encoding job. A busy worker, executor
+unavailability or a 500 ms wait timeout restores lexical ordering. The budget
+covers the executor wait. Filtering and projection add time. Task cancellation
+propagates immediately. Native work can finish later and holds the slot until
+completion. Only an active waiter can publish. Reread both stores before
+publication. If rows changed, discard the batch and rank fresh entries lexically
+without retry. Retire a replaced conversation, changed audience or superseded
+observation before handing context to the next role.
+
+Synchronous readers on a running event loop consume an exact prepared hit or
+use lexical ranking. Background diagnostics and re-entry cannot start blocking
+inference. Outside an event loop a synchronous call may encode on a miss.
+
+Using the local dependencies and artifacts in [Handoff](../HANDOFF.md#resume-and-verify),
+this example shows both interfaces for a single-person conversation.
+
+```python
+from pathlib import Path
+from orchestrator.runtime.conversation_state import ConversationStateManager
+from orchestrator.runtime.memory_embeddings import LocalMemoryEncoder
+
+encoder = LocalMemoryEncoder(Path(".chromie/acceptance/hybrid/minilm"))
+state = ConversationStateManager(memory_encoder=encoder)
+state.record_personal_fact(sid="demo", key="seat", text="Seat heating on low")
+active = state.session_memory(current_text="warm the chair")["active_memory"]
+
+
+async def lookup(state, query):
+    if await state.prepare_memory(current_text=query):
+        return state.session_memory(current_text=query)["active_memory"]
+    return None  # The conversation or speaker changed.
+```
+
+[Offline evaluation](../benchmarks/modules/memory_retrieval.py) compares both
+selectors after reopening a protected file per query. It separates target
+matches from recent rows, checks mixed audiences and measures session projection
+time. With `--verify-cache` it also requires identical scores and session
+content from a long-lived asynchronous reader. The update benchmark compares
+the cached vectors with a full pass after middle corrections, appends, tail
+removals and first-row evictions. It counts actual encoder inputs and times
+the projection separately from the store write. See [measured limits](../HANDOFF.md#retrieval-evidence)
+before considering voice deployment.
+
+### Personal record lifetime
+
+Keyed revision requires the same scope, kind, key, relation, disclosure policy,
+subjects, source people and allowed audience. A repeated identifier cannot merge
+provenance across those boundaries. An identified person's existing profile ID
+survives an update. Unresolved speakers cannot write or clear a personal profile.
+
+For an explicit profile update the Host checks the existing current-turn consent
+and retention contract before binding the subject, source and sole permitted
+listener to the [resolved speaker](CONVERSATION_STATE.md#shared-conversations).
+A model cannot supply this binding. The approved volunteered-fact path retains
+its distinct consent basis. Session preferences use the same speaker restriction
+without gaining durability. Apply the audience check to the full profile view,
+the active selection and its text summary. A guest must not recover a preference
+through a second copy.
+
+Schema 1 also contains older unscoped explicit-consent records. They belong to
+`person:primary` only. Bind them in memory on read, retaining their IDs. Persist
+that binding with the next mutation or expiry cleanup. Reject invalid personal
+bindings instead of assigning a record to whoever opened the file.
+
+The working store can evict old entries. The protected file has a shared
+capacity and must never evict one owner to admit another. Under the existing
+file lock, prune expired rows and stage a batch with room for every proposed
+change. If the resulting live record count exceeds capacity, reject the batch,
+retain the previous state and report `profile_capacity_reached`. Corrections
+and consented deletions can still proceed at capacity. Reopening a file above
+a reduced limit fails closed without rewriting it. Restore a sufficient limit
+to inspect the file and apply approved deletions.
+
 `role_memory_context` projects only the already activated, disclosure-filtered
 `session_memory.active_memory.entries`, then applies the entry's cognitive-role projection. UMI
 receives at most four whole meaning-scoped entries within 2,400 characters; GA and both Planner
 depths receive at most eight within 4,800 characters.
-Oversized entries are omitted whole, never cut into invalid JSON. Source IDs, confidence,
+The budget counts the compact JSON array including commas and brackets. Skip an
+oversized entry whole and continue checking later entries. Debug logs report match
+counts, role, selected count, oversize skips and character usage without fact text
+or identifiers. Source IDs, confidence,
 scope, persistence policy, consent and expiry travel with the selected entry; raw stores,
 summary text and verified-tool indexes do not become a second source of facts.
 
 Short/long relevance and volatile/persistent storage are separate axes. Ephemeral Memory
 uses the existing conversation/TTL boundaries. Protected durable profile Memory retains
-its existing explicit-consent, expiry, forget and clear rules. A long-running Goal does
+the existing personal-fact, explicit-consent, expiry, forget and clear rules. A long-running Goal does
 not automatically promote Memory into persistent storage, and using historical Memory
 for UMI does not change UMI's current-turn WHAT authority. No new memory service or
 persistence default is introduced by these projections.
@@ -269,10 +440,12 @@ prompt behavior.
 Exact Situation `subject_refs` now participate in deterministic Memory activation, so a
 Goal-free observation about `person:dad` can surface older public relationship/shared
 experience Memory even when the observation text does not repeat a name. The generic
-Goal-free path deliberately supplies no inferred audience, so audience-gated Memory stays
-hidden until a trusted multi-person presence/identity adapter provides that evidence. Raw
-retained `extracted_memory` is no longer copied into top-level model context; model-facing
-context uses the Memory owner's disclosure-safe projection.
+Goal-free path uses only the new observation's audience. A perception source
+must account for all present people. A candidate, stale observation, partial
+list or conflicting presence cannot unlock restricted items. A valid observation
+can still contribute Situation evidence without granting access. Model context
+uses the Memory owner's filtered projection. The Agent applies the operator's
+[remote disclosure policy](CONFIGURATION.md) before building remote prompts.
 
 Permissive disclosure is not model authority. Ordinary interaction/model `memory_updates`
 may retain structured social Memory, but any attempted `public` or
@@ -282,11 +455,10 @@ a permissive disclosure scope, and that method explicitly assumes a source-speci
 has already established principal/source/audience policy; it does not perform recognition or
 authentication itself. Restrictive `private|unknown` labels may always fail closed.
 
-Relational Memory intentionally **does not enable durable relational/profile retention**. Structured
-relational entries are rejected from the existing owner-profile durable store even when its
-ordinary explicit-consent fields are present, because third-party principal identity,
-privacy, deletion, and consent policy need separate qualification. This is conservative
-retention policy, not a claim that public relationships can never be durable.
+Third-party relationships cannot use the personal profile store. The only
+permitted relation there is the Host-bound `self_fact` for one person with
+identical subject, source and allowed audience. Independent consent, deletion
+and identity evidence for third-party records remain unqualified.
 
 ## Cognitive relationship experience
 
@@ -350,9 +522,8 @@ Memory is interpretive context, not authority.
 - Runtime evidence may update task outcome memory; model speech alone may not.
 - Contradictory new evidence should revise or expire stale memory rather than
   stacking duplicate statements.
-- Structured memory updates with the same `scope`, `kind`, and `key` replace
-  the prior entry, so corrections can update prompt memory without replaying
-  stale facts.
+- Apply corrections only within the [record identity above](#cognitive-projections-and-storage-lifetime).
+  A second person can have an independent preference under the same key.
 - Sensitive or durable memory must remain opt-in until retention, deletion,
   encryption, and review behavior are defined.
 - Reflection may propose experience/calibration from trusted terminal evidence, but

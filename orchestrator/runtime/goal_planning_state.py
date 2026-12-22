@@ -18,7 +18,6 @@ from shared.chromie_contracts.semantic_task import InformationGap
 from orchestrator.runtime import goal_outcome_state
 
 from orchestrator.runtime.conversation_state import _now_ms
-from orchestrator.runtime.memory import person_fact_entry
 from orchestrator.runtime.planner_reentry import retained_responsibility_records
 
 logger = logging.getLogger("chromie.orchestrator.conversation_state")
@@ -941,9 +940,7 @@ def record_memory_updates(state: Any, sid: str | None, memory_updates: list[Any]
         # key replaces it. Without profile Memory it lasts for this conversation.
         key = str(update.get("key") or "")
         if update_type == "personal_fact" and key and str(update.get("text") or "").strip():
-            state._store_explicit_memory_entries([person_fact_entry(
-                person_ref=state.speaker_person_refs[0], key=key, text=str(update["text"]), sid=sid,
-                durable=state._durable_memory.enabled)])
+            state.record_personal_fact(sid=sid, key=key, text=str(update["text"]))
             continue
         if update_type not in {"pending_task", "task_status", "active_task"}:
             continue
