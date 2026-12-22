@@ -5,6 +5,9 @@ remains available in Git history.
 
 ## Unreleased
 
+- Clarify how interaction, planning and recovery share trusted evidence as
+  the world changes. Record review order and remaining qualification gaps.
+
 - Reuse unchanged MiniLM batches after Memory edits. Release batches containing
   retired records and verify incremental vectors and ranking against a full pass.
 

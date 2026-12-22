@@ -2132,29 +2132,26 @@ remains the evidence authority.
 
 ## 5. Continuous cognitive loop
 
-The maintained architecture is a state-driven loop with multiple cognitive
-timescales, not a mandatory module pipeline. Person-authored turns and trusted
-non-turn Situation transitions are different ingress shapes: only the first passes
-through Gateway/UMI as new user meaning; the target non-turn path revises Situation and
-may create a bounded readiness opportunity without fabricating a turn or Goal.
+The loop runs on several timescales. Perception can update while a person
+speaks, a model reasons or a Provider acts. Each admitted, addressed turn
+starts Social Cognition (SC). A trusted observation can change Situation
+without creating a turn, a Goal or any model call. The
+[turn lifecycle](COGNITIVE_TURN_LOOP.md#social-cognition-lifecycle) defines
+when a change can reach a cognitive owner.
 
 ```text
-Admitted User Turn + bounded Session Context
-  -> User Meaning Interpretation (UMI)
-       Responsibility + Goal relation + bounded unresolved meaning
-  -> Social Cognition -> author first Communicative Activity (Planner authors no words)
-       -> one primary truth/provenance result -> validated Activity or silence
-  -> concurrent continuation from the same UMI result
-       |-> Planner -> Activity Plan + communication Needs + input resolution
-       |     |-> ready Capability Activities and still-needed communication Needs for SC
-       |     |-> user-resolvable clarification only when needed
-       |     `-> honest unavailable outcome for what it cannot do now
-       `-> Goal Association -> Goal continuity; trusted code commits Goal identity/version
-  -> bind each Activity to the applicable per-Goal Runtime task-list views
-  -> deterministic validation/authorization/resource scheduling
-  -> trusted execution -> observation/Evidence
-  -> reconcile current Responsibility and each Goal
-  -> close, correct, replan, clarify, reactivate, or continue
+Person -> Gateway -> UMI -> accepted Responsibilities (WHAT)
+                              |-> SC decides on interaction or silence
+                              |-> GA establishes Goal continuity when required
+                              `-> Planner proposes Work and Needs when requested
+
+SC acts and proposed Work -> Host / Runtime checks -> delivery / execution
+                                                               |
+                                                               v
+Trusted observations -> Situation ---+           Work state and Evidence
+Time and provider changes -----------+-------------------------+
+                                     v
+                     affected scope -> eligible cognition or no change
 ```
 
 The loop preserves one semantic authority even when work overlaps in time.
@@ -2181,6 +2178,68 @@ problem-space inventory and the compression discipline that produced Section
 persistent state; future implementation starts from the compressed baseline and
 adds a new owner only when a concrete lifecycle or authority gap proves it
 necessary.
+
+### Decisions when the world changes
+
+An unfinished Goal can outlive a Plan. The Plan depends on the facts that
+made it appropriate. Each attempted action has its own history, even after
+the Plan changes. Keep three questions separate throughout the loop:
+
+1. **What does the person still want?** UMI preserves the request and GA
+   relates new meaning to existing Goals. An offer, its delivery and the
+   person's acceptance are distinct. Bind acceptance to the offer actually
+   delivered and the scope of the admitted reply. A direct request need
+   not pass through an offer.
+2. **What is still appropriate and permitted?** Planner decides the remaining
+   Work. Value Judgment reviews designated effects. Host enforces confirmation
+   and authorization for the exact scope. Soridormi checks the physical
+   target and feasibility. None can supply another owner's missing decision.
+3. **What actually happened?** Runtime correlates Provider results and Host
+   records actual delivery. SC can explain uncertainty. A pending request,
+   a lost response or an interrupted sentence cannot establish completion.
+
+The following proposal applies the existing boundaries across changes. The
+[source and evidence inventory](STATUS.md#component-implementation-and-qualification)
+distinguishes current coverage from the remaining questions.
+
+| Concern | What must survive a change | What must be reconsidered |
+|---|---|---|
+| Continuous interaction | Keep listening and protective control available during reasoning, playback and Work. | Distinguish interruption of speech from cancellation of a task. A new observation alone cannot grant authority to act. |
+| Runtime responsibilities | Keep scheduling, resource exclusion, cancellation and result correlation common across capabilities. | A new skill or backend may change available methods or timing. It cannot add a Runtime decision about user meaning or a second author of speech. |
+| Current world state | Keep the requested outcome and the history of attempted Work. | Recheck the facts the next action depends on. A matching Goal version cannot establish that an object or recipient is still present. Unrelated scene changes alone do not invalidate the Goal. |
+| Governance | Apply the same authorization, disclosure and evidence requirements across models and Providers. | Check the actual destination and permitted audience. A model change cannot widen access, transfer consent or turn a successful call into proof of an outcome. |
+| Context | Give each role the source, obligations, restrictions and evidence needed for its own decision. | Reuse a bounded view only while its sources and disclosure scope still hold. Reconstruct it after a correction, withdrawal or audience change. Omitted context cannot establish that a fact is false. |
+| Recovery | Retain only the unfinished responsibility and history its owners permit. | Refresh volatile state and distinguish a known outcome from an uncertain effect before deciding what remains. A restored Goal or available capability cannot authorize replay. |
+
+The point at which a change arrives matters. Before dispatch, an invalid
+precondition holds the affected action. During execution, cancellation or
+replacement must account for Work already in progress and preserve the
+Provider's stop and safety obligations. After execution, an obsolete
+announcement can be suppressed while the actual result still counts.
+Independent authorized Work keeps its own lifecycle throughout.
+
+Consider a request to bring **a particular cup**. A new question can interrupt
+speech while authorized retrieval continues. If the cup moves, Soridormi
+can resolve the same object again within the request. If its identity is
+uncertain, substituting another cup would change the request. If the person
+changes the recipient, the old permission cannot simply follow the new plan.
+If contact is lost during handover, checking that the provider is available
+again cannot tell Chromie whether it handed over the cup. Until the result
+is established, withhold a duplicate handover and any completion claim.
+Each variation changes one condition in the same episode.
+
+This design uses [existing perception and target ownership](RESOURCE_ACQUISITION_AND_DELIVERY.md#perception-before-and-during-planning)
+and the [existing privacy and durability rules](CONVERSATION_STATE.md#privacy-and-durability).
+It grants no new retention, continuous model access, unattended execution
+or automatic resumption. See the [review order](../ROADMAP.md#architecture-review-order).
+
+The design borrows continuous observation from [Skydive](https://openai.com/index/meet-skydive/),
+limited execution responsibilities from [Orca Harness](https://orcapods.ai/blog/inside-the-agent-harness),
+and independent policy enforcement from [Orca Agent Engine](https://docs.runorca.ai/agent-engine/get-started/architecture).
+[Orca's scoped observations](https://orca.dev/docs/cli/computer-use) illustrate
+bounded context. NOCA illustrates [action validity](https://docs.nvidia.com/noca/docs/how-it-works/controllers/computer)
+and [recovery under uncertainty](https://docs.nvidia.com/noca/docs/how-it-works/agent/state-and-recovery).
+For Chromie, a partial utterance can interrupt speech but cannot authorize movement.
 
 ### 5.1 Model-facing Goal Association boundary
 

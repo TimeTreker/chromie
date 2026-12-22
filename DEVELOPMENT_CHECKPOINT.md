@@ -257,5 +257,9 @@ Follow the [evidence](HANDOFF.md#retained-evidence),
 
 Ordered next work and blockers: [STATUS — Current open work](docs/STATUS.md#current-open-work).
 
+The [continuous loop review](ROADMAP.md#architecture-review-order) is design
+only. Review the proposed boundaries before implementation. The active Issue,
+semantic owners, pause and qualification order are unchanged.
+
 Claim boundary: no qualified cohort, no physical evidence and no release. Do not
 claim a native semantic pass or behavioral improvement beyond the judged runs.

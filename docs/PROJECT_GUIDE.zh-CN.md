@@ -112,13 +112,17 @@ provenance，以及 grounded external information 与 weather 两个方法包。
 
 ## 开发主线
 
-- **当前架构基线**：同一轮被接纳的含义（UMI 的 Responsibility / WHAT）同时进入
-  Social Cognition、Goal Association 与 Planner：SC 决定是否、何时、如何交流；
-  GA 唯一拥有 canonical Goal continuity；唯一的 Planner 负责 HOW 与 Work
-  （先声明 ability_needs，必要时检索能力库后再规划一次）；
-  Value Judgment 审查列入审查清单的效果；Trusted Capability Runtime 与 Provider
-  执行并产生 Evidence，Evidence 再回流到 Planner 与 SC。UMI 的快速/深度两档只有
-  认知深度差异，均不得写回复文本、创建 Work/Activity 或选择 Capability。
+- **当前架构基线**：每轮被接纳且面向 Chromie 的话语都唤起 SC，由它决定是否、
+  何时以及如何交流。GA 与 Planner 按需参与，可与 SC 并行。UMI 保留用户的完整意思，
+  GA 决定目标关系，Planner 按需查阅能力契约并负责工作规划。价值判断审查指定的
+  行动，Host 核验授权，Runtime 与 Provider 执行。经核实的结果可以再次触发认知。
+- **架构评审**：感知可以持续更新，认知按需参与。计划失效时，用户的目标仍可能有效，
+  已经发生的动作也不会随计划改变。以取指定的杯子为例，杯子移动后可以重新定位，
+  换了接收人就要重新核对授权，交接时断线则要先查清杯子是否已经交出。上下文按角色
+  和听众取用，运行时负责共用的执行与保护机制，换模型也不能扩大权限。详见
+  [设计边界](GOAL_DRIVEN_COGNITIVE_ARCHITECTURE.md#decisions-when-the-world-changes)、
+  [现状与缺口](STATUS.md#component-implementation-and-qualification)及
+  [评审顺序](../ROADMAP.md#architecture-review-order)。评审通过前不启动这轮实现。
 - **下一阶段设计**：Epistemic Qualification 只负责“证据是否足以建立某个事实”，
   Forward Adaptation 只允许有界的未来认知上下文；二者都不是新的 owner。在线
   Reflection 不得修改共享认知深度策略、Stable Mind、全局 prompt/model、授权或

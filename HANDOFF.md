@@ -7,7 +7,11 @@ Replace current facts; history remains in Git and [CHANGELOG](CHANGELOG.md).
 
 ## Current snapshot
 
-Resume on `main` in `/home/chromie/github/chromie/.chromie/worktrees/rtx5090-basalt-primary`
+The [architecture review](ROADMAP.md#architecture-review-order) compares the
+integrated source at `ce91406a0` with the proposed design. It changes no
+runtime or profile. The verification records below refer to that integration.
+
+Resume operational work on `main` in `/home/chromie/github/chromie/.chromie/worktrees/rtx5090-basalt-primary`
 at the latest commit containing this handoff, checkpoint and status.
 The integration checkout `/home/chromie/.codex/worktrees/merge-all/chromie`
 on `chromie/merge-all` combines main `aab37efbe`, SC `f748c99ee`, offline

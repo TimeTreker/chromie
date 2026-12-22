@@ -97,6 +97,43 @@ Across all lines: `use less to solve more`; fix the earliest wrong boundary; do
 not add a `SpeechManager`, Response Composer, recovery brain, compatibility
 semantic path, or a second WorkDAG semantic owner.
 
+## Architecture review order
+
+Use the [continuous loop](docs/GOAL_DRIVEN_COGNITIVE_ARCHITECTURE.md#decisions-when-the-world-changes)
+to review the priorities above. The order below describes dependencies
+between design decisions. It opens no parallel delivery line. The
+[active Issue](DEVELOPMENT_CHECKPOINT.md#active-issue--everyday-live-cohort-root-cause-repairs)
+and the [evidence sequence](#social-cognition-migration) stay in force.
+Review these decisions before implementation. During the current constraint,
+only demonstrated blockers within the existing scope can enter delivery.
+
+1. **Establish when to act.** Separate an offer, an authorized request, a
+   currently valid target and a verified effect. Pair premature action and
+   omitted authorized action (57 and 36) with direct request, refusal and
+   withdrawal. Change the intended recipient or target, then change an
+   unrelated object as a control. Require the right action or hold, value
+   review where required, and a truthful account of the result.
+2. **Preserve those decisions as conditions change.** Review continuous
+   interaction and context selection together. Equivalent views must
+   preserve obligations. Corrections and audience changes must remove
+   obsolete or restricted information. Changing inference backends must
+   preserve those limits. Interrupting speech must leave unrelated authorized
+   Work intact. Measure time to useful response and verified outcome
+   separately under contention. No speed gain excuses a missed obligation.
+3. **Bound what can continue across restart.** A surviving responsibility
+   tells us what may still be owed. Only execution history can distinguish a
+   fresh attempt from a possible duplicate. Compare interruption before
+   dispatch, after dispatch with a lost reply, and after verified completion.
+   Preserve terminal evidence within retention policy, reject obsolete
+   permission and withhold repeat effects while the outcome remains unknown.
+
+Keep Runtime responsibilities narrow and governance independent in all
+three reviews. Prefer removing duplicate decisions inside an existing owner.
+Only reopen a boundary for an evidenced failure that the owner cannot
+represent under the [Charter review rules](docs/PROJECT_CHARTER.md#architecture-irreducibility-review).
+Wider retention, new sensing permissions and unattended autonomy remain
+outside this plan.
+
 ## Pluggable Inference Runtime
 
 The owner authorized the inference runtime independently of the everyday delivery line and selected Basalt with Gemma 4 12B for all cognitive roles on the RTX 5090.
