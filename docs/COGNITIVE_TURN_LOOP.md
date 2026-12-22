@@ -42,9 +42,26 @@ exact validated Plan/request; Social Cognition receives the established need and
 authors its words, while Host owns consent and expiry. A planning-input question
 likewise cites the Planner-owned gap; UMI interprets the next admitted user reply.
 For a material change marked by Planner, the hold covers the proposed Work even
-when the provider normally permits immediate execution. GA receives the pending
-question and its exact Goal scope when interpreting the reply. Only a matching
-affirmative decision can consume the token for execution.
+when the provider normally permits immediate execution.
+
+For a spoken confirmation, Host stages a single-use token with the request
+fingerprint and original expiry. Scheduling the question opens no permission.
+Host records delivery only after the question's interaction, speech request,
+confirmation ID, normalized wording and all chunks of the exact playback attempt
+match. A late or repeated receipt cannot transfer permission or extend expiry.
+The admitted reply must match the input and session, belong to the active
+conversation and reach the Gateway after that record and before expiry. For
+voice this time is capture of final ASR text. It does not prove when the
+person began speaking.
+
+Only then does GA receive the pending question and its exact Goal scope.
+After GA returns, Host checks the conversation, token, expiry and request
+fingerprint again. Only a matching affirmative decision can authorize the
+bound requests once. An unverified reply within the pending exchange closes
+it without dispatch. A turn from another conversation or captured before
+staging cannot consume this token. Ordinary SC offers still depend on
+delivered context and a subsequent user decision. A direct request needs
+no prior offer and remains subject to applicable confirmation rules.
 An initial communication result cannot predict an unfinished Planner decision.
 
 Use existing turn, Responsibility, Goal, Plan, request and Activity identities.

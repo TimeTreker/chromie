@@ -364,12 +364,13 @@ is process-local; Soridormi is the cross-process robot authority.
 
 ## Confirmation status
 
-The non-skippable spoken confirmation dialogue is implemented with an
-action-specific prompt, bounded reply matching, request binding, expiry,
-single-use approval, deterministic denial, and operational-interrupt
-passthrough. Confirmation is derived from the provider contract plus backend-neutral
-Host safety rules. Retained
-automatic and supervised approval/denial evidence is still an open evidence gate.
+The [spoken confirmation dialogue](../docs/COGNITIVE_TURN_LOOP.md#social-cognition-lifecycle)
+requires full playback of the exact question before a matching Gateway
+reply can reach Goal Association. Approval is single use, time limited
+and bound to the unchanged requests. Denial and operational interrupts
+remain fail closed. The provider contract and backend-neutral Host safety
+rules determine when confirmation is required. Offline checks cover playback
+and reply ordering. End-to-end and supervised evidence remains open.
 One pending token may cover multiple requests. A motion stop revokes that whole
 token if any confirmed request is motion-bound or cannot be safely classified;
 this conservative widening can also revoke unrelated unused approvals and is

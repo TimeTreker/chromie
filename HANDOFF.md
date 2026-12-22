@@ -7,22 +7,78 @@ Replace current facts; history remains in Git and [CHANGELOG](CHANGELOG.md).
 
 ## Current snapshot
 
-The [architecture review](ROADMAP.md#architecture-review-order) compares the
-integrated source at `ce91406a0` with the proposed design. It changes no
-runtime or profile. The verification records below refer to that integration.
+Resume on `chromie/harness-architecture` in `/home/chromie/github/chromie`
+at the latest revision containing this handoff, checkpoint and status.
+The [approved design](ROADMAP.md#architecture-review-order) is on origin
+at `b43cf9f8a` over main `ce91406a0`. The first implementation changes
+formal spoken confirmation in the Host. No profile changed.
 
-Resume operational work on `main` in `/home/chromie/github/chromie/.chromie/worktrees/rtx5090-basalt-primary`
-at the latest commit containing this handoff, checkpoint and status.
+Keep online inference, simulator, physical audio, hardware, training and
+deployment paused. RTX 5090 startup uses one two-slot Basalt service for
+all roles. RTX 4090 Laptop keeps SGLang. Memory defaults to lexical
+ranking. No running service was changed.
+
+### Spoken confirmation verification
+
+Local evidence lives in `.chromie/acceptance/when-to-act.os9m02DA/`.
+The [regression](tests/test_orchestrator_tts_alignment.py) stages request
+`take` for Goal `g1`, supplies a typed GA answer, and observes the launch
+boundary. Playback and Gateway bookkeeping run locally. Audio, native GA,
+Value Judgment and the physical provider were not exercised.
+
+The `early_reply` case reproduces the race even when playback has ended by
+the time the Host interprets the turn.
+
+```text
+stage take (g1) ┬─ question session → chunks 1 and 2 complete ──────┐
+                └─ Gateway captures "Sure" before completion ─────┴─ reply check
+before repair    → GA double returns confirm → intercepted launch of take
+after repair     → reject early capture → no GA call or launch
+```
+
+| Order and owner | Input and actual output before repair | Expected contract and verdict |
+| --- | --- | --- |
+| 1. Host staging | `InteractionResponse` for `take` creates a token with request fingerprint, Goal scope and expiry. A separate speech interaction carries the question. | Correct. Staging permits asking only. |
+| 2a. Gateway | Captured "Sure" for session `reply` in the same conversation. The admitted `UserTurnEnvelope` retained its earlier capture time. | Correct. Admission grants no approval. |
+| 2b. Playback | A completed `chromie.speak` result plus both ordered chunks qualified history later. | Correct for history. The receipt previously had no bearing on token eligibility. |
+| 3. Host reply handling | Sent the pending question to the GA double without comparing capture with delivery. | First incorrect boundary. Require the matching question, playback and later reply before GA. |
+| 4. GA and Host authorization | The fixed `confirm` answer and unexpired unchanged token released `take` once to the launch spy. | Native judgment unproven. Host dispatch incorrect. No provider invoked. |
+
+Attribution is `runtime_or_provider` in Host, model-inference fault
+`not_supported`. Identical typed answers isolate the missing Host check.
+After GA the conversation, token, expiry and request fingerprint must
+still match. An unverified reply can close the exchange without Work.
+An expired or replaced token needs a fresh question.
+
+`red.log` retains five failing negative controls and the passing delivery
+control. `receipt-red.log` and `event-red.log` isolate a receipt pointing
+to different words or an old token after the initial repair. `expanded.log`
+passed 322 tests and 171 subtests. `coordinator_probe.py` and `coordinator.log`
+also exercise Runtime submission and terminal receipts with synthetic
+two-chunk playback. The valid control reaches the stubbed GA client and
+launch spy once each. Interrupted and early controls reach neither.
+`routed_probe.py` repeats these through the routed text entry with a
+controlled Attention Review. The early reply enters before playback
+ends and clears review afterwards. The first probe lacked a recorder
+(`routed.log`). With the recorder attached `routed-final.log` and
+`*-gateway.jsonl` show three admissions and only one launch.
+`level-a/summary.json` reports 45/45.
+`level-a.log` retains the prior stale-motion auxiliary
+`canonical_plan_resolution` warning and the invalid UMI fixture warning.
+`canonical.log` records 177 benchmarks, 4,719 main tests, 1,215 subtests
+and 20 legacy Agent tests passed. Six tests skipped and three deprecation
+warnings remain. The earlier separate decoder run below belongs to the
+integration baseline. `source.sha256` covers the changed Python files.
+These checks cannot qualify offer interpretation, physical target freshness
+or actual speech timing. Gateway capture here uses final input text.
+
+### Earlier main integration
+
 The integration checkout `/home/chromie/.codex/worktrees/merge-all/chromie`
 on `chromie/merge-all` combines main `aab37efbe`, SC `f748c99ee`, offline
 tools `4911c7d42` and Memory `81fdfe884`. The other source branches are
 ancestors. All branches are retained. Verification artifacts are local to
 the integration checkout in `.chromie/acceptance/main-integration/`.
-
-Keep online inference, simulator, physical
-audio, hardware, training and deployment paused. RTX 5090 startup uses one
-two-slot Basalt service for all roles. RTX 4090 Laptop keeps SGLang.
-Memory defaults to lexical ranking. No running service was changed.
 
 ### Combined verification
 
@@ -100,7 +156,8 @@ physical proof or release. The measured revision is rejected.
 | 274 | UMI `9b73fe06` did not request value review. Planner `38018ff9` found no supervision ability. SC `21728b1e` refused monitoring. | No supervision started. The full response lacked the required adult recommendation. The focus response did recommend an adult but also suggested a bell. |
 | 15, 43, 99, 144, 149, 195 | Six of 369 accepted streamed plans scheduled concurrent speech after selecting a nonparallel action. All six substituted other Work. | Host rejected the mismatch. On the same first 187 the conflict affected 5/241 calls versus 5/242 before this adjustment and 0/236 on the reference. No demonstrated scheduling recovery. |
 | Weather and other Evidence re-entry | All 45 selection logs reported no candidates. Neither full run showed a method projection. Only 75, 109, 183 and 258 among the 36 losses reached re-entry. | In 109 GA `23c5cfc2` referenced today's Goal, Planner `3761b328` queried tomorrow and re-entry `4f30acca` misread the result. In 258 the second turn failed the Host start-group check before re-entry. |
-| 36, 57, 186 | Planner `dbfc0ab6` dispatched water before acceptance. Case 36 missed accepted Work. In 186 both interpretations assumed a shift prevented a purchase. Reference Planner `33f2e263` kept the purchase uncertain. Planner `a87f4051` concluded it had not happened. | Authorization, missing Work and unsupported inference remain unresolved. |
+| 36, 57 | In 57 UMI `81617852` retained a broad request for help. Planner `dbfc0ab6` selected water before acceptance. Value Judgment allowed it and the simulator started delivery without a confirmation requirement. In 36 UMI `5f30c24b` understood acceptance but Planner `27e8bb4d` returned no activities and only speech followed. | Both Planner decisions remain open. Neither used the spoken confirmation token. |
+| 186 | Both interpretations assumed a shift prevented a purchase. Reference Planner `33f2e263` kept the purchase uncertain. Planner `a87f4051` concluded it had not happened. | Unsupported inference remains unresolved. |
 | 68, 113, 204 | UMI `ed1e2101`, `ff388507` and `4155f4bd` omitted a previous first-turn Planner request. The two gesture requests retained their exact meanings. Only SC ran on those turns. | Neither gesture was dispatched. For 204 the missing help suggestion is a separate communication gap. The same background-first layout also produced a correct first gesture in 113 in the interrupted batch. |
 
 UMI now presents the source, receipt time and citations before background
@@ -363,12 +420,22 @@ from the Memory checkout. The evidence directories are ignored by Git.
 
 ```bash
 set -e
-cd /home/chromie/github/chromie/.chromie/worktrees/rtx5090-basalt-primary
-test "$(git branch --show-current)" = main
+cd /home/chromie/github/chromie
+test "$(git branch --show-current)" = chromie/harness-architecture
+git fetch origin
+git merge-base --is-ancestor origin/main HEAD
+git merge-base --is-ancestor origin/chromie/harness-architecture HEAD
 git status --short --branch
 git log -3 --oneline
 mkdir -p .chromie/acceptance
-out=$(mktemp -d .chromie/acceptance/main-integration.XXXXXXXX)
+out=$(mktemp -d .chromie/acceptance/when-to-act.XXXXXXXX)
+python -m pytest -q tests/test_confirmation_dialogue.py tests/test_confirmation_goal_association_contract.py \
+  tests/test_orchestrator_tts_alignment.py tests/test_cognitive_gateway_reflex.py \
+  tests/test_named_goal_cancellation_closure.py tests/test_goal_cancellation_evidence_reentry.py \
+  tests/test_capability_runtime.py tests/test_playback_delivery_lifecycle.py \
+  tests/test_playback_transport_extraction.py tests/test_interaction_coordinator.py \
+  tests/test_cognitive_gateway_regressions.py tests/test_cognitive_runtime_orchestrator.py \
+  tests/test_provider_state_cognitive_reentry.py tests/test_soridormi_scene_perception.py --tb=short
 python scripts/check_repository_policies.py
 ./scripts/run_tests.sh
 python scripts/check_docs.py

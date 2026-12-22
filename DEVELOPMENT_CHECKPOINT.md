@@ -257,9 +257,18 @@ Follow the [evidence](HANDOFF.md#retained-evidence),
 
 Ordered next work and blockers: [STATUS — Current open work](docs/STATUS.md#current-open-work).
 
-The [continuous loop review](ROADMAP.md#architecture-review-order) is design
-only. Review the proposed boundaries before implementation. The active Issue,
-semantic owners, pause and qualification order are unchanged.
+The owner approved the [continuous loop order](ROADMAP.md#architecture-review-order).
+The first repair covers formal spoken confirmation. Host previously allowed
+a pending question into GA before delivery was proven. It now requires a
+matching, fully played question followed by an admitted reply in the same
+conversation. The original expiry and single-use request binding survive
+asynchronous delivery and GA resolution. See [local evidence](HANDOFF.md#current-snapshot).
+
+Keep ordinary offers and direct requests separate. Cases 57 and 36 never
+entered this confirmation path. Retain both alongside direct request,
+refusal, withdrawal, changed target and unrelated scene controls. Request
+identity alone cannot prove a physical target is still valid. Keep the
+active Issue, semantic owners, live pause and qualification order in force.
 
 Claim boundary: no qualified cohort, no physical evidence and no release. Do not
 claim a native semantic pass or behavioral improvement beyond the judged runs.

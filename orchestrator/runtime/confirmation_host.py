@@ -25,6 +25,7 @@ from shared.chromie_contracts.interaction import (
 )
 from shared.chromie_contracts.user_turn import (
     UserTurnEnvelope,
+    normalize_turn_text,
 )
 
 
@@ -71,6 +72,8 @@ async def stage_interaction_confirmation(
         pending.prompt,
         style="confirm",
     )
+    # Carry the token through chromie.speak to the actual playback attempt.
+    prompt_response.speech[0].metadata["confirmation_id"] = pending.confirmation_id
     prompt_response = prompt_response.model_copy(
         deep=True,
         update={
@@ -133,11 +136,34 @@ async def handle_confirmation_reply(
     pending = host.confirmation_dialogue.pending
     if pending is None:
         return False
-    meaning = await host._resolve_pending_confirmation_meaning(
-        user_text,
-        session_id=session_id,
-        pending=pending,
-    )
+    # Gateway admission can finish after playback or even after a different
+    # question was staged. Use capture time, never the later model reply.
+    if turn_envelope is not None and (
+        turn_envelope.conversation_id != pending.conversation_id
+        or turn_envelope.received_at.timestamp() < pending.created_at
+    ):
+        return False
+    meaning: ConfirmationReplyMeaning = "ambiguous"
+    if (
+        turn_envelope is not None
+        and turn_envelope.admission in {"admit", "reflex_and_admit"}
+        and turn_envelope.session_id == session_id
+        and turn_envelope.normalized_input.text == normalize_turn_text(user_text)
+        and pending.conversation_id == host.conversation_state.conversation_id
+        and pending.prompt_delivered_at is not None
+        and pending.prompt_delivered_at < turn_envelope.received_at.timestamp() < pending.expires_at
+        and host.confirmation_dialogue.remaining_ttl_s(pending) > 0
+    ):
+        meaning = await host._resolve_pending_confirmation_meaning(
+            user_text, session_id=session_id, pending=pending,
+        )
+        if host.conversation_state.conversation_id != pending.conversation_id:
+            meaning = "ambiguous"
+    else:
+        host.session_log(
+            session_id, "confirmation_reply_unbound: confirmation_id=%s prompt_delivered=%s",
+            pending.confirmation_id, pending.prompt_delivered_at is not None,
+        )
     resolution = host.confirmation_dialogue.resolve(
         meaning,
         expected_confirmation_id=pending.confirmation_id,

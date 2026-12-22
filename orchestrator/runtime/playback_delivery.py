@@ -135,6 +135,7 @@ class PlaybackDeliveryLifecycle:
         situation_signature: str = "",
         subject_refs: list[str] | None = None,
         origin_session_id: str | None = None,
+        confirmation_id: str | None = None,
     ) -> dict[str, Any] | None:
         sid = str(origin_session_id or session_id or "").strip()
         text = str(normalized_text or "").strip()
@@ -205,6 +206,9 @@ class PlaybackDeliveryLifecycle:
                 "stage": str(stage or ""),
                 "turn_id": normalized_turn_id,
             }
+        # Reissuing even the same question requires its own playback evidence.
+        if confirmation_id:
+            event_identity["confirmation_id"] = confirmation_id
         event_seed = json.dumps(
             event_identity,
             ensure_ascii=False,
@@ -244,6 +248,7 @@ class PlaybackDeliveryLifecycle:
         if existing is None:
             event = {
                 "event_id": event_id,
+                **({"confirmation_id": confirmation_id} if confirmation_id else {}),
                 "delivery_attempt_id": delivery_attempt_id,
                 "delivery_attempts": [attempt],
                 "session_id": sid,
@@ -421,12 +426,17 @@ class PlaybackDeliveryLifecycle:
 
     async def wait_for_speech_completion(
         self, session_id: str | None, scheduled: dict[str, Any], *, timeout_s: float = 30.0,
+        confirmation_id: str | None = None, expected_text: str | None = None,
     ) -> bool:
         """Wait for the exact attempt, allowing each ordered chunk time to finish."""
         events = self.turn_speech_events.get(str(session_id or ""), [])
         event = next((item for item in reversed(events)
             if item.get("event_id") == scheduled.get("speech_event_id")), None)
         if event is None:
+            return False
+        if confirmation_id and (
+            event.get("confirmation_id") != confirmation_id or event.get("text") != expected_text
+        ):
             return False
         generation = scheduled.get("generation")
         orders = scheduled.get("orders")

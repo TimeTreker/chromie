@@ -4,7 +4,7 @@ import hashlib
 import json
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Literal
 from uuid import uuid4
 
@@ -34,6 +34,7 @@ class PendingConfirmation:
     expires_at: float
     origin_session_id: str | None
     conversation_id: str | None
+    prompt_delivered_at: float | None = None
 
 
 @dataclass(frozen=True)
@@ -156,6 +157,25 @@ class ConfirmationDialogue:
         self._pending = None
         return pending
 
+    def record_prompt_delivery(
+        self, *, confirmation_id: str, session_id: str | None, prompt: str,
+    ) -> bool:
+        """Bind completed playback to the staged question without renewing its TTL."""
+        pending = self._pending
+        if (
+            pending is None
+            or pending.confirmation_id != confirmation_id
+            or pending.origin_session_id != session_id
+            or " ".join(pending.prompt.split()) != prompt
+        ):
+            return False
+        now = self._clock()
+        if not pending.created_at <= now < pending.expires_at:
+            return False
+        if pending.prompt_delivered_at is None:
+            self._pending = replace(pending, prompt_delivered_at=now)
+        return True
+
     def resolve(
         self,
         meaning: ConfirmationReplyMeaning,
@@ -187,6 +207,8 @@ class ConfirmationDialogue:
         ) != pending.fingerprint:
             return self._resolution(pending, "ambiguous")
         if meaning == "confirm":
+            if pending.prompt_delivered_at is None:
+                return self._resolution(pending, "ambiguous")
             return self._resolution(
                 pending,
                 "approved",

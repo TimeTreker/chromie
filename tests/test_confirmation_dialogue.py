@@ -98,6 +98,9 @@ class ConfirmationDialogueTests(unittest.TestCase):
             conversation_id="conversation-1",
         )
 
+        self.assertTrue(dialogue.record_prompt_delivery(
+            confirmation_id=pending.confirmation_id, session_id="sid-1", prompt=pending.prompt,
+        ))
         resolution = dialogue.resolve("confirm")
         replay = dialogue.resolve("confirm")
 
@@ -171,9 +174,73 @@ class ConfirmationDialogueTests(unittest.TestCase):
             origin_session_id="sid-2",
             conversation_id="conversation-1",
         )
+        self.assertTrue(dialogue.record_prompt_delivery(
+            confirmation_id=pending.confirmation_id, session_id="sid-2", prompt=pending.prompt,
+        ))
         pending.response.capabilities[0].args["count"] = 3
 
         self.assertEqual(dialogue.resolve("confirm").decision, "ambiguous")
+
+    def test_playback_never_renews_the_approval_window(self) -> None:
+        now = [100.0]
+        dialogue = ConfirmationDialogue(ttl_s=5, clock=lambda: now[0])
+        pending = dialogue.begin(
+            _response(), confirmed_request_ids={"nod-1"}, origin_session_id="question",
+            conversation_id="conversation",
+        )
+        for instant in (102.0, 104.0, 105.0):
+            now[0] = instant
+            recorded = dialogue.record_prompt_delivery(
+                confirmation_id=pending.confirmation_id, session_id="question", prompt=pending.prompt,
+            )
+            self.assertEqual(recorded, instant < 105.0)
+            self.assertEqual(dialogue.pending.prompt_delivered_at, 102.0)
+            self.assertEqual(dialogue.pending.expires_at, 105.0)
+        self.assertEqual(dialogue.resolve("confirm").decision, "expired")
+
+    def test_approval_binds_recipient_but_not_unrelated_observations(self) -> None:
+        for change_recipient in (True, False):
+            with self.subTest(change_recipient=change_recipient):
+                dialogue = ConfirmationDialogue(clock=lambda: 100.0)
+                pending = dialogue.begin(
+                    InteractionResponse(
+                        capabilities=[{
+                            "request_id": "take", "capability_id": "soridormi.acquire_and_deliver_resource",
+                            "requires_confirmation": True, "args": {"recipient": "A"},
+                        }],
+                        metadata={"confirmation_prompt": "Deliver to A?"},
+                    ),
+                    confirmed_request_ids={"take"}, origin_session_id="question", conversation_id="owner",
+                )
+                self.assertTrue(dialogue.record_prompt_delivery(
+                    confirmation_id=pending.confirmation_id, session_id="question", prompt=pending.prompt,
+                ))
+                pending.response.metadata["unrelated_observation"] = "chair moved"
+                if change_recipient:
+                    pending.response.capabilities[0].args["recipient"] = "B"
+                resolution = dialogue.resolve("confirm")
+                self.assertEqual(resolution.decision, "ambiguous" if change_recipient else "approved")
+                self.assertEqual(resolution.response is None, change_recipient)
+
+    def test_unheard_or_mismatched_prompts_never_enable_approval(self) -> None:
+        dialogue = ConfirmationDialogue(clock=lambda: 100.0)
+        pending = dialogue.begin(
+            _response(), confirmed_request_ids={"nod-1"}, origin_session_id="question",
+            conversation_id="conversation",
+        )
+        for token, sid, text in (
+            ("old", "question", pending.prompt),
+            (pending.confirmation_id, "other", pending.prompt),
+            (pending.confirmation_id, "question", "A different question."),
+        ):
+            self.assertFalse(dialogue.record_prompt_delivery(
+                confirmation_id=token, session_id=sid, prompt=text,
+            ))
+        self.assertEqual(dialogue.resolve("confirm").decision, "ambiguous")
+        self.assertFalse(dialogue.record_prompt_delivery(
+            confirmation_id=pending.confirmation_id, session_id="question", prompt=pending.prompt,
+        ))
+        self.assertIsNone(dialogue.pending)
 
     def test_expected_confirmation_id_prevents_cross_request_authorization(self) -> None:
         dialogue = ConfirmationDialogue(clock=lambda: 100.0)

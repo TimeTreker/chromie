@@ -90,6 +90,12 @@ class GoalCancellationEvidenceReentryTests(unittest.TestCase):
         # A revoked token cannot consume a later, independently authorized proposal.
         fresh = dialogue.begin(response, confirmed_request_ids={"request-b"},
             origin_session_id="sid", conversation_id="conversation")
+        self.assertFalse(dialogue.record_prompt_delivery(
+            confirmation_id=pending.confirmation_id, session_id="sid", prompt=pending.prompt,
+        ))
+        self.assertTrue(dialogue.record_prompt_delivery(
+            confirmation_id=fresh.confirmation_id, session_id="sid", prompt=fresh.prompt,
+        ))
         self.assertEqual(dialogue.resolve("confirm", expected_confirmation_id=pending.confirmation_id).decision,
             "not_confirmation")
         self.assertEqual(dialogue.resolve("confirm", expected_confirmation_id=fresh.confirmation_id).decision,

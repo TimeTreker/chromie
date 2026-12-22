@@ -366,6 +366,7 @@ async def schedule_interaction_speech(
                 speech_event = host.playback_delivery.register_turn_speech_event(
                     session_id=session_id,
                     origin_session_id=origin_session_id,
+                    confirmation_id=metadata.get("confirmation_id") if isinstance(metadata, dict) else None,
                     generation=int(scheduled.get("generation") or 0),
                     orders=orders,
                     normalized_text=host.normalize_tts_candidate(text),

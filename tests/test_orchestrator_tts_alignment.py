@@ -24,6 +24,7 @@ from orchestrator.orchestrator import VoiceAssistant
 from tests.voice_assistant_test_support import bare_voice_assistant
 import orchestrator.orchestrator as orchestrator_module
 from orchestrator.runtime.conversation_state import ConversationStateManager
+from orchestrator.runtime.cognitive_gateway import CognitiveGateway
 from orchestrator.runtime.interaction_coordinator import CapabilityInteractionDispatch
 from orchestrator.runtime.host_settings import HostSettingsSnapshot
 from orchestrator.runtime.mind import MindManager
@@ -41,7 +42,131 @@ from orchestrator.runtime import runtime_ready_greeting
 from orchestrator.runtime import tts_text
 
 
+def _admitted_reply(assistant, text, *, sid="reply", conversation=None):
+    gateway = CognitiveGateway()
+    capture = gateway.capture(
+        text, session_id=sid, conversation_id=conversation or assistant.conversation_state.conversation_id,
+    )
+    return gateway.for_direct(capture, source="test", reason="addressed")
+
+
+async def _play_confirmation(
+    assistant, prompt, sid, *, complete=True, interaction_id=None, event_text=None, old_token=False,
+):
+    speech, = prompt.speech
+    playback = assistant.playback_delivery
+    metadata = {**speech.metadata, "session_id": sid}
+    if old_token:
+        metadata["confirmation_id"] = "old"
+    assistant.schedule_tts_text = AsyncMock(return_value={
+        "scheduled": True, "generation": 1, "order": 1, "orders": [1, 2],
+    })
+    assistant.wait_for_playback_start = AsyncMock(return_value=True)
+    receipt = await assistant._schedule_interaction_speech({
+        "text": event_text or speech.text, "metadata": metadata,
+    })
+    for order in (1, 2):
+        key = dict(session_id=sid, generation=1, order=order)
+        playback.update_turn_speech_event_for_playback(**key, started=True, reason="started")
+        playback.complete_turn_speech_order(
+            **key, completed=order == 1 or complete, reason="test_playback",
+        )
+    execution = CapabilityRuntimeResult(
+        interaction_id=interaction_id or prompt.interaction_id, status="completed",
+        results=[CapabilityResult(
+            request_id=speech.id, capability_id="chromie.speak", status="completed",
+            output=receipt,
+        )],
+    )
+    return await cognitive_outcome_host.record_successfully_delivered_speech(
+        assistant, prompt, execution, session_id=sid, log_event="confirmation_playback",
+    )
+
+
 class OrchestratorTtsAlignmentTests(unittest.IsolatedAsyncioTestCase):
+    async def test_confirmation_requires_the_matching_completed_question_before_the_reply(self):
+        for case in (
+            "queued", "interrupted", "wrong_receipt", "different_speech", "old_token", "early_reply",
+            "other_conversation", "other_input", "other_session", "no_envelope", "delivered",
+        ):
+            with self.subTest(case=case):
+                host = bare_voice_assistant()
+                host.session_log = Mock()
+                host.confirmation_dialogue = orchestrator_module.ConfirmationDialogue()
+                host.conversation_state = ConversationStateManager(base_conversation_id="owner")
+                host.interaction_runtime = Mock(confirmation_request_ids=AsyncMock(return_value={"take"}))
+                host._launch_interaction = Mock()
+                host._resolve_pending_confirmation_meaning = AsyncMock(return_value="confirm")
+                work = InteractionResponse(
+                    capabilities=[{
+                        "request_id": "take", "capability_id": "soridormi.acquire_and_deliver_resource",
+                        "requires_confirmation": True, "metadata": {"source_goal_ids": ["g1"]},
+                    }],
+                    metadata={"confirmation_prompt": "Shall I bring that to you?"},
+                )
+                await host._stage_interaction_confirmation(work, "question", language="en-US")
+                prompt = host._launch_interaction.call_args.args[0]
+                host._launch_interaction.reset_mock()
+                early = _admitted_reply(host, "Sure")
+                if case != "queued":
+                    await _play_confirmation(
+                        host, prompt, "question", complete=case != "interrupted",
+                        interaction_id="unrelated" if case == "wrong_receipt" else None,
+                        event_text="Something else." if case == "different_speech" else None,
+                        old_token=case == "old_token",
+                    )
+                reply = _admitted_reply(
+                    host, "Something else" if case == "other_input" else "Sure",
+                    sid="other" if case == "other_session" else "reply",
+                    conversation="other" if case == "other_conversation" else None,
+                )
+                if case == "early_reply":
+                    reply = early
+                elif case == "no_envelope":
+                    reply = None
+                await host._handle_confirmation_reply("Sure", "reply", turn_envelope=reply)
+                if case == "delivered":
+                    host._resolve_pending_confirmation_meaning.assert_awaited_once()
+                    host._launch_interaction.assert_called_once_with(work, "reply", confirmed_request_ids={"take"})
+                    self.assertFalse(await host._handle_confirmation_reply("Sure", "again"))
+                else:
+                    host._launch_interaction.assert_not_called()
+                    host._resolve_pending_confirmation_meaning.assert_not_awaited()
+
+    async def test_confirmation_replaced_during_goal_association_cannot_authorize_either_request(self):
+        host = bare_voice_assistant()
+        host.session_log = Mock()
+        host.confirmation_dialogue = orchestrator_module.ConfirmationDialogue()
+        host.conversation_state = ConversationStateManager(base_conversation_id="owner")
+        host.interaction_runtime = Mock(confirmation_request_ids=AsyncMock(return_value={"take"}))
+        host._launch_interaction = Mock()
+        work = InteractionResponse(
+            capabilities=[{
+                "request_id": "take", "capability_id": "soridormi.acquire_and_deliver_resource",
+                "requires_confirmation": True, "args": {"recipient": "A"},
+            }],
+            metadata={"confirmation_prompt": "Shall I bring it over?"},
+        )
+        await host._stage_interaction_confirmation(work, "question", language="en-US")
+        prompt = host._launch_interaction.call_args.args[0]
+        await _play_confirmation(host, prompt, "question")
+        reply = _admitted_reply(host, "Sure")
+
+        async def replace_question(*args, **kwargs):
+            work.capabilities[0].args["recipient"] = "B"
+            await host._stage_interaction_confirmation(work, "replacement", language="en-US")
+            return "confirm"
+
+        host._launch_interaction.reset_mock()
+        host._resolve_pending_confirmation_meaning = AsyncMock(side_effect=replace_question)
+        await host._handle_confirmation_reply("Sure", "reply", turn_envelope=reply)
+        host._launch_interaction.assert_called_once()
+        replacement = host._launch_interaction.call_args.args[0]
+        pending = host.confirmation_dialogue.pending
+        self.assertEqual(replacement.metadata["confirmation_id"], pending.confirmation_id)
+        self.assertIsNone(pending.prompt_delivered_at)
+        self.assertEqual(pending.response.capabilities[0].args["recipient"], "B")
+
     async def test_dispatch_reset_preserves_current_audio_and_its_release_identity(self) -> None:
         assistant = bare_voice_assistant()
         assistant.sessions = SessionTracker(enabled=False)
@@ -716,9 +841,10 @@ class OrchestratorTtsAlignmentTests(unittest.IsolatedAsyncioTestCase):
             ],
             ["awaiting_confirmation", "awaiting_confirmation"],
         )
-        self.assertTrue(
-            await assistant._handle_confirmation_reply("no", "sid-confirm")
-        )
+        self.assertEqual(await _play_confirmation(assistant, launched[0][0], "sid-confirm"), 1)
+        self.assertTrue(await assistant._handle_confirmation_reply(
+            "no", "reply", turn_envelope=_admitted_reply(assistant, "no"),
+        ))
         self.assertEqual(
             [
                 item["responsibility_status"]
@@ -823,9 +949,10 @@ class OrchestratorTtsAlignmentTests(unittest.IsolatedAsyncioTestCase):
                 language="en-US",
             )
         )
-        self.assertTrue(
-            await assistant._handle_confirmation_reply("yes", "sid-confirm")
-        )
+        self.assertEqual(await _play_confirmation(assistant, launched[0][0], "sid-confirm"), 1)
+        self.assertTrue(await assistant._handle_confirmation_reply(
+            "yes", "reply", turn_envelope=_admitted_reply(assistant, "yes"),
+        ))
 
         self.assertEqual(
             [

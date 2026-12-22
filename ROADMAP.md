@@ -104,8 +104,10 @@ to review the priorities above. The order below describes dependencies
 between design decisions. It opens no parallel delivery line. The
 [active Issue](DEVELOPMENT_CHECKPOINT.md#active-issue--everyday-live-cohort-root-cause-repairs)
 and the [evidence sequence](#social-cognition-migration) stay in force.
-Review these decisions before implementation. During the current constraint,
-only demonstrated blockers within the existing scope can enter delivery.
+The owner approved this order. The first step starts with the reproduced
+[spoken confirmation failure](DEVELOPMENT_CHECKPOINT.md#next-work).
+During the current constraint only demonstrated blockers within the
+existing scope can enter delivery.
 
 1. **Establish when to act.** Separate an offer, an authorized request, a
    currently valid target and a verified effect. Pair premature action and

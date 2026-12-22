@@ -5,6 +5,9 @@ remains available in Git history.
 
 ## Unreleased
 
+- Require completed playback of the exact confirmation question before a
+  later admitted reply can authorize the unchanged requests once.
+
 - Clarify how interaction, planning and recovery share trusted evidence as
   the world changes. Record review order and remaining qualification gaps.
 

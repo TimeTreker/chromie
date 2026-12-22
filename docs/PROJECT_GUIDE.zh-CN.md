@@ -122,7 +122,10 @@ provenance，以及 grounded external information 与 weather 两个方法包。
   和听众取用，运行时负责共用的执行与保护机制，换模型也不能扩大权限。详见
   [设计边界](GOAL_DRIVEN_COGNITIVE_ARCHITECTURE.md#decisions-when-the-world-changes)、
   [现状与缺口](STATUS.md#component-implementation-and-qualification)及
-  [评审顺序](../ROADMAP.md#architecture-review-order)。评审通过前不启动这轮实现。
+  [演进顺序](../ROADMAP.md#architecture-review-order)。
+- **第一阶段**从正式语音确认开始。Host 核实本次问题已完整播放后，才会把同一对话中
+  随后收到的回复交给 GA 判断。批准只适用于原请求一次，播放回执不能延长有效期。
+  这一检查无法判断用户是否已经接受日常对话中的提议，也不能证明实物仍在原处。
 - **下一阶段设计**：Epistemic Qualification 只负责“证据是否足以建立某个事实”，
   Forward Adaptation 只允许有界的未来认知上下文；二者都不是新的 owner。在线
   Reflection 不得修改共享认知深度策略、Stable Mind、全局 prompt/model、授权或

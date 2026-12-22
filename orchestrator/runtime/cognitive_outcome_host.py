@@ -257,6 +257,17 @@ async def record_successfully_delivered_speech(
     context and confirmation resolution.
     """
 
+    confirmation_id = response.metadata.get("confirmation_id") if (
+        response.metadata.get("history_after_successful_delivery") is True
+    ) else None
+    if confirmation_id and (
+        execution.interaction_id != response.interaction_id
+        or execution.status != "completed"
+        or len(response.speech) != 1
+        or len(execution.results) != 1
+    ):
+        host.session_log(session_id, "%s: confirmation_delivery_unverified", log_event)
+        return 0
     results_by_request = {
         result.request_id: result for result in execution.results
     }
@@ -267,7 +278,10 @@ async def record_successfully_delivered_speech(
             continue
         if not isinstance(result.output, dict):
             continue
-        if await host.playback_delivery.wait_for_speech_completion(session_id, result.output):
+        if await host.playback_delivery.wait_for_speech_completion(
+            session_id, result.output, confirmation_id=confirmation_id,
+            expected_text=host.normalize_tts_candidate(speech.text) if confirmation_id else None,
+        ):
             delivered_speech.append(speech)
     if not delivered_speech:
         host.session_log(
@@ -277,6 +291,14 @@ async def record_successfully_delivered_speech(
             execution.status,
         )
         return 0
+    if confirmation_id:
+        bound = host.confirmation_dialogue.record_prompt_delivery(
+            confirmation_id=confirmation_id, session_id=session_id, prompt=delivered_speech[0].text,
+        )
+        host.session_log(
+            session_id, "confirmation_playback_completed: confirmation_id=%s bound=%s",
+            confirmation_id, bound,
+        )
     if any(speech.metadata.get("wording_owner") == "social_cognition" for speech in delivered_speech):
         await host.interaction_runtime.record_social_delivery(response, execution, session_id=session_id)
     delivered_response = response.model_copy(
