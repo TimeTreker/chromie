@@ -11,12 +11,33 @@ Resume on `chromie/harness-architecture` in `/home/chromie/github/chromie`
 at the latest revision containing this handoff, checkpoint and status.
 The [approved design](ROADMAP.md#architecture-review-order) at `b43cf9f8a`
 and formal spoken confirmation at `8b1f9ef3f` are on origin over main
-`ce91406a0`. The local change covers initial Planner Work. No profile changed.
+`ce91406a0`. The initial Planner change is on origin at `b5fd68eb4`.
+The current design review leaves source and runtime profiles unchanged.
 
-Keep online inference, simulator, physical audio, hardware, training and
-deployment paused. RTX 5090 startup uses one two-slot Basalt service for
+The owner resumed native model and isolated simulation tests. Keep
+physical audio, hardware, training and deployment paused.
+RTX 5090 startup uses one two-slot Basalt service for
 all roles. RTX 4090 Laptop keeps SGLang. Memory defaults to lexical
-ranking. No running service was changed.
+ranking.
+
+### Native model and simulator preflight
+
+Evidence is local to `.chromie/acceptance/action-scope-b5fd68eb4.N0SRr1vo/`.
+`manifest.py` verified the same ordered 285 cases and file hashes across
+the frozen comparison and current discovery. `manifest.json` tags 36,
+57 and 20 controls for review. It never filters the run. `runtime.log`
+verifies the configuration, Basalt 0.7.1 and Gemma 4 12B IT FP8 weights.
+Soridormi remains at `a49a87f` with the prior local patch `7425481ff658`.
+The comparison is diagnostic.
+
+`sim-initial.json`, `sim-reset-{1,2}.json` and `sim-end.json` record
+the dedicated MuJoCo scene, two resets and standing safe idle before
+and after. Both services were stopped. The GPU held about 7 GiB free
+against a 14 GB model file. See `check.log` and `gpu-watch.log`.
+The subsequent preflight found 31,483 MiB free and no competing compute
+job (`preflight-resumed.log`). No regression verdict or new debug bundle
+exists. Keep the complete cohort, stop at the first hard integrity
+failure and collect one bundle at the end or stop.
 
 ### Planner decision verification
 
@@ -57,7 +78,7 @@ The 28 frozen proposals include 14 controls and 14 deliberate mismatches.
 in both runs, including the two wrong decisions. `context-comparison.log`
 compares their reconstructed inputs and Schema. Fixed outputs establish
 no improvement in model accuracy. Compare new native decisions on the same
-conditions when authorized. Keep the pause in force.
+conditions when the GPU is available.
 
 The original calls and playback are under
 `.chromie/acceptance/sc-planner-20261220/` in `full-index.json` and
@@ -490,8 +511,17 @@ Its `branch-canonical.log` records 4,433 main tests, 1,046 subtests and 20 legac
 The isolated nine-case launcher is pinned to an older source identity.
 Keep its historical inputs under
 `/home/chromie/github/chromie/.chromie/acceptance/sc-nine-20261221/`.
-Use local checks only. The optional CPU replay uses pinned artifacts
-from the Memory checkout. The evidence directories are ignored by Git.
+The current local launcher checks the source and deployment identities,
+the frozen inputs and available GPU memory. Exit 75 means the GPU is busy.
+The output directory is single-use. The optional CPU replay uses pinned
+artifacts from the Memory checkout. Evidence directories are ignored by Git.
+
+```bash
+cd /home/chromie/github/chromie
+art=.chromie/acceptance/action-scope-b5fd68eb4.N0SRr1vo
+bash "$art/run.sh" check && bash "$art/run.sh" run
+python "$art/assessment.py" aggregate show 1 285
+```
 
 ```bash
 set -e

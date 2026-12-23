@@ -5,6 +5,9 @@ remains available in Git history.
 
 ## Unreleased
 
+- Set the review order for the interaction loop. Trace one outcome through
+  the existing owners before tuning individual behaviors.
+
 - Keep dialogue and assigned outcomes together for the streaming Planner.
   Separate an accepted effect from an open request and from the evidence
   that locates a possible target.

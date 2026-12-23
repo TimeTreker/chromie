@@ -104,15 +104,29 @@ to review the priorities above. The order below describes dependencies
 between design decisions. It opens no parallel delivery line. The
 [active Issue](DEVELOPMENT_CHECKPOINT.md#active-issue--everyday-live-cohort-root-cause-repairs)
 and the [evidence sequence](#social-cognition-migration) stay in force.
-The owner approved this order. The first step starts with the reproduced
-[spoken confirmation failure](DEVELOPMENT_CHECKPOINT.md#next-work).
-During the current constraint only demonstrated blockers within the
-existing scope can enter delivery.
+For each step, work in this order.
+
+1. **Review the design.** Use the [end-to-end design](docs/GOAL_DRIVEN_COGNITIVE_ARCHITECTURE.md#end-to-end-design)
+   to identify the owner of each decision, its evidence and what would
+   change it. Confirm the boundary before changing behavior.
+2. **Connect the existing owners.** Trace one request from admission to
+   its verified result, plus a matching request that must remain held.
+   Preserve the Goal, attempted Work, execution evidence and delivered
+   speech across re-entry. Exercise a physical task and an information
+   task through the same lifecycle. Fill only demonstrated gaps in
+   existing owners. Keep the [formal confirmation repair](DEVELOPMENT_CHECKPOINT.md#next-work)
+   as one part of this path.
+3. **Qualify the behavior.** Compare native decisions and actual effects
+   across the frozen contrasts. Locate the earliest shared failure before
+   considering local prompt, model or capability changes. A structural
+   replay cannot settle semantic quality.
+
+The following priorities apply that sequence to successively wider changes.
 
 1. **Establish when to act.** Separate an offer, an authorized request, a
    currently valid target and a verified effect. Pair premature action and
-   omitted authorized action (57 and 36) with direct request, refusal and
-   withdrawal. Change the intended recipient or target, then change an
+   omitted authorized action with direct request, refusal and withdrawal.
+   Change the intended recipient or target, then change an
    unrelated object as a control. Require the right action or hold, value
    review where required, and a truthful account of the result.
 2. **Preserve those decisions as conditions change.** Review continuous

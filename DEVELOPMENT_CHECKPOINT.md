@@ -173,12 +173,13 @@ Follow the [evidence](HANDOFF.md#retained-evidence),
 - One close-time summary may recover a missed enduring self-fact from the original user
   utterance. Validate this independently, retain provenance and respect withdrawals.
 - Keep complete WHAT-only UMI, Planner HOW/Skills, SC expression and model/budgets/rules.
-  The owner authorized local integration and local verification. Keep training,
-  online inference, simulation, physical audio, hardware and release paused.
+  The owner resumed native model and isolated simulator verification.
+  Keep training, physical audio, hardware and release paused.
 - Pure action demonstrations are functional tests and remain in Smoke; artificial
   compound/ordering probes remain functional Core. Daily scenes need plausible life
   or communication motivation. Do not remove failed cases to raise reported quality.
-- Current keep-going completes diagnosis but waives no hard gate. Next general repairs
+- The earlier keep-going diagnostic waives no hard gate. The new aggregate
+  stops on hard integrity failures. Next general repairs
   follow STATUS in existing owners; global cardinality/meaning/lifecycle changes require
   an explicit concrete amendment. The owner capped this comparison at eight optimization iterations.
 
@@ -246,8 +247,7 @@ Follow the [evidence](HANDOFF.md#retained-evidence),
 - A provider that declared it did not complete and did not move, with a safe-idle final
   state, reported honest Evidence: the acceptance runner judges that case by its expectations
   and keeps collecting (owner decision 2026-10-21). Safety, service, provenance, contract and
-  LLM-integrity failures remain hard gates. The current owner-authorized diagnostic run uses
-  keep-going to retain all cases without treating those failures as passes.
+  LLM-integrity failures remain hard gates.
 - A person beyond the head's turning range is looked at by turning the body first, inside
   Soridormi (owner decision 2026-10-20). A standalone `look_at_person` turns on a walking
   arc at the slowest gait pace, because pure in-place yaw barely turns this gait. It keeps
@@ -276,7 +276,14 @@ structurally admissible. Native decisions for both remain unverified.
 Retain both alongside direct request,
 refusal, withdrawal, changed target and unrelated scene controls. Request
 identity alone cannot prove a physical target is still valid. Keep the
-active Issue, semantic owners, live pause and qualification order in force.
+active Issue, semantic owners and qualification order in force.
+
+Follow the [design and delivery order](ROADMAP.md#architecture-review-order).
+First review dependencies across the full interaction. Next verify the
+existing paths for permitted and held Work from admission through actual
+outcome and communication. Address missing connections in the responsible
+owners before further local model changes. See the
+[isolated preflight](HANDOFF.md#native-model-and-simulator-preflight).
 
 Claim boundary: no qualified cohort, no physical evidence and no release. Do not
 claim a native semantic pass or behavioral improvement beyond the judged runs.

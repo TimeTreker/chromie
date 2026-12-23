@@ -2198,9 +2198,43 @@ the Plan changes. Keep three questions separate throughout the loop:
    records actual delivery. SC can explain uncertainty. A pending request,
    a lost response or an interrupted sentence cannot establish completion.
 
-The following proposal applies the existing boundaries across changes. The
-[source and evidence inventory](STATUS.md#component-implementation-and-qualification)
-distinguishes current coverage from the remaining questions.
+#### End-to-end design
+
+Use one request to connect the existing owners. The unit of review is
+the outcome across turns, including the decision to hold. A single turn
+can advance several outcomes independently.
+
+```text
+admitted input + relevant delivered dialogue, Memory and Situation
+    → UMI preserves the requested outcome and unresolved meaning
+        ├─ GA binds the Goal and its current scope ───────┐
+        ├─ Planner proposes Work or explains a gap ─────┴→ ready for review
+        └─ SC decides interaction → playback receipt → later context
+
+effectful Work + applicable value review, consent and current prerequisites
+    → Runtime dispatch → Provider result → correlated Evidence
+        ├─ affected Goal and Work → Planner if a decision remains
+        └─ delivery and Evidence → SC if communication is due
+```
+
+The paths show dependencies. Independent communication can continue
+while Work is held. Existing early-read rules still apply. The diagram
+introduces no new store, model call or mandatory sequence of roles.
+
+| Handoff | What the next owner can rely on | What stays open |
+|---|---|---|
+| Context to UMI | Host supplies admitted source, delivery records and scoped facts. UMI uses them to resolve references and preserve the person's meaning in words. | Unresolved choices stay open. A visible option can support an offer. |
+| UMI to GA, Planner and SC | The roles share the same requested outcome. GA relates it to earlier obligations. Planner determines what remains after a complete answer. SC owns the interaction. | An accepted effect still needs Work or an explicit account of why it cannot proceed. Speech alone cannot fulfill it. |
+| Plan to execution | Match each effect to its current Goal and exact request. Apply Value Judgment and formal confirmation where required. Check the relevant target and recipient with the Provider. | A change affecting that scope holds the affected Work. Unrelated Work retains its own eligibility. |
+| Result to continued interaction | Preserve what was attempted, what the Provider established and what the person was told separately. | An unknown effect precludes a duplicate attempt or a completion claim. A late result can still settle the original attempt. |
+
+Review semantic and mechanical correctness separately. A valid Plan can
+omit a requested effect or add an unrequested one. Inspect the primary
+decision against the outcome and the actual episode. Runtime checks
+identity, prerequisites and receipts without inferring intent from the
+words. See the [coverage inventory](STATUS.md#component-implementation-and-qualification).
+
+#### Changes across the same request
 
 | Concern | What must survive a change | What must be reconsidered |
 |---|---|---|
