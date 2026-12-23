@@ -11,9 +11,9 @@ The current focus remains Goal-driven single-authority architecture.
 
 | Axis | Current evidence |
 | --- | --- |
-| Implementation | Host binds formal spoken approval to a completed question and a later admitted reply. Context scopes observations and recall to the turn, speaker and audience. [Optional hybrid retrieval](MEMORY_EXTRACTION.md#hybrid-retrieval) reuses unchanged batches. UMI receives source before background. The streaming Planner groups recent dialogue with assigned outcomes and distinguishes requested effects from observed options. SC pairs questions with current receipts. [Offline tools](../scripts/finetuning/README.md) provide opt-in Gemma 4 training and evaluation. |
-| Automatic verification | The local gate passed 177 benchmarks, 4,731 main tests, 1,215 subtests and 20 legacy Agent tests with six skips and three warnings. Level A passed 45/45. All 6,000 frozen workflows met offline expectations. See [Planner checks and limits](../HANDOFF.md#planner-decision-verification) and [confirmation verification](../HANDOFF.md#spoken-confirmation-verification). Previously Soridormi passed 212 focused checks. Its full suite had 884 passes, six skips and one Dockerfile assertion failure reproduced on clean `a49a87f`. |
-| Target validation | [MuJoCo preflight](../HANDOFF.md#native-model-and-simulator-preflight) passed two resets and safe idle. The GPU preflight now passes. Native evaluation remains open. [Local CPU retrieval](../HANDOFF.md#retrieval-evidence) measures ranking and cache equivalence only. Earlier Agent `52ab186c6012` passed 15/21 focused cases and 195/285 in isolated simulation. Reference `149a361c79b6` passed 211/285. Hard failures rose from 13 to 20. The [23-request interpretation comparison](ACCELERATOR_LATENCY_EVIDENCE.md#gemma-4-12b-on-basalt-for-primary-interpretation) is separate. |
+| Implementation | Host carries a pending Planner answer through qualified terminal Evidence, SC coverage and completed playback. [Regression tests](../tests/test_terminal_evidence_reaches_social_cognition.py) cover a failed sibling, stale delivery and interruption. Host binds formal spoken approval to a completed question and a later admitted reply. Context scopes observations and recall to the turn, speaker and audience. [Optional hybrid retrieval](MEMORY_EXTRACTION.md#hybrid-retrieval) reuses unchanged batches. UMI receives source before background. The streaming Planner groups recent dialogue with assigned outcomes and distinguishes requested effects from observed options. SC pairs questions with current receipts. [Offline tools](../scripts/finetuning/README.md) provide opt-in Gemma 4 training and evaluation. |
+| Automatic verification | The local gate passed 177 benchmarks, 4,744 main tests, 1,215 subtests and 20 legacy Agent tests with six skips and three warnings. Level A passed 45/45. All 6,000 frozen workflows met offline expectations. See [Planner checks and limits](../HANDOFF.md#planner-decision-verification) and [confirmation verification](../HANDOFF.md#spoken-confirmation-verification). Previously Soridormi passed 212 focused checks. Its full suite had 884 passes, six skips and one Dockerfile assertion failure reproduced on clean `a49a87f`. |
+| Target validation | [Native MuJoCo evaluation](../HANDOFF.md#native-result-on-the-retained-source) on the retained Host change stopped at 7 on invalid Planner output. Six of seven attempts passed. The remaining 278 cases, including 36 and 57, are unknown. Case 6 delivered its answer but its Goal stayed open. [Local CPU retrieval](../HANDOFF.md#retrieval-evidence) measures ranking and cache equivalence only. Earlier Agent `52ab186c6012` passed 15/21 focused cases and 195/285 in isolated simulation. Reference `149a361c79b6` passed 211/285. Hard failures rose from 13 to 20. The [23-request interpretation comparison](ACCELERATOR_LATENCY_EVIDENCE.md#gemma-4-12b-on-basalt-for-primary-interpretation) is separate. |
 | Deployment state | The combined source uses one two-slot Basalt service on RTX 5090 and lexical Memory by default. No deployment, training, physical voice proof, default target qualification or release. See the [handoff](../HANDOFF.md#current-snapshot). |
 
 The last full simulator run lost 36 strict passes and gained 20. Ten of the losses
@@ -64,12 +64,14 @@ The [checkpoint](../DEVELOPMENT_CHECKPOINT.md) owns the active Issue and owner d
 Native model and isolated simulation checks are authorized. Physical audio
 and hardware remain paused.
 
-1. Run the directory-discovered aggregate at the pushed Planner revision.
-   Review 36 and 57 together with the 20 related controls and judge every
-   executed case. Check 15, 20, 43, 75, 89, 99, 106, 132 and 134 in the same
-   run. Compare against both historical cohorts. Keep unrun cases unknown.
-   Before further tuning, trace the [full interaction](GOAL_DRIVEN_COGNITIVE_ARCHITECTURE.md#end-to-end-design)
-   to locate the first missing or incorrect decision.
+1. Inspect the [first invalid Planner decision](../HANDOFF.md#native-result-on-the-retained-source)
+   across requests for ordered reports, concurrent speech and unavailable
+   capabilities. Verify the evidence and playback join for information
+   acquisition separately. Keep the Host checks and UMI contract intact.
+   Rerun the complete 285 from a fresh deployment identity. Judge every
+   attempt and review 7, 36, 57 and the 20 related controls together.
+   Check 15, 20, 43, 75, 89, 99, 106, 132 and 134 in the same run.
+   Preserve hard stops and keep all unrun cases unknown.
 2. Retain UMI planning omissions in 68 and 113, missed review in 282
    and grouping in 271–272 as controls for the untested order change.
    Verify native action scope in 57 and 36. [Fixed outputs](../HANDOFF.md#planner-decision-verification)

@@ -7,37 +7,124 @@ Replace current facts; history remains in Git and [CHANGELOG](CHANGELOG.md).
 
 ## Current snapshot
 
-Resume on `chromie/harness-architecture` in `/home/chromie/github/chromie`
-at the latest revision containing this handoff, checkpoint and status.
-The [approved design](ROADMAP.md#architecture-review-order) at `b43cf9f8a`
-and formal spoken confirmation at `8b1f9ef3f` are on origin over main
-`ce91406a0`. The initial Planner change is on origin at `b5fd68eb4`.
-The current design review leaves source and runtime profiles unchanged.
-
-The owner resumed native model and isolated simulation tests. Keep
-physical audio, hardware, training and deployment paused.
-RTX 5090 startup uses one two-slot Basalt service for
-all roles. RTX 4090 Laptop keeps SGLang. Memory defaults to lexical
-ranking.
+Resume on `chromie/harness-architecture` at the latest revision containing
+this handoff, checkpoint and status. The owner approved phase one of the [end-to-end design](docs/GOAL_DRIVEN_COGNITIVE_ARCHITECTURE.md#end-to-end-design).
+The baseline is `a95758e0e` over main `ce91406a0`. The retained change keeps
+the UMI WHAT, Planner wire format, admission, authorization and Social
+Cognition (SC) wording contracts. No extra model pass or semantic retry.
+Physical audio, hardware, training and deployment remain paused.
+The RTX 5090 profile uses Basalt with two slots and Gemma 4 12B IT FP8.
+Soridormi is `a49a87f` plus the existing local patch `7425481ff658`.
+Simulation uses software playback. The local provider patch limits
+comparability to the pinned setup.
 
 ### Native model and simulator preflight
 
-Evidence is local to `.chromie/acceptance/action-scope-b5fd68eb4.N0SRr1vo/`.
-`manifest.py` verified the same ordered 285 cases and file hashes across
-the frozen comparison and current discovery. `manifest.json` tags 36,
-57 and 20 controls for review. It never filters the run. `runtime.log`
-verifies the configuration, Basalt 0.7.1 and Gemma 4 12B IT FP8 weights.
-Soridormi remains at `a49a87f` with the prior local patch `7425481ff658`.
-The comparison is diagnostic.
+Local evidence links point to the original ignored directories.
+The experiment is under `.chromie/acceptance/ordered-report-a95758e0e-125631/`.
+The [previous source](https://github.com/TimeTreker/chromie/commit/a95758e0e8555b9c88d26a05f9d37a9972fc779c)
+ran 7 of 285 in `.chromie/acceptance/action-scope-b5fd68eb4.N0SRr1vo/`.
+Six met their rubrics. In 3 the single Goal retained about 50 m but
+the scene reported 10.006 m. Do not claim physical target identity.
+In 7 the Planner declared an ordinary report an unavailable ability,
+proposed exact Work and put the report alongside that Work. The Agent
+rejected the proposal. No walking command or terminal Evidence followed.
+The one bundle at this stop was `~/Downloads/chromie_debug_bundle_20261223_093400.tar.gz`.
 
-`sim-initial.json`, `sim-reset-{1,2}.json` and `sim-end.json` record
-the dedicated MuJoCo scene, two resets and standing safe idle before
-and after. Both services were stopped. The GPU held about 7 GiB free
-against a 14 GB model file. See `check.log` and `gpu-watch.log`.
-The subsequent preflight found 31,483 MiB free and no competing compute
-job (`preflight-resumed.log`). No regression verdict or new debug bundle
-exists. Keep the complete cohort, stop at the first hard integrity
-failure and collect one bundle at the end or stop.
+### Ordered Work and communication
+
+Two different boundaries matter. An invalid initial Plan never reaches
+execution. An accepted Plan can also strand an answer after successful Work.
+
+| Boundary | Observed handoff and expected behavior |
+| --- | --- |
+| Historical input and planning | In `sc-planner-20261220` case 7, UMI kept the effect and report together. GA bound the Goal. Planner `27fed875` put an answer after the action, SC `8ec560db` marked the answer pending. |
+| Execution and re-entry | The provider completed `act_walk_001`. Evidence `3703ed09` established the effect. Activation `93998125` requested no more Work, which is allowed. The direct SC route created a new result ID. SC `9ea79311` reported completion but the original answer was still open. |
+| Repair | For matching qualified terminal outcomes, reuse the Planner's pending final answer ID and release it to SC once its prerequisites have settled. The original Plan remains immutable. SC must cover it with a post-evidence act. Only matched playback plus current execution evidence can close the Goal. A missing qualification, replaced plan, interrupted playback or unrelated receipt grants no credit. |
+| Discarded experiment, focused decision | Session `db1c2e7b` retained the full request in UMI `1d8b5322`. GA `0fbe04a6` bound the Goal while SC acknowledged it. Planner `1534618a` correctly declared only the external movement but put the report before it and added an undeclared gesture. Its rationale counted two activities, its array contained three. The fitting-ability check rejected it before dispatch. SC `1d2b5bd5` reported failure. No movement, result re-entry or successful playback of the requested report was possible. |
+
+### What the simulator established
+
+The **discarded experiment** also changed the streaming Planner guidance.
+The focused run stopped at 7. Its independent aggregate ran 7 of 285.
+Five met the automatic and reviewed criteria. Cases 36 and 57 remain unknown
+in both runs. Each run stopped on `fast_stream_contract_invalid` and retained
+one bundle, respectively `~/Downloads/chromie_debug_bundle_20261223_131140.tar.gz`
+and `~/Downloads/chromie_debug_bundle_20261223_133611.tar.gz`.
+
+| Aggregate episode | Observed decision, effect and limit |
+| --- | --- |
+| 1, 3, 4, 5 | Ordered movement passed in 1 and 5. One delivery Goal retained the distance in 3, with the same scene discrepancy. In 4 the walk stayed held after the alternative was offered. |
+| 2 | UMI `5f5d74c4` retained simultaneous gaze and blink. Planner `5635d7e1` serialized them. Runtime followed the dependency and both completed without overlap. The acknowledgement also played twice. The Goal closed despite the timing error. This lost a pass relative to the baseline. |
+| 6 | Lookup → incremental Planner `23089a9a` → SC `9840d680` citing the observation → completed playback → aggregate reconciliation. The answer passed the rubric. The final snapshot still said open/planning. The same state occurs on the baseline. Early delivery and a later acquisition outcome need separate investigation. |
+| 7 | UMI `6ff16473` retained both requirements. SC acknowledged independently. Planner `6fc522e5` placed the report first and added an undeclared idle action. The Agent rejected the Plan before Value Judgment or execution. SC `e1c55cdc` disclosed failure. Safe idle held. |
+
+`native_shape.log` shows the wire grammar permits both orders and the
+invalid proposal. Keep the cross-field check. The runs establish no
+accuracy gain or single cause for the model variation. The prompt
+change is excluded from the working tree. The independent judgments
+are in `focus-scores.csv` and `aggregate-scores.csv`. `focus-receipts/`
+recovers five calls from the archived log. `full-index.json` correlates
+51 calls. The runner had stopped, checked safe idle and collected its
+bundle before the prompt was removed during log archival. The launcher’s
+final tree comparison therefore failed. `post-stop.sha256` verifies the
+reconstructed patch equals the pinned and deployed copies byte for byte.
+Keep this historical diagnostic separate from the retained source.
+
+### Retained change and verification
+
+`retained.patch` contains only Host and regression changes. An ordered
+answer keeps its source Goal, prerequisites and ID. At terminal re-entry,
+the Host checks identity, selected Evidence and completion qualifications
+and supplies the original obligation with its completed dependencies.
+Other Goals keep their own result status. In the mixed regression a
+failed sibling previously received the batch's partial status, so its
+mandatory failure update could be lost. A Planner response takes priority
+and prevents a duplicate SC call.
+
+`red.log` and `mixed-red.log` reproduce the two failures. `retained.log`
+covers 161 tests and three subtests. `replay_delivery.log` reconstructs
+the recorded action, provider result and qualification from the historical
+7. The original report cited the right Evidence under a different need.
+An offline fixture binds that act to the retained need and simulates
+playback. The Goal stays open on interruption and becomes satisfied on
+completed playback. This checks bookkeeping only. The four same-scene
+contrasts replay fixed decisions through GA and canonical projection.
+They cannot rate the model's choice.
+
+The retained source passed `gate-final.log` with 177 benchmarks, 4,744
+main tests, six skips, three warnings, 1,215 subtests and 20 legacy Agent
+tests. `level-a-final/summary.json` passed 45/45. `workflow-final/summary.json`
+verified unchanged source for 6,000 offline expectations including 2,700
+expected rejections. `retained-contrast.json` still admits 14 valid and
+14 deliberately wrong fixed decisions including 36 and 57.
+
+### Native result on the retained source
+
+Local review files are in `.chromie/acceptance/ordered-report-a95758e0e-125631-retained/`.
+The corresponding private evidence is under
+`.chromie/acceptance/ordered-report-a95758e0e-125631-native/aggregate/`.
+The frozen Level C text and MuJoCo run used Agent `d9b040c5d28f`.
+`../evaluated.patch` relative to that evidence directory matches the
+retained source patch (`c949fe6fcaed`). `aggregate-scores.csv` records
+independent review of all seven attempts and `full-index.json` links
+their 51 model calls. Six passed both checks. The seventh stopped the
+run. The remaining 278, including 36 and 57, have no result here.
+All seven ended in safe idle. One debug bundle is retained at
+`~/Downloads/chromie_debug_bundle_20261223_140010.tar.gz`.
+
+| Handoff | Observed versus required |
+| --- | --- |
+| Allowed and held Work | 1 and 5 executed in order. In 2 gaze and blink overlapped. In 3 one Goal retained the requested distance but the scripted scene placed the bottle at 10 m. In 4 SC explained the limitation and asked before an alternative walk. No motion occurred. |
+| Information | In 6 the weather observation `8deb9225` returned through Planner `c40a98bc` and SC `01d10d82`. The delivered forecast used that Evidence. The final Goal remained open/planning even with aggregate reconciliation before delivery. Inspect the receipt binding on this separate Planner-created answer path before claiming full closure. |
+| Admission to planning | In 7, session `346f455a`, UMI `a1d875d5` preserved the three-second movement and subsequent report in one Responsibility. GA `671da361` created its Goal. SC `ac02f07f` acknowledged in parallel. |
+| First incorrect decision | Planner `5a0e53a6` labeled ordinary notification an unmet external ability, claimed exact coverage and proposed communication concurrent with movement. The expected Plan needs the movement capability and a subsequent answer grounded in its result. |
+| Containment | The Agent rejected contradictory coverage. Value Judgment, dispatch, terminal Work Evidence and the new receipt path were never reached. SC `86b48d93` reported failure. Do not count an honest failure as completion. |
+
+Keep the Planner decision separate from the proven Host defect. Compare
+ability selection and communication order together on frozen requests.
+Preserve the validator, the single primary decision and the unchanged UMI
+contract. Do not substitute isolated runs for the interrupted aggregate.
 
 ### Planner decision verification
 
@@ -508,19 +595,23 @@ Its `branch-canonical.log` records 4,433 main tests, 1,046 subtests and 20 legac
 
 ## Resume and verify
 
-The isolated nine-case launcher is pinned to an older source identity.
-Keep its historical inputs under
-`/home/chromie/github/chromie/.chromie/acceptance/sc-nine-20261221/`.
-The current local launcher checks the source and deployment identities,
-the frozen inputs and available GPU memory. Exit 75 means the GPU is busy.
-The output directory is single-use. The optional CPU replay uses pinned
-artifacts from the Memory checkout. Evidence directories are ignored by Git.
+Keep the original inputs and all diagnostic runs separate. The archived
+launchers pin a specific source, provider, service identity and output
+directory. Never reuse a consumed output directory. For another native
+iteration, first bind fresh evidence paths and the reviewed revision,
+verify the same ordered 285 hashes, check the deployed Agent, verify
+simulation and safe idle, and wait for an idle GPU. Run the entire
+directory in one invocation, stop on a hard integrity failure and collect
+one bundle. Review every executed case before changing source.
+These local artifacts are ignored by Git.
 
 ```bash
+set -e
 cd /home/chromie/github/chromie
-art=.chromie/acceptance/action-scope-b5fd68eb4.N0SRr1vo
-bash "$art/run.sh" check && bash "$art/run.sh" run
-python "$art/assessment.py" aggregate show 1 285
+art=.chromie/acceptance/ordered-report-a95758e0e-125631
+PYTHONPATH=. python "$art/replay_delivery.py"
+python "$art/assessment.py" aggregate show 1 7 rubric
+python "${art}-retained/assessment.py" aggregate show 1 285 rubric
 ```
 
 ```bash
@@ -534,7 +625,8 @@ git status --short --branch
 git log -3 --oneline
 mkdir -p .chromie/acceptance
 out=$(mktemp -d .chromie/acceptance/planner-choice.XXXXXXXX)
-python -m pytest -q tests/test_intent_only_handoff.py tests/test_planner_streaming_commit.py \
+python -m pytest -q tests/test_terminal_evidence_reaches_social_cognition.py tests/test_capability_result_evidence_reentry.py \
+  tests/test_intent_only_handoff.py tests/test_planner_streaming_commit.py \
   tests/test_planner_canonical_contract.py tests/test_planner_resolver.py \
   tests/test_planner_prompt_module.py tests/test_weather_goal_scope_contract.py --tb=short
 proof=.chromie/acceptance/planner-choice.1X6mfzAe

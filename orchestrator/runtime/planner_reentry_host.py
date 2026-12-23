@@ -28,6 +28,7 @@ from orchestrator.runtime.situation import (
 from orchestrator.runtime.planner_reentry import (
     fresh_capability_state_projection,
     incremental_execution_outcome_truth,
+    pending_terminal_answers,
     planner_reentry_repeats_completed_activity,
     planner_reentry_responsibilities,
     provider_state_relevance,
@@ -1488,6 +1489,7 @@ async def requested_result_evidence_social_response(
     evidence: list[ToolResultEvidence],
     goal_ids: list[str],
     extra_context: dict[str, Any],
+    pending_answers: list[SocialCommunicationNeed] | None = None,
 ) -> InteractionResponse | None:
     """Give SC unhandled terminal requested-Work Evidence, without a UMI category gate.
 
@@ -1553,21 +1555,34 @@ async def requested_result_evidence_social_response(
     )
     status = aggregate_execution_status([item.status for item in evidence])
     result_kind = "requested_work"
-    need = SocialCommunicationNeed(
-        need_id=communication_need_id(plan.plan_id, "requested_result_evidence"),
-        owner="runtime",
-        kind="result",
-        source_goal_ids=result_goal_ids,
-        source_responsibility_refs=list(responsibilities),
-        reference_id=plan.plan_id,
-        facts={
-            "status": status,
-            "result_kind": result_kind,
-            "required_result_update": True,
-        },
-        delivery_phase="immediate",
-        after_step_ids=[item.step_id for item in plan.steps],
-    )
+    answers = [
+        need for need in pending_answers or []
+        if set(need.source_goal_ids) <= set(result_goal_ids)
+        and set(need.source_responsibility_refs) <= responsibilities.keys()
+    ]
+    answer_goals = {goal for need in answers for goal in need.source_goal_ids}
+    remaining = [goal for goal in result_goal_ids if goal not in answer_goals]
+    needs = list(answers)
+    if remaining:
+        # Unassigned results retain their own scope, including mandatory failures.
+        remaining_statuses = [
+            item["status"] for item in extra_context.get("goal_statuses", [])
+            if item["goal_id"] in remaining
+        ]
+        result_status = aggregate_execution_status(remaining_statuses) if answers and remaining_statuses else status
+        refs = list(dict.fromkeys(
+            item.local_ref for item in planner_reentry_responsibilities(
+                source_response=source_response, goal_ids=remaining,
+            )
+        ))
+        needs.append(SocialCommunicationNeed(
+            need_id=communication_need_id(plan.plan_id, "requested_result_evidence"),
+            owner="runtime", kind="result", source_goal_ids=remaining,
+            source_responsibility_refs=refs, reference_id=plan.plan_id,
+            facts={"status": result_status, "result_kind": result_kind, "required_result_update": True},
+            delivery_phase="immediate",
+            after_step_ids=[step.step_id for step in plan.steps if set(step.source_goal_ids).intersection(remaining)],
+        ))
     request = SocialCognitionRequest(
         request_id=(
             "sc:terminal-result:"
@@ -1582,7 +1597,7 @@ async def requested_result_evidence_social_response(
         source_turn=source_turn,
         goal_ids=list(result_goal_ids),
         evidence_refs=list(evidence_refs),
-        communication_needs=[need],
+        communication_needs=needs,
         context={
             **({"user_turn_envelope": turn_envelope} if isinstance(turn_envelope, dict) else {}),
             "interaction_context": interaction_context,
@@ -1619,7 +1634,25 @@ async def requested_result_evidence_social_response(
     )
     if resolved is None:
         return None
-    _resolution, response = resolved
+    resolution, response = resolved
+    if not answers:
+        return response
+    # This independent SC response cannot create a completion. It can carry
+    # receipt bindings for an existing Planner answer to the playback owner.
+    for speech in response.speech:
+        if speech.metadata.get("truth_stage") != "post_evidence":
+            continue
+        addressed = set(speech.metadata.get("addressed_need_ids") or [])
+        goals = sorted({
+            goal for answer in answers
+            if answer.need_id in addressed and resolution.need_outcomes.get(answer.need_id) == "covered"
+            for goal in answer.source_goal_ids
+        })
+        if goals:
+            speech.metadata.update(
+                canonical_plan_id=plan.plan_id, communication_completion_goal_ids=goals,
+                truth_stages=["post_evidence"],
+            )
     return response
 
 
@@ -1799,20 +1832,22 @@ async def plan_evidence_bound_capability_result_response(
             # resolve_plan_interaction already gave SC this exact Evidence
             # (trigger=evidence): one SC communication, never a second one.
             return planner_response
-        resource_response = await optional_completed_resource_social_response(
-            host,
-            source_response=source_response,
-            bundle=bundle,
-            plan=plan,
-            session_id=session_id,
-            language=language,
-            user_request=user_request,
-            evidence_refs=evidence_refs,
-            goal_ids=goal_ids,
-            selected_execution_evidence=selected_execution_evidence,
-        )
-        if resource_response is not None:
-            return resource_response
+        pending_answers = pending_terminal_answers(source_response, plan, bundle, selected_evidence_ids)
+        if not pending_answers:
+            resource_response = await optional_completed_resource_social_response(
+                host,
+                source_response=source_response,
+                bundle=bundle,
+                plan=plan,
+                session_id=session_id,
+                language=language,
+                user_request=user_request,
+                evidence_refs=evidence_refs,
+                goal_ids=goal_ids,
+                selected_execution_evidence=selected_execution_evidence,
+            )
+            if resource_response is not None:
+                return resource_response
         # Activation/Planner chose no next Work. Terminal Evidence still reaches
         # SC directly, so a result the person asked for is never dropped.
         return await requested_result_evidence_social_response(
@@ -1825,6 +1860,7 @@ async def plan_evidence_bound_capability_result_response(
             evidence=evidence,
             goal_ids=goal_ids,
             extra_context=extra_context,
+            pending_answers=pending_answers,
         )
     except StalePlanningSubmissionError as exc:
         record_stale_planning_submission(host, session_id, evidence=exc.evidence())

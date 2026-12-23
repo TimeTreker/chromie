@@ -1045,6 +1045,24 @@ def reconcile_communicative_goal_completion(
         stages = set(evidence.get("truth_stages") or [evidence.get("truth_stage")])
         existing_summary = context.get("evidence_summary") or {}
         recorded_delivery = existing_summary.get("communicative_completion") or {}
+        execution = existing_summary.get("execution_outcome") or {}
+        work_ids = set(current_metadata.get("communication_work_step_ids") or [])
+        if work_ids and "post_evidence" in stages and addressed & required_needs:
+            # Recheck at playback, not just when SC was called. A new plan or
+            # a late receipt must not deposit credit for a different attempt.
+            plan_id = current_metadata.get("communication_plan_id")
+            if (not plan_id or plan_id != evidence.get("canonical_plan_id")
+                    or plan_id != execution.get("canonical_plan_id")
+                    or execution.get("status") != "completed"
+                    or execution.get("requires_planner_continuation")
+                    or not work_ids.issubset(execution.get("completed_step_ids") or [])
+                    or execution.get("unresolved_step_ids")
+                    or not delivered_evidence_refs.intersection(execution.get("evidence_ids") or [])
+                    or (execution.get("completion_qualification_required")
+                        and not execution.get("completion_qualification_established"))):
+                results.append({"goal_id": goal_id, "changed": False,
+                                "reason": "goal_requires_complete_work_and_delivered_need_evidence"})
+                continue
         if required_needs and evidence.get("playback_completed") is True and stages and stages <= {"context_grounded", "post_evidence"}:
             prior_ids = set(recorded_delivery.get("addressed_need_ids") or [])
             proof = {**evidence, "addressed_need_ids": sorted(prior_ids | (addressed & required_needs)),
@@ -1055,8 +1073,6 @@ def reconcile_communicative_goal_completion(
             addressed = set(proof["addressed_need_ids"])
         else:
             addressed = set(recorded_delivery.get("addressed_need_ids") or [])
-        work_ids = set(current_metadata.get("communication_work_step_ids") or [])
-        execution = existing_summary.get("execution_outcome") or {}
         work_complete = not work_ids or (execution.get("status") == "completed"
                          and work_ids <= set(execution.get("completed_step_ids") or [])
                          and not execution.get("unresolved_step_ids"))

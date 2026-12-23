@@ -5,6 +5,10 @@ remains available in Git history.
 
 ## Unreleased
 
+- Preserve the Planner's pending answer through qualified terminal evidence
+  and matched playback. Keep failures of other Goals visible to Social
+  Cognition. Native Planner qualification remains open.
+
 - Set the review order for the interaction loop. Trace one outcome through
   the existing owners before tuning individual behaviors.
 

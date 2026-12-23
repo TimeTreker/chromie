@@ -1406,20 +1406,26 @@ async def test_unsettled_referent_is_clarified_with_a_gap_citing_umi_wording(cit
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("offer,outcome,role", [
-    ("Shall I tell you what I can see?", "Report the visible objects.", "complete_response"),
-    ("Shall I bring you the bottle?", "Bring the user the bottle of water.", "capability"),
+@pytest.mark.parametrize("reply,offer,outcome,decision", [
+    ("Can you help me?", None, "Help the person decide what they need.", "answer"),
+    ("No thanks.", "Shall I bring you the bottle?", "Decline the offer.", "answer"),
+    ("Please do.", "Shall I tell you what I can see?", "Report the visible objects.", "answer_from_perception"),
+    ("Please do.", "Shall I bring you the bottle?", "Bring the user the bottle of water.", "work"),
 ])
-async def test_same_reply_and_scene_preserve_the_effect_of_the_accepted_offer(offer, outcome, role):
+async def test_same_scene_preserves_the_selected_outcome_through_goal_and_plan(reply, offer, outcome, decision):
     # Check the two handoffs with fixed decisions, without scoring model judgment.
-    request = request_for("Please do.")
+    request = request_for(reply)
     request.history = [{"role": "assistant", "sid": "earlier", "text": offer,
-                        "metadata": {"source": "social_cognition_communicative_delivery"}}]
+                        "metadata": {"source": "social_cognition_communicative_delivery"}}] if offer else []
     request.context["situation"] = observed_scene()
     request.responsibilities[0] = request.responsibilities[0].model_copy(update={"outcome": outcome})
-    if role == "capability":
+    if decision == "work":
         raw = work([activity("deliver", {"source": {"status": "known"}},
                              {"source": {"situation_interpretation_ref": SEEN_WATER}})])
+    elif decision == "answer":
+        raw = perceived_answer([NO_SUPPORTING_RECORD], "answer", authored=True)
+        raw["activities"][0]["rationale"] = "Respond to the person's current request without performing an effect."
+        raw["reason_summary"] = "No external action is selected."
     else:
         raw = perceived_answer(["observation1"], "answer_from_perception")
     model = Model([raw])
@@ -1427,12 +1433,31 @@ async def test_same_reply_and_scene_preserve_the_effect_of_the_accepted_offer(of
     [(prompt, _)] = model.packets
     task = next(json.loads(line) for line in prompt.splitlines() if line.startswith('{"available_delivery":'))
     assert task["history"] == request.history
-    assert task["original_user_text"] == "Please do."
+    assert task["original_user_text"] == reply
     assert task["assigned_outcomes"] == [{"ref": "r1", "outcome": outcome}]
     assert isinstance(frame, FastPlannerStreamTerminal), frame
     [result] = frame.advance.activities
-    assert result.role == role
+    assert result.role == ("capability" if decision == "work" else "complete_response")
     assert result.source_responsibility_refs == ["r1"]
+
+    association = await GoalAssociationResolver(Model([{
+        "new_goals": [{"source_responsibility_refs": ["r1"], "related_goal_ids": [], "supersedes_goal_ids": []}],
+        "cognitive_requests": [], "referent_updates": [], "resolved_references": [],
+        "confidence": 1.0, "reason_summary": "Newly assigned outcome.",
+    }])).resolve(request)
+    [goal] = association.new_goals
+    assert goal.description == outcome
+    plan = planner_advance_projection.canonical_plan_from_fast_advance(
+        advance=frame.advance, association=association, user_text=reply,
+    )
+    if decision == "work":
+        [step] = plan.steps
+        assert step.source_goal_ids == [goal.goal_id]
+        assert step.capability_id == result.capability_id
+    else:
+        assert not plan.steps
+        [answer] = plan.communication_needs
+        assert answer.kind == "answer" and answer.source_goal_ids == [goal.goal_id]
 
 
 @pytest.mark.asyncio

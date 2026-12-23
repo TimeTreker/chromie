@@ -437,6 +437,17 @@ a result reaches SC directly when no Planner communication of it follows. Goal-f
 starts primary SC; only SC may request its deeper pass. Invalid or unavailable Activation fails
 closed and never fabricates progress.
 
+On that direct path, a pending Planner answer ordered after Work keeps
+its original need ID, Goal and Responsibility bindings. The Host releases
+it for immediate expression only when the selected, qualified Evidence
+matches the interaction and immutable Plan and establishes the prerequisites.
+Acquisition alone and unresolved Work cannot discharge the obligation.
+SC receives the completed dependencies and any separate result updates.
+Only an act that covers the answer after Evidence and has a matching
+completed playback receipt can discharge it. The Host rechecks the
+current Plan, completed steps and evidence references at delivery.
+A failure update for a sibling Goal retains its own status.
+
 ### 3.1 Continuous progress and the critical path
 
 The state machine above records authoritative semantic, authorization, and

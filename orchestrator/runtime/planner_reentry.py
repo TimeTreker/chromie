@@ -13,15 +13,74 @@ from typing import Any
 from shared.chromie_contracts.core_interpretation import (
     CognitiveResponsibilityProposal,
 )
-from shared.chromie_contracts.execution_outcome import ExecutionEvidence
-from shared.chromie_contracts.execution_outcome import aggregate_execution_status
+from shared.chromie_contracts.execution_outcome import (
+    ExecutionEvidence, ExecutionOutcomeBundle, aggregate_execution_status,
+    goal_completion_qualification_summary,
+)
 from shared.chromie_contracts.interaction import InteractionResponse
-from shared.chromie_contracts.plan import CanonicalPlan
+from shared.chromie_contracts.plan import CanonicalPlan, SocialCommunicationNeed, canonical_plan_fingerprint
 from shared.chromie_contracts.tool_result import ToolResultEvidence
 
 
 def _normalized_text(value: object) -> str:
     return " ".join(str(value or "").strip().split())
+
+
+def pending_terminal_answers(
+    source: InteractionResponse, plan: CanonicalPlan, bundle: ExecutionOutcomeBundle,
+    selected_evidence_ids: set[str],
+) -> list[SocialCommunicationNeed]:
+    """Release only the original pending answers whose ordered Work has settled.
+
+    The final SC turn has no executable steps of its own. Keep the original
+    Need and prerequisite identities, changing only when it can be spoken.
+    """
+    pending = source.metadata.get("pending_communication_need_ids")
+    if not pending:
+        return []
+    if (source.interaction_id != bundle.interaction_id
+            or source.metadata.get("canonical_plan_id") != plan.plan_id
+            or bundle.canonical_plan_id != plan.plan_id
+            or source.metadata.get("canonical_plan_fingerprint") != bundle.canonical_plan_fingerprint
+            or canonical_plan_fingerprint(plan) != bundle.canonical_plan_fingerprint):
+        raise ValueError("pending communication does not match the executed plan")
+
+    settled = set()
+    for outcome in bundle.goal_outcomes:
+        if (outcome.status != "completed" or outcome.unresolved_step_ids
+                or outcome.requires_planner_continuation or not outcome.evidence_ids
+                or not selected_evidence_ids.issuperset(outcome.evidence_ids)):
+            continue
+        qualification = goal_completion_qualification_summary(bundle, outcome)
+        if not qualification["required"] or qualification["established"]:
+            settled.add(outcome.goal_id)
+    steps = {step.step_id: step for step in plan.steps}
+    completed_steps = {
+        item.step_id: {
+            "step_id": item.step_id, "evidence_id": item.evidence_id,
+            "source_goal_ids": list(item.source_goal_ids), "status": item.status,
+            "source_plan_id": plan.plan_id, "source_plan_fingerprint": bundle.canonical_plan_fingerprint,
+        }
+        for item in bundle.evidence
+        if item.evidence_id in selected_evidence_ids and item.status == "completed"
+        and item.source_goal_ids and settled.issuperset(item.source_goal_ids)
+        and item.step_id in steps and steps[item.step_id].capability_id == item.capability_id
+        and set(steps[item.step_id].source_goal_ids) == set(item.source_goal_ids)
+    }
+    return [
+        need.model_copy(deep=True, update={
+            "delivery_phase": "immediate",
+            "facts": {**need.facts, "completed_work_dependencies": [
+                completed_steps[key] for key in need.after_step_ids
+            ]},
+        })
+        for need in plan.communication_needs
+        if need.need_id in pending and need.owner == "planner" and need.kind == "answer"
+        and need.reference_id == plan.plan_id and need.delivery_phase == "final"
+        and need.after_step_ids and not need.before_step_ids
+        and need.source_goal_ids and settled.issuperset(need.source_goal_ids)
+        and completed_steps.keys() >= set(need.after_step_ids)
+    ]
 
 
 def terminal_result_waits_for_batch_closure(

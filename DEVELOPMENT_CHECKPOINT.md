@@ -162,7 +162,8 @@ The adjacent Soridormi provider changes are local and
 their separate identity must be checked before using the previous setup.
 The candidate is unqualified. The provider suite also retains a Dockerfile
 assertion failure reproduced on clean `a49a87f`. The six dedicated services
-are stopped. Retain the single debug bundle and both isolated score sets.
+are stopped. Keep each native run's single debug bundle with its
+own source identity and reviewed scores. See the [current evidence](HANDOFF.md#current-snapshot).
 
 Follow the [evidence](HANDOFF.md#retained-evidence),
 [current open work](docs/STATUS.md#current-open-work) and
@@ -278,12 +279,21 @@ refusal, withdrawal, changed target and unrelated scene controls. Request
 identity alone cannot prove a physical target is still valid. Keep the
 active Issue, semantic owners and qualification order in force.
 
-Follow the [design and delivery order](ROADMAP.md#architecture-review-order).
-First review dependencies across the full interaction. Next verify the
-existing paths for permitted and held Work from admission through actual
-outcome and communication. Address missing connections in the responsible
-owners before further local model changes. See the
-[isolated preflight](HANDOFF.md#native-model-and-simulator-preflight).
+The first [interaction loop](ROADMAP.md#architecture-review-order) change
+connects the existing pending answer to trusted Work results, SC and
+confirmed playback. [Local replays](HANDOFF.md#retained-change-and-verification)
+cover a delivered report, interruption and stale or mismatched evidence.
+The mixed-result test also keeps an independent failure visible.
+The experimental Planner prompt was withdrawn after two hard stops.
+UMI, permission checks and Planner authorship are unchanged.
+
+On the retained source the [native aggregate](HANDOFF.md#native-result-on-the-retained-source)
+stopped at 7 after six passes. Planner proposed concurrent reporting
+and classified notification as an unmet ability while claiming exact
+coverage. No motion followed. The remaining 278 cases are unknown.
+Check this boundary across ordered, concurrent and unavailable requests.
+Trace why an evidence-bound information reply can leave a Goal open.
+Keep all 285 scenarios, including 36 and 57, for requalification.
 
 Claim boundary: no qualified cohort, no physical evidence and no release. Do not
 claim a native semantic pass or behavioral improvement beyond the judged runs.
