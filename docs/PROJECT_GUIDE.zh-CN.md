@@ -5,8 +5,10 @@
 [STATUS.md](STATUS.md) 为准，里程碑以 [ROADMAP.md](../ROADMAP.md) 为准。
 
 [Personal Mind 目标架构](GOAL_DRIVEN_COGNITIVE_ARCHITECTURE.md#personal-mind)
-明确生活近况与个人思考各自的职责。[四阶段路线](../ROADMAP.md#personal-mind)
-先讨论选择怎样延续和修正，再分别审议个人时间与自主承担。当前运行权限不变。
+用生活近况延续她仍认可的方向，由个人思考决定是否改变。
+[场景评审](GOAL_DRIVEN_COGNITIVE_ARCHITECTURE.md#design-review)比较搁置、撤回、
+换模型和承诺冲突时应保留的差异。[四阶段路线](../ROADMAP.md#personal-mind)
+将选择的延续、重新选择、个人时间和自主承担分开验收。当前运行权限不变。
 
 ## 项目目标
 

@@ -5,9 +5,9 @@ remains available in Git history.
 
 ## Unreleased
 
-- Record the reviewed Personal Mind design. Separate continuity of a personal
-  choice from reconsidering it, and defer wake and commitment authority to
-  separate reviews in the four-stage roadmap.
+- Review the Personal Mind design against changes of mind, withdrawal,
+  interruption and conflicting commitments. Define what each stage must
+  preserve and when to withhold further authority.
 
 - Reuse unchanged MiniLM batches after Memory edits. Release batches containing
   retired records and verify incremental vectors and ranking against a full pass.

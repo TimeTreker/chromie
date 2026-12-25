@@ -7,22 +7,25 @@ Replace current facts; history remains in Git and [CHANGELOG](CHANGELOG.md).
 
 ## Current snapshot
 
-For the [reviewed Personal Mind design](docs/GOAL_DRIVEN_COGNITIVE_ARCHITECTURE.md#personal-mind),
+For the [Personal Mind design review](docs/GOAL_DRIVEN_COGNITIVE_ARCHITECTURE.md#design-review),
 use `chromie/personal-mind-architecture` in
 `/home/chromie/.codex/worktrees/personal-mind/chromie` at the latest commit
-containing this handoff, checkpoint and status. The design base is `origin/main`
-at `ce91406a0`. Compare the reviewed boundaries and roadmap with the initial
-proposal at `e02a96bf2`. Only documentation differs. The separate harness worktree
-is outside this comparison. The next design question concerns which current
-choices may persist and when they cease to apply. Do not start implementation.
+containing this handoff, checkpoint and status. Compare against the preceding
+design revision `547b6c9fe`. The main baseline is `ce91406a0`. Only documents
+changed. The separate harness checkout is outside this comparison.
 
-The ignored directory `.chromie/acceptance/personal-mind-boundaries/`
-holds this revision's checks. `local.log` records `./scripts/run_tests.sh` on
-unchanged source during drafting. It passed 177 benchmarks, 4,714 main tests,
-1,202 subtests and 20 legacy Agent tests, with six skips and three deprecation
-warnings. `mermaid.log` records both diagrams rendering locally.
-`policy.log` and `docs.log` cover the final documentation. No live inference,
-simulation or deployment was run. The roadmap criteria remain untested.
+The 16 comparisons are design walkthroughs. The first stage assumes a known
+choice to isolate continuity. The second must repeat that assessment with
+an independently made choice. Before implementation, follow the
+[admission criteria](ROADMAP.md#personal-mind). No runtime change is authorized.
+
+The ignored directory `.chromie/acceptance/personal-mind-design-547b6c9fe/`
+holds local checks. `local.log` records `./scripts/run_tests.sh` on unchanged
+source during drafting. It passed 177 benchmarks, 4,714 main tests, 1,202
+subtests and 20 legacy Agent tests, with six skips and three deprecation
+warnings. `mermaid.log` records local rendering of both diagrams.
+`policy.log` and `docs.log` cover the final documents. No live inference,
+simulation or deployment was run. Future behavior remains unverified.
 
 The following runtime evidence belongs to the main integration baseline.
 The integration checkout `/home/chromie/.codex/worktrees/merge-all/chromie`
@@ -374,7 +377,7 @@ set -e
 cd /home/chromie/.codex/worktrees/personal-mind/chromie
 test "$(git branch --show-current)" = chromie/personal-mind-architecture
 git status --short --branch
-git diff e02a96bf2 HEAD --stat
+git diff 547b6c9fe HEAD --stat
 python scripts/check_repository_policies.py
 ./scripts/run_tests.sh
 python scripts/check_docs.py

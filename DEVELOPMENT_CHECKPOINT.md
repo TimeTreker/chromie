@@ -72,13 +72,16 @@ observed identities and verification commands.
 ## Active Issue — everyday live-cohort root-cause repairs
 
 The owner accepted the [Personal Mind design direction](docs/GOAL_DRIVEN_COGNITIVE_ARCHITECTURE.md#personal-mind).
-Life Context carries current personal direction. Personal Deliberation can
-reconsider it. Memory retains experience and personal knowledge. These are
-design decisions only. Follow the [four-stage design sequence](ROADMAP.md#personal-mind)
-for future review, starting with the scope and correction of retained choices.
-Personal wake conditions and self-authored responsibilities each need separate
-approval. Keep this Issue, the Charter, UMI and runtime permissions unchanged.
-[Local regression results](HANDOFF.md#current-snapshot) cannot establish these future behaviors.
+Life Context carries the choices that still apply. Personal Deliberation
+owns reconsideration. Memory retains experience and personal knowledge.
+The [scenario review](docs/GOAL_DRIVEN_COGNITIVE_ARCHITECTURE.md#design-review)
+describes conditional design decisions only. Before any
+[implementation stage](ROADMAP.md#personal-mind), retain an originating episode
+and review existing owners, privacy, safety and the proposed authority.
+Start with continuity and withdrawal of an actual choice. Do not infer consent
+to retain it, activate deliberation, schedule a review or create a personal Goal.
+The active Issue, Charter, UMI and runtime permissions remain unchanged.
+[Local checks](HANDOFF.md#current-snapshot) do not establish future behavior.
 
 Keep Goal-driven single-authority ownership, the 28 role budgets and the
 owner-approved memory lifecycle. Preserve the current interpretation of
