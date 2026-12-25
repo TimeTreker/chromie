@@ -5,6 +5,10 @@ remains available in Git history.
 
 ## Unreleased
 
+- Exercise supplied pause, busy and resume decisions in isolated storage.
+  Reproduce lost audience restrictions on derived interests and Reflection
+  lessons in local Goal-free prompts. Production behavior is unchanged.
+
 - Review the Personal Mind design against changes of mind, withdrawal,
   interruption and conflicting commitments. Define what each stage must
   preserve and when to withhold further authority.

@@ -74,14 +74,17 @@ observed identities and verification commands.
 The owner accepted the [Personal Mind design direction](docs/GOAL_DRIVEN_COGNITIVE_ARCHITECTURE.md#personal-mind).
 Life Context carries the choices that still apply. Personal Deliberation
 owns reconsideration. Memory retains experience and personal knowledge.
-The [scenario review](docs/GOAL_DRIVEN_COGNITIVE_ARCHITECTURE.md#design-review)
-describes conditional design decisions only. Before any
-[implementation stage](ROADMAP.md#personal-mind), retain an originating episode
-and review existing owners, privacy, safety and the proposed authority.
-Start with continuity and withdrawal of an actual choice. Do not infer consent
-to retain it, activate deliberation, schedule a review or create a personal Goal.
-The active Issue, Charter, UMI and runtime permissions remain unchanged.
-[Local checks](HANDOFF.md#current-snapshot) do not establish future behavior.
+[Stage 1](ROADMAP.md#personal-mind) uses supplied choices and isolated test
+storage. Explicit pause and resumption survive a new conversation and a
+fresh process. Temporary unavailability leaves the prior choice unchanged
+or unknown. Autonomous choice, actual model replacement and production
+persistence remain unverified.
+The [local audience probes](HANDOFF.md#current-snapshot) reproduce a loss of
+restrictions on derived interests and Reflection lessons. Keep that blocker
+open. Before any production change retain an originating episode, review
+existing owners, privacy and safety, and meet the Charter admission rules.
+Stage 2 requires explicit approval of the decision source and cross-session
+retention. The active Issue, Charter, UMI and runtime permissions are unchanged.
 
 Keep Goal-driven single-authority ownership, the 28 role budgets and the
 owner-approved memory lifecycle. Preserve the current interpretation of

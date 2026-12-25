@@ -7,25 +7,81 @@ Replace current facts; history remains in Git and [CHANGELOG](CHANGELOG.md).
 
 ## Current snapshot
 
-For the [Personal Mind design review](docs/GOAL_DRIVEN_COGNITIVE_ARCHITECTURE.md#design-review),
-use `chromie/personal-mind-architecture` in
-`/home/chromie/.codex/worktrees/personal-mind/chromie` at the latest commit
-containing this handoff, checkpoint and status. Compare against the preceding
-design revision `547b6c9fe`. The main baseline is `ce91406a0`. Only documents
-changed. The separate harness checkout is outside this comparison.
+For [Personal Mind](ROADMAP.md#personal-mind), use the latest revision carrying
+this handoff, checkpoint and status on `chromie/personal-mind-architecture`.
+The pre-change baseline is `4cce8eabf` including main `ce91406a0`. Changes are
+limited to tests and documentation in the design checkout. Keep the separate
+harness checkout out of these checks.
 
-The 16 comparisons are design walkthroughs. The first stage assumes a known
-choice to isolate continuity. The second must repeat that assessment with
-an independently made choice. Before implementation, follow the
-[admission criteria](ROADMAP.md#personal-mind). No runtime change is authorized.
+**Level A only.** Python 3.13.13, lexical retrieval, scripted model replies,
+synthetic outcomes and temporary files. The [sketch fixture](tests/test_personal_mind_continuity.py)
+supplies the decision and checks its predecessor. It uses atomic JSON writes,
+Memory entry restoration, ranking and audience filtering with fresh conversation
+managers and a spawned Python process. Four controls cover B (pause), C (busy
+with or without a prior choice) and E (resume). Old decisions cannot overwrite
+their replacements. Real model replacement, source withdrawal, independent
+choice and production retention remain unverified. The 16 design walkthroughs
+remain separate. No services, hardware, simulator or deployment were used.
 
-The ignored directory `.chromie/acceptance/personal-mind-design-547b6c9fe/`
-holds local checks. `local.log` records `./scripts/run_tests.sh` on unchanged
-source during drafting. It passed 177 benchmarks, 4,714 main tests, 1,202
-subtests and 20 legacy Agent tests, with six skips and three deprecation
-warnings. `mermaid.log` records local rendering of both diagrams.
-`policy.log` and `docs.log` cover the final documents. No live inference,
-simulation or deployment was run. Future behavior remains unverified.
+**Open audience blocker.** The [writer probes](tests/test_derived_memory_audience.py)
+follow two separate synthetic episodes. The observation uses a new audience
+on existing state. A shared-dialogue adapter must still retire its old manager
+when participants change.
+
+```text
+Owner observation → silent SC → interest ──────────┐
+Owner turn → outcome → background Reflection ──────┤  separate runs
+                                                   ↓
+Next observation → same Memory store → Activation → SC → silence
+```
+
+| Boundary | Input and handoff | Observed versus required |
+| --- | --- | --- |
+| Host Memory | One synthetic workshop fact scoped to its speaker | Only the owner can recall the original. Correct. |
+| Situation → Social Cognition → Host | Owner-only observation, scripted silent interest, source `trusted-arrival-1` | The source identifies the observation. The writer stores `self_context` with no audience grant. The source restriction is missing. |
+| Outcome → detached Reflection → Host | The same detail in the owner's turn text, recorded outcome on `turn-closure`, scripted lesson | The writer checks evidence and stores a bounded experience without a grant. It defaults to `legacy_context`. Reflection received the detail through the turn, not through profile retrieval. |
+| Next Goal-free observation → Memory → Activation → Social Cognition | Unknown, guest or mixed audience | Both scopes pass the local filter. Both prompts contain the derived detail despite withholding the original. Neither prompt should contain it. Both owner controls succeed. |
+
+First loss of protection (`contract_or_schema`): neither candidate-to-Memory
+handoff carries the trusted source's audience into the stored entry. Automatic
+visibility of both scopes then exposes the detail during local projection.
+Removing only the derived row eliminates its text in both prompts. Resetting
+the conversation clears both session entries. Model fault is `not_supported`
+because the proposals were scripted. The observation invoked no UMI or Work
+and produced no speech. No production fix was made. Resolve inherited permissions
+and withdrawal before persisting personal choices.
+
+Retained under `.chromie/acceptance/personal-mind-stage1-4cce8eabf/` in this
+checkout, `filter.log` records the reviewer's unscoped injection (three failures,
+one owner control). `writers.log` records six failures and two passes with
+expected-failure handling disabled. `trace.log` records the removal and reset
+controls. `focused.log` records 151 passes and six strict expected failures.
+Only the known two-prompt exposure is marked. An unexpected pass, partial
+exposure or a broken control needs investigation.
+
+`continuity.log` records four passes. The local gate (`local.log`) exited 0
+with 177 benchmarks, 4,720 main tests, 1,202 subtests and 20 legacy Agent
+tests passed, six skips, six strict expected failures and three deprecation
+warnings. That exit code does not clear the privacy blocker. Standalone
+checks use `policy.log` and `docs.log`.
+
+```bash
+cd /home/chromie/.codex/worktrees/personal-mind/chromie
+python scripts/check_repository_policies.py
+./scripts/run_tests.sh
+python scripts/check_docs.py
+python -m pytest -q tests/test_personal_mind_continuity.py
+python -m pytest -q --runxfail --tb=short tests/test_derived_memory_audience.py
+```
+
+The writer probe currently exits 1. On this checkout, repeat the raw probe
+and controls independently with the retained files.
+
+```bash
+e=.chromie/acceptance/personal-mind-stage1-4cce8eabf
+python -m pytest -q -s "$e/test_review_probe.py::test_situation_reprojects_all_memory_for_the_observed_audience"
+python - < "$e/trace.py"
+```
 
 The following runtime evidence belongs to the main integration baseline.
 The integration checkout `/home/chromie/.codex/worktrees/merge-all/chromie`

@@ -3962,6 +3962,12 @@ flowchart TB
 现行章程对谈话者主动提供个人资料的保留许可只适用于本人。不能把 Chromie 的私人选择
 写进谈话者档案，也不能用尚未结束的 Goal 暂存爱好。跨会话延续个人选择须另获批准。
 
+[第一阶段](../ROADMAP.md#personal-mind)由测试给定选择并在隔离存储中检验延续。
+生产环境没有合法决定来源时，生活近况保持未定。第二阶段获批后，只有
+Personal Deliberation 可以作出或改变个人选择。可信运行环境核实来源与权限，
+Memory 按授权保存或恢复。保留期限与决定适用期限分别判断。更换会话管理器时
+重新核实受众，不能靠沿用上一段对话延续私人选择。
+
 | 近况直接延续的判断 | 只在相关时引用的依据 | 谁决定依据是否成立 |
 | --- | --- | --- |
 | 近期认可的生活方向与个人理解，如「最近更想了解人的故事」 | 共同经历、学到的知识、长期兴趣 | Memory 保留有依据的经历和认识，Reflection 从经历中学习 |
@@ -4219,7 +4225,7 @@ Chromie 过去学过的内容，旧模型的说法也不享有永久优先权。
 | 个人思考 | [情境认知](../orchestrator/runtime/situation.py)与[无 Goal 测试](../tests/test_situational_cognition.py)允许沉默，限制 Work 权限 | 允许独处时选择方向、产生创意、无输出结束。独立职责不代表每个用户回合都要多一次判断 |
 | 自由时间 | [现有认知机会](#4148-event-driven-cognition-without-a-mind-level-scheduler)要求可信变化，[现有规划时间条件](../tests/test_planner_time_condition_authority.py)绑定 Goal 和 Plan | 单独评审无 Goal 的自选回顾机会。没有合理条件时保持安静，避免重新引入常驻推理 |
 | 作品与个人责任 | [责任连续性](#4143-goal-is-unfinished-responsibility-not-an-execution-ticket)区分责任与进展。现行用户来源由 UMI 与 GA 确定 | 支持无交付义务的创作进展。另行审议个人承担如何成立与解除，保留原 UMI 契约 |
-| 迁移与隐私 | [记忆范围](MEMORY_EXTRACTION.md#cognitive-projections-and-storage-lifetime)按角色筛选。[远端披露策略](../agent/app/remote_disclosure.py)在 `public_only` 下仍允许部分无关联人的 `self_context` 进入模型上下文 | 短期自我关注不能充当私人近况的保密保证。更换接收方时重审使用范围，延续[现有披露测试](../tests/test_remote_inference_disclosure.py)保护的边界 |
+| 迁移与隐私 | [远端策略](../agent/app/remote_disclosure.py)的 `public_only` 允许没有关联字段的 `self_context`，但[当前写入路径](../orchestrator/runtime/conversation_state.py)会设置 `relation` 和 `subject_refs`，这类记录会被拦截。[本地受众筛选](../orchestrator/runtime/memory.py)放行 `self_context` 和未标注受众的普通反思记录 | [无 Goal 情境](../tests/test_derived_memory_audience.py)按新观察的受众重选记忆。即使原文被拦截，派生内容也须遵守来源限制。更换接收方时重审使用范围，保留[远端披露测试](../tests/test_remote_inference_disclosure.py) |
 
 ### 11. 如何检验评审结论
 
