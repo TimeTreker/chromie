@@ -7,8 +7,22 @@ Replace current facts; history remains in Git and [CHANGELOG](CHANGELOG.md).
 
 ## Current snapshot
 
-Resume on `main` in `/home/chromie/github/chromie/.chromie/worktrees/rtx5090-basalt-primary`
-at the latest commit containing this handoff, checkpoint and status.
+For [Personal Mind design review](docs/GOAL_DRIVEN_COGNITIVE_ARCHITECTURE.md#personal-mind),
+use `chromie/personal-mind-architecture` in
+`/home/chromie/.codex/worktrees/personal-mind/chromie` at the latest commit
+containing this handoff, checkpoint and status. The design base is `origin/main`
+at `ce91406a0`. Only documentation differs. Keep the separate harness checkout
+and its uncommitted work outside this comparison.
+
+Local verification in this worktree is retained at
+`.chromie/acceptance/personal-mind-review/local.log` (ignored). The full
+`./scripts/run_tests.sh` ran against unchanged source during drafting.
+It passed 177 benchmarks, 4,714 main tests, 1,202 subtests and 20 legacy
+Agent tests, with six skips and three deprecation warnings. Both proposal
+diagrams rendered locally. The checks below cover the final documentation.
+No Personal Mind behavior, live inference, simulation or deployment was tested.
+
+The following runtime evidence belongs to the main integration baseline.
 The integration checkout `/home/chromie/.codex/worktrees/merge-all/chromie`
 on `chromie/merge-all` combines main `aab37efbe`, SC `f748c99ee`, offline
 tools `4911c7d42` and Memory `81fdfe884`. The other source branches are
@@ -350,6 +364,20 @@ Its `branch-canonical.log` records 4,433 main tests, 1,046 subtests and 20 legac
 `concurrent-store.json` records 12 concurrent owner processes and six correctly scoped deletions.
 
 ## Resume and verify
+
+For this design branch, review the proposal and verify the documentation locally.
+
+```bash
+set -e
+cd /home/chromie/.codex/worktrees/personal-mind/chromie
+test "$(git branch --show-current)" = chromie/personal-mind-architecture
+git status --short --branch
+git diff ce91406a0 HEAD --stat
+python scripts/check_repository_policies.py
+python scripts/check_docs.py
+```
+
+### Main integration evidence only
 
 The isolated nine-case launcher is pinned to an older source identity.
 Keep its historical inputs under

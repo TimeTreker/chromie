@@ -5,6 +5,9 @@ remains available in Git history.
 
 ## Unreleased
 
+- Describe Personal Mind for review, including how a personal choice can
+  outlive a conversation without creating an obligation to act.
+
 - Reuse unchanged MiniLM batches after Memory edits. Release batches containing
   retired records and verify incremental vectors and ranking against a full pass.
 

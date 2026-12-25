@@ -4,6 +4,9 @@
 [PROJECT_CHARTER.md](PROJECT_CHARTER.md) 为准，当前状态以
 [STATUS.md](STATUS.md) 为准，里程碑以 [ROADMAP.md](../ROADMAP.md) 为准。
 
+[Personal Mind 架构评审提案](GOAL_DRIVEN_COGNITIVE_ARCHITECTURE.md#personal-mind)
+用一段跨月的个人创作说明认知职责、状态、现状差距与建议演进顺序。提案尚待评审。
+
 ## 项目目标
 
 Chromie 是一个本地优先、实时、可中断、可审计的语音与具身技能控制平面。

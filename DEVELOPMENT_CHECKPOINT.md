@@ -71,6 +71,14 @@ observed identities and verification commands.
 
 ## Active Issue — everyday live-cohort root-cause repairs
 
+The [Personal Mind review](docs/GOAL_DRIVEN_COGNITIVE_ARCHITECTURE.md#personal-mind)
+on `chromie/personal-mind-architecture` leaves this Issue and its evidence limits
+unchanged. Review the distinction between a retained direction and a responsibility
+before considering personal wake conditions or self-authored Goals. Neither is
+authorized. Keep the Charter, UMI and current semantic owners in force.
+[Local regression results](HANDOFF.md#current-snapshot) provide no evidence
+of personal choice, retention across model changes or autonomous behavior.
+
 Keep Goal-driven single-authority ownership, the 28 role budgets and the
 owner-approved memory lifecycle. Preserve the current interpretation of
 WHAT, Goal identity, Planner ownership of Work and SC ownership of wording.

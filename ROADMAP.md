@@ -25,6 +25,11 @@ Planner owns parameter extraction, realization and readiness
 (VALUE-JUDGMENT-001); SC owns ordinary communication. No model, profile or
 release is promoted.
 
+The [Personal Mind proposal](docs/GOAL_DRIVEN_COGNITIVE_ARCHITECTURE.md#personal-mind)
+compares an alternative architecture with main and orders its design decisions by
+dependency. Owner review is separate from the active delivery sequence below.
+No new responsibility source, retention policy or autonomous activity is approved.
+
 ## Social Cognition migration
 
 The owner approved the [Social Cognition target](docs/PROJECT_CHARTER.md#social-cognition--accepted-target-2026-09-14)
