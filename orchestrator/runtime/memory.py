@@ -72,6 +72,26 @@ def resolved_audience(value: Iterable[str] | None) -> list[str]:
     return list(refs)
 
 
+def _memory_audience(entry: Mapping[str, Any]) -> frozenset[str] | None:
+    """None means unrestricted local recall. An empty grant allows nobody."""
+    scope = str(entry.get("disclosure_scope") or "legacy_context").strip()
+    if scope in {"legacy_context", "public", "self_context"}:
+        return None
+    if scope == "shared_with_audience":
+        return frozenset(resolved_audience(entry.get("audience_refs")))
+    return frozenset()
+
+
+def inherited_memory_audience(entries: Iterable[Mapping[str, Any]]) -> frozenset[str] | None:
+    """Bound a proposal by every Memory input visible to its author."""
+    allowed = None
+    for entry in entries:
+        grant = _memory_audience(entry)
+        if grant is not None:
+            allowed = grant if allowed is None else allowed & grant
+    return allowed
+
+
 def _memory_prompt_visible(
     entry: dict[str, Any],
     *,
@@ -86,13 +106,8 @@ def _memory_prompt_visible(
     widens disclosure.
     """
 
-    scope = str(entry.get("disclosure_scope") or "legacy_context").strip()
-    if scope in {"legacy_context", "public", "self_context"}:
-        return True
-    if scope == "shared_with_audience":
-        allowed = set(resolved_audience(entry.get("audience_refs")))
-        return bool(audience_refs) and audience_refs.issubset(allowed)
-    return False
+    allowed = _memory_audience(entry)
+    return allowed is None or (bool(audience_refs) and audience_refs.issubset(allowed))
 
 
 def now_ms() -> float:

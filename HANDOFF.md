@@ -9,78 +9,71 @@ Replace current facts; history remains in Git and [CHANGELOG](CHANGELOG.md).
 
 For [Personal Mind](ROADMAP.md#personal-mind), use the latest revision carrying
 this handoff, checkpoint and status on `chromie/personal-mind-architecture`.
-The pre-change baseline is `4cce8eabf` including main `ce91406a0`. Changes are
-limited to tests and documentation in the design checkout. Keep the separate
-harness checkout out of these checks.
+The pre-change baseline is `a248511c7` including main `ce91406a0`. Use only
+the Personal Mind checkout below. Keep the separate harness checkout intact.
 
-**Level A only.** Python 3.13.13, lexical retrieval, scripted model replies,
-synthetic outcomes and temporary files. The [sketch fixture](tests/test_personal_mind_continuity.py)
-supplies the decision and checks its predecessor. It uses atomic JSON writes,
-Memory entry restoration, ranking and audience filtering with fresh conversation
-managers and a spawned Python process. Four controls cover B (pause), C (busy
-with or without a prior choice) and E (resume). Old decisions cannot overwrite
-their replacements. Real model replacement, source withdrawal, independent
-choice and production retention remain unverified. The 16 design walkthroughs
-remain separate. No services, hardware, simulator or deployment were used.
+**Level A only.** Python 3.13.13, lexical retrieval, synthetic inputs and
+scripted model replies. The [sketch fixture](tests/test_personal_mind_continuity.py)
+still supplies its own decisions. Its four controls cover pause, temporary
+unavailability with and without a prior choice, and resumption across
+conversation managers and processes. The 16 walkthroughs remain design
+exercises. No live service, simulator, hardware or deployment was used.
 
-**Open audience blocker.** The [writer probes](tests/test_derived_memory_audience.py)
-follow two separate synthetic episodes. The observation uses a new audience
-on existing state. A shared-dialogue adapter must still retire its old manager
-when participants change.
+**Local audience regression.** The [two writer tests](tests/test_derived_memory_audience.py)
+use independent episodes with the same synthetic private detail. The
+Goal-free observations did not invoke UMI, schedule Work or produce speech.
 
 ```text
-Owner observation → silent SC → interest ──────────┐
-Owner turn → outcome → background Reflection ──────┤  separate runs
-                                                   ↓
-Next observation → same Memory store → Activation → SC → silence
+Owner observation → Activation → silent Social Cognition → interest ──┐
+Owner turn → recorded outcome → result planning → async Reflection ──┤
+                                                                      ↓
+New observation → local Memory projection → Activation → Social Cognition
 ```
 
-| Boundary | Input and handoff | Observed versus required |
+| Boundary and evidence | Baseline on the two paths | Required and observed after repair |
 | --- | --- | --- |
-| Host Memory | One synthetic workshop fact scoped to its speaker | Only the owner can recall the original. Correct. |
-| Situation → Social Cognition → Host | Owner-only observation, scripted silent interest, source `trusted-arrival-1` | The source identifies the observation. The writer stores `self_context` with no audience grant. The source restriction is missing. |
-| Outcome → detached Reflection → Host | The same detail in the owner's turn text, recorded outcome on `turn-closure`, scripted lesson | The writer checks evidence and stores a bounded experience without a grant. It defaults to `legacy_context`. Reflection received the detail through the turn, not through profile retrieval. |
-| Next Goal-free observation → Memory → Activation → Social Cognition | Unknown, guest or mixed audience | Both scopes pass the local filter. Both prompts contain the derived detail despite withholding the original. Neither prompt should contain it. Both owner controls succeed. |
+| Host Memory → first observation | The speaker’s workshop fact had a one-person grant. Both owner prompts included it. | The source is still available to the owner alone. |
+| Situation → Social Cognition → Host | The silent proposal cited `trusted-arrival-1`. Its writer stored `self_context` without inheriting the selected fact’s restriction. | Capture the intersection of all selected Memory grants before inference. Keep the self relation and store a speaker-only grant in this episode. |
+| Outcome → background Reflection → Host | The original turn contained the detail. Reflection saw it directly, without profile retrieval. The evidence check passed on `turn-closure`, but the writer defaulted the lesson to `legacy_context`. | Bind the lesson to the speaker before result planning. Check the binding before dispatch and after inference. An unresolved speaker permits no recall. |
+| New Goal-free audience → Memory → both prompts | The original was withheld from unknown, guest and mixed audiences. Each derived entry was visible to all three. | Both prompts withhold the original and derivative for all three audiences. Both owner controls still recall both entries. |
 
-First loss of protection (`contract_or_schema`): neither candidate-to-Memory
-handoff carries the trusted source's audience into the stored entry. Automatic
-visibility of both scopes then exposes the detail during local projection.
-Removing only the derived row eliminates its text in both prompts. Resetting
-the conversation clears both session entries. Model fault is `not_supported`
-because the proposals were scripted. The observation invoked no UMI or Work
-and produced no speech. No production fix was made. Resolve inherited permissions
-and withdrawal before persisting personal choices.
+The first error was in how the Host assigned disclosure when creating Memory.
+The local filter followed the stored labels. During a separate synthetic
+speaker switch inside result planning, binding at Reflection scheduling time
+gave the guest the lesson. The earlier binding now prevents that call entirely.
+A manager change or conversation reset also discards late results.
+The model replies were scripted, so these probes test Host behavior.
 
-Retained under `.chromie/acceptance/personal-mind-stage1-4cce8eabf/` in this
-checkout, `filter.log` records the reviewer's unscoped injection (three failures,
-one owner control). `writers.log` records six failures and two passes with
-expected-failure handling disabled. `trace.log` records the removal and reset
-controls. `focused.log` records 151 passes and six strict expected failures.
-Only the known two-prompt exposure is marked. An unexpected pass, partial
-exposure or a broken control needs investigation.
+These checks cover source restrictions at creation. Previously unscoped
+entries inserted directly into storage have no source permissions to recover.
+Subsequent withdrawal across derivatives, real participant recognition,
+model replacement, autonomous choice and production retention remain open.
+Ordinary dialogue still requires a fresh manager on participant changes.
 
-`continuity.log` records four passes. The local gate (`local.log`) exited 0
-with 177 benchmarks, 4,720 main tests, 1,202 subtests and 20 legacy Agent
-tests passed, six skips, six strict expected failures and three deprecation
-warnings. That exit code does not clear the privacy blocker. Standalone
-checks use `policy.log` and `docs.log`.
+Evidence in `.chromie/acceptance/personal-mind-audience-a248511c7/` is local
+to this checkout. `before.log` records six failures and two passes.
+`after.log` records eight passes without expected failures. `trace-final.log`
+includes removal and reset controls. `pre-schedule-before.log` and
+`pre-schedule-after.log` cover the planning race. `focused-final.log` records
+269 passes and 20 subtests. The offline suite in `ability-final/summary.json`
+passed 45/45. The ad hoc `matrix.log` check covered 169 ordered source
+pairs across eight audiences and checked the remote public-only predicate
+locally. It made no provider calls.
+
+The local gate (`local.log`) passed 177 benchmarks, 4,737 main tests,
+1,202 subtests and 20 legacy Agent tests. Six tests were skipped and
+three deprecation warnings remain. There were no expected failures.
+The planning guard was finalized during the benchmark phase, before main
+test collection. The focused, static analysis and Level A checks were
+repeated on the final code. Standalone checks use `policy.log` and `docs.log`.
 
 ```bash
 cd /home/chromie/.codex/worktrees/personal-mind/chromie
+python -m pytest -q --runxfail --tb=short tests/test_derived_memory_audience.py tests/test_reflection_host_handoff.py tests/test_personal_mind_continuity.py
+python scripts/general_ability_acceptance.py --mode level-a --evidence-dir .chromie/acceptance/personal-mind-audience-resume/ability
 python scripts/check_repository_policies.py
 ./scripts/run_tests.sh
 python scripts/check_docs.py
-python -m pytest -q tests/test_personal_mind_continuity.py
-python -m pytest -q --runxfail --tb=short tests/test_derived_memory_audience.py
-```
-
-The writer probe currently exits 1. On this checkout, repeat the raw probe
-and controls independently with the retained files.
-
-```bash
-e=.chromie/acceptance/personal-mind-stage1-4cce8eabf
-python -m pytest -q -s "$e/test_review_probe.py::test_situation_reprojects_all_memory_for_the_observed_audience"
-python - < "$e/trace.py"
 ```
 
 The following runtime evidence belongs to the main integration baseline.

@@ -84,7 +84,9 @@ def test_ready_result_precedes_blocked_reflection_and_mind_crosses_real_request(
         prompt = ReflectionResolver(None)._prompt(request, request.opportunity)
         assert perspective in prompt
         assert 'worldview/values JSON:\nnull' not in prompt
+        state = host.conversation_state
         cognitive_outcome_host.schedule_outcome_reflection(host, response=response, plan=_plan(),
+            origin=(state, state.conversation_id, state.resolved_speaker()),
             bundle=ExecutionOutcomeBundle.model_validate(request.context['execution_outcome_bundle']),
             opportunities=[request.opportunity], session_id=values[1], generation=4)
         await asyncio.sleep(0)
@@ -98,7 +100,28 @@ def test_ready_result_precedes_blocked_reflection_and_mind_crosses_real_request(
     asyncio.run(run())
 
 
-@pytest.mark.parametrize('ending', ['cancel', 'timeout', 'shutdown', 'stale', 'terminal'])
+@pytest.mark.asyncio
+async def test_result_planning_cannot_rebind_reflection_to_a_new_speaker():
+    host, sid, response, execution, _, release, _, requests, *_ = episode()
+    state = host.conversation_state
+    state.speaker_person_refs = ["person:owner"]
+    release.set()
+
+    async def plan(**kwargs):
+        state.speaker_person_refs = ["person:guest"]
+
+    host._plan_evidence_bound_capability_result_response = plan
+    result = await host._close_cognitive_execution(
+        response=response, execution=execution, session_id=sid, generation=4, provider_status=None,
+    )
+    await asyncio.gather(*host.active_cognitive_runtime_tasks)
+    assert result == "planner_reentry_unavailable"
+    assert response.metadata["cognitive_opportunities"]
+    assert not requests
+    assert "reflection_state_results" not in response.metadata
+
+
+@pytest.mark.parametrize('ending', ['cancel', 'timeout', 'shutdown', 'stale', 'speaker', 'manager', 'terminal'])
 def test_background_reflection_expires_drains_and_cannot_reopen_goal(ending):
     async def run():
         values = episode(timeout_ms=30 if ending == 'timeout' else 125000)
@@ -114,6 +137,13 @@ def test_background_reflection_expires_drains_and_cannot_reopen_goal(ending):
             await shutdown_voice_assistant(host, close_output_stream=close_output)
         elif ending == 'stale':
             host.playback_delivery.playback_generation += 1; release.set()
+        elif ending == 'speaker':
+            host.conversation_state.speaker_person_refs = ['person:guest']
+            release.set()
+        elif ending == 'manager':
+            from copy import copy
+            host.conversation_state = copy(host.conversation_state)
+            release.set()
         elif ending == 'terminal':
             host.conversation_state._set_goal_responsibility_status(goal, 'satisfied', source='trusted_delivery')
             release.set()

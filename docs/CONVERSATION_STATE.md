@@ -219,8 +219,11 @@ the observation's cues and audience. Exact subject precedence applies at ranking
 A newer revision from that source retires the waiter before activation.
 The Host builds both cognitive requests from this selection and excludes
 the previous speaker's nested session, task and dialogue projections. The
-interaction ledger supplies speech state, Activity IDs and Situation signatures
-to these requests. Prior words and claims stay in the Host for delivery checks.
+Host captures [source permissions](MEMORY_EXTRACTION.md#short-lived-self-context)
+from that selection before inference. It discards a late result when the
+manager, conversation or source revision has changed. The interaction ledger
+supplies speech state, Activity IDs and Situation signatures to these requests.
+Prior words and claims stay in the Host for delivery checks.
 
 This is separate from the durable mind and experience layer documented in
 [`CHROMIE_MIND.md`](CHROMIE_MIND.md). Session memory tracks the current

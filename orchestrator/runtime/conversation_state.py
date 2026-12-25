@@ -332,9 +332,12 @@ class ConversationStateManager:
         candidates: list[Any],
         *,
         sid: str | None = None,
+        source_audience: frozenset[str] | None = None,
     ) -> list[dict[str, Any]]:
-        """Retain short-lived Chromie-owned concern/interest context without action authority."""
+        """Keep the Host's source restrictions independent of model-authored content."""
 
+        if source_audience is not None and not source_audience:
+            return []
         entries: list[MemoryEntry] = []
         for candidate in candidates[:4]:
             payload = candidate.model_dump(mode="json") if hasattr(candidate, "model_dump") else dict(candidate)
@@ -347,7 +350,8 @@ class ConversationStateManager:
                     relation="self_context",
                     subject_refs=[str(v) for v in payload.get("subject_refs") or ["self:chromie"]],
                     source_ref_ids=[str(v) for v in payload.get("source_refs") or []],
-                    disclosure_scope="self_context",
+                    disclosure_scope="shared_with_audience" if source_audience else "self_context",
+                    audience_refs=sorted(source_audience or ()),
                     source_sids=[sid] if sid else [],
                     expires_ms=_now_ms() + 1000.0 * float(payload.get("retention_seconds") or 14400),
                     persistence_policy="ephemeral",

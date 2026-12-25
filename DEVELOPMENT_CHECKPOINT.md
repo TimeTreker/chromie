@@ -79,10 +79,14 @@ storage. Explicit pause and resumption survive a new conversation and a
 fresh process. Temporary unavailability leaves the prior choice unchanged
 or unknown. Autonomous choice, actual model replacement and production
 persistence remain unverified.
-The [local audience probes](HANDOFF.md#current-snapshot) reproduce a loss of
-restrictions on derived interests and Reflection lessons. Keep that blocker
-open. Before any production change retain an originating episode, review
-existing owners, privacy and safety, and meet the Charter admission rules.
+The [local audience regressions](HANDOFF.md#current-snapshot) now pass for
+both writers. Short-lived interests inherit the intersection of grants on
+selected Memory. Reflection lessons are restricted to the original speaker.
+The Host captures the speaker before result planning. Unknown speakers grant
+no access. Late results cannot cross managers or conversation resets.
+Verify source withdrawal and independently supported content before expanding
+retention. Retain an originating episode and review existing owners, privacy
+and safety under the Charter admission rules.
 Stage 2 requires explicit approval of the decision source and cross-session
 retention. The active Issue, Charter, UMI and runtime permissions are unchanged.
 

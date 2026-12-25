@@ -9,7 +9,7 @@ from typing import Any, Iterable
 from pydantic import ValidationError
 
 from shared.chromie_contracts.social_cognition import SocialCognitionRequest, SocialCognitionResolution
-from orchestrator.runtime.memory import resolved_audience
+from orchestrator.runtime.memory import inherited_memory_audience, resolved_audience
 from orchestrator.runtime.cognitive_activation import (
     activation_requested,
     resolve_cognitive_activation,
@@ -782,7 +782,14 @@ async def resolve_goal_free_situation_response(
     # session, task and history copies are not authorized for that audience.
     # Building a dialogue snapshot here would encode the previous speaker's
     # profile before the observation's audience has been applied.
-    context = {"conversation_id": host.conversation_state.conversation_id, "mind": host.mind.context()}
+    state = host.conversation_state
+    conversation_id = state.conversation_id
+
+    def current() -> bool:
+        return (host.conversation_state is state and state.conversation_id == conversation_id
+                and revisions.get(observation.source_id) == identity)
+
+    context = {"conversation_id": conversation_id, "mind": host.mind.context()}
     context["situation"] = observation.projection.prompt_projection()
     context["cognitive_opportunity"] = opportunity.prompt_projection()
     situation_activation_texts: list[str] = []
@@ -797,12 +804,11 @@ async def resolve_goal_free_situation_response(
                 interpretation.value,
             ]
         )
-    state = host.conversation_state
     if getattr(state, "memory_encoder", None) is not None:
         if not await state.prepare_memory(
             activation_texts=situation_activation_texts,
             audience_refs=list(observation.projection.audience_refs),
-            current=lambda: host.conversation_state is state and revisions.get(observation.source_id) == identity,
+            current=current,
         ):
             return None
     relational_memory = state.activated_memory_context(
@@ -814,6 +820,9 @@ async def resolve_goal_free_situation_response(
         audience_refs=list(observation.projection.audience_refs),
         limit=12,
     )
+    # A candidate cites the observation, but can also paraphrase any selected
+    # Memory. Freeze the intersection before handing context to either model.
+    source_audience = inherited_memory_audience(relational_memory["entries"])
     context["session_memory"] = {
         "active_memory": {"kind": "relevance_projection", "entries": relational_memory["entries"]},
     }
@@ -865,7 +874,7 @@ async def resolve_goal_free_situation_response(
         )
         return None
 
-    if revisions.get(observation.source_id) != identity:
+    if not current():
         return None
 
     # Semantic relevance, non-interruption, relationship meaning, and exact outward
@@ -890,7 +899,7 @@ async def resolve_goal_free_situation_response(
         )
         return None
     session = await host.get_http_session()
-    if revisions.get(observation.source_id) != identity:
+    if not current():
         return None
     started_ms = now_ms()
     resolution = await cognition_call(
@@ -907,7 +916,7 @@ async def resolve_goal_free_situation_response(
         stage="social_cognition",
         started_monotonic_ms=started_ms,
         finished_monotonic_ms=now_ms(),
-        status="resolved" if revisions.get(observation.source_id) == identity else "stale",
+        status="resolved" if current() else "stale",
         input_payload={
             "opportunity_id": opportunity.opportunity_id,
             "situation_digest": observation.projection.digest,
@@ -921,7 +930,7 @@ async def resolve_goal_free_situation_response(
         },
     )
     resolution.validate_request(request)
-    if revisions.get(observation.source_id) != identity:
+    if not current():
         return None
     apply_social_skill_decision(getattr(host, "interaction_runtime", None), resolution, request=request,
                                 session_id=session_id)
@@ -937,14 +946,15 @@ async def resolve_goal_free_situation_response(
         request, resolution, session_id=ledger_scope, interaction_context=interaction_context,
     )
     if resolution.memory_candidates and host.cognitive_runtime_policy.mode == "apply":
-        host.conversation_state.record_cognitive_relational_experience(
+        state.record_cognitive_relational_experience(
             list(resolution.memory_candidates),
             sid=session_id,
         )
     if resolution.self_memory_candidates and host.cognitive_runtime_policy.mode == "apply":
-        host.conversation_state.record_cognitive_self_context(
+        state.record_cognitive_self_context(
             list(resolution.self_memory_candidates),
             sid=session_id,
+            source_audience=source_audience,
         )
     if resolution.disposition == "silence":
         host.session_log(

@@ -1304,6 +1304,9 @@ def apply_reflection_resolution(
     )
     results: list[dict[str, Any]] = []
     memory_entries: list[MemoryEntry] = []
+    # Reflection sees the original turn and its history, even without a
+    # Memory lookup. Other listeners do not inherit the speaker's permission.
+    speaker = state.resolved_speaker()
     now = _now_ms()
     responsibility_actions = {"replan", "clarify", "correct_user"}
 
@@ -1396,6 +1399,10 @@ def apply_reflection_resolution(
                         kind=candidate.kind,
                         text=candidate.text,
                         confidence=candidate.confidence,
+                        subject_refs=["self:chromie"],
+                        source_person_refs=[speaker] if speaker else [],
+                        disclosure_scope="shared_with_audience" if speaker else "unknown",
+                        audience_refs=[speaker] if speaker else [],
                         source_sids=[sid] if sid else [],
                         source_turn_ids=[str(recorded.get("turn_id") or "")]
                         if str(recorded.get("turn_id") or "").strip()

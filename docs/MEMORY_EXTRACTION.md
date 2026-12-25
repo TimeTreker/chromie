@@ -99,9 +99,13 @@ adaptation lifecycle manager.
 
 The first implementation focuses on `session` and `task` memory. The `experience`
 scope above is the offline reviewed corpus and is not stored as Memory. Online Reflection
-lessons are a different thing: `task`/`session`-scoped ephemeral entries of *kind*
-`experience` or `calibration`, applied without review and visible to later cognition until
-their TTL (see [Implementation Plan](#implementation-plan) item 8).
+lessons are ephemeral `task` or `session` entries of *kind* `experience` or
+`calibration`. The request includes the speaker's turn and can include history.
+The Host captures the speaker before result planning and binds recall to
+that speaker even when no profile entry was retrieved. An unresolved speaker
+yields `unknown`, which blocks prompt access. A change of manager, conversation
+or speaker during planning or Reflection discards the pending lesson. The
+[existing expiry limit](#implementation-plan) still applies.
 Durable preference and experience-fed memory still need consent, deletion, retention,
 and review rules before broad use.
 
@@ -345,7 +349,7 @@ Memory entries should be structured and small:
   "subject_refs": ["person:..."],
   "source_person_refs": ["person:..."],
   "audience_refs": ["person:..."],
-  "disclosure_scope": "legacy_context|public|shared_with_audience|private|unknown",
+  "disclosure_scope": "legacy_context|public|self_context|shared_with_audience|private|unknown",
   "source_turn_ids": ["turn_..."],
   "source_sids": ["sid_..."],
   "created_ms": 0,
@@ -466,7 +470,23 @@ Shared-experience Memory lets the same Goal-free Cognitive Core to propose a sma
 
 ## Short-lived self context
 
-Self-directed concern Memory reuses Memory rather than adding a Concern/Intention manager. Goal-free cognition may retain a bounded `self_concern` or `interest` about Chromie's own current life, with exact Situation source refs and expiry. The Memory is visible as `self_context` to later cognition but has no Goal, timer, Work, effect, or authorization semantics. This supports continuity such as wanting to return to a drawing without creating an autonomous background loop.
+Goal-free cognition may propose a short-lived `self_concern` or `interest`.
+The relation `self_context` describes whose interest it is. Disclosure depends
+on the inputs. A model can paraphrase any selected Memory even when its
+proposal cites only the Situation. Before inference, the Host intersects
+the allowed audiences of all restricted entries in that selection, including
+earlier derivatives. A model cannot grant additional access.
+
+- With no restricted Memory input, the usual `self_context` scope permits
+  local recall. Unselected entries have no effect.
+- With a nonempty intersection, the Host stores `shared_with_audience` and
+  that intersection. The entire audience must qualify on each later read.
+- With no common permission, the Host skips the proposal.
+
+The [writer tests](../tests/test_derived_memory_audience.py) cover local
+prompt access. The existing Situation references and expiry remain in
+force. This grants no Goal, timer, Work, effect or durable retention.
+Tracking subsequent permission withdrawal across derivatives remains open.
 
 ## Prompt Builder
 

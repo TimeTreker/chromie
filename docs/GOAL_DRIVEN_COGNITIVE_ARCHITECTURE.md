@@ -4225,7 +4225,7 @@ Chromie 过去学过的内容，旧模型的说法也不享有永久优先权。
 | 个人思考 | [情境认知](../orchestrator/runtime/situation.py)与[无 Goal 测试](../tests/test_situational_cognition.py)允许沉默，限制 Work 权限 | 允许独处时选择方向、产生创意、无输出结束。独立职责不代表每个用户回合都要多一次判断 |
 | 自由时间 | [现有认知机会](#4148-event-driven-cognition-without-a-mind-level-scheduler)要求可信变化，[现有规划时间条件](../tests/test_planner_time_condition_authority.py)绑定 Goal 和 Plan | 单独评审无 Goal 的自选回顾机会。没有合理条件时保持安静，避免重新引入常驻推理 |
 | 作品与个人责任 | [责任连续性](#4143-goal-is-unfinished-responsibility-not-an-execution-ticket)区分责任与进展。现行用户来源由 UMI 与 GA 确定 | 支持无交付义务的创作进展。另行审议个人承担如何成立与解除，保留原 UMI 契约 |
-| 迁移与隐私 | [远端策略](../agent/app/remote_disclosure.py)的 `public_only` 允许没有关联字段的 `self_context`，但[当前写入路径](../orchestrator/runtime/conversation_state.py)会设置 `relation` 和 `subject_refs`，这类记录会被拦截。[本地受众筛选](../orchestrator/runtime/memory.py)放行 `self_context` 和未标注受众的普通反思记录 | [无 Goal 情境](../tests/test_derived_memory_audience.py)按新观察的受众重选记忆。即使原文被拦截，派生内容也须遵守来源限制。更换接收方时重审使用范围，保留[远端披露测试](../tests/test_remote_inference_disclosure.py) |
+| 迁移与隐私 | [远端策略](../agent/app/remote_disclosure.py)的 `public_only` 允许没有关联字段的 `self_context`，但[当前写入路径](../orchestrator/runtime/conversation_state.py)会设置 `relation` 和 `subject_refs`，这类记录会被拦截。[本地受众筛选](../orchestrator/runtime/memory.py)放行 `self_context` 和未标注受众的普通反思记录 | 本分支的[无 Goal 情境测试](../tests/test_derived_memory_audience.py)已验证短期兴趣继承所选记忆的受众交集，反思经验仅限原说话人。仍需检验来源撤回，并在更换接收方时重审使用范围，保留[远端披露测试](../tests/test_remote_inference_disclosure.py) |
 
 ### 11. 如何检验评审结论
 
