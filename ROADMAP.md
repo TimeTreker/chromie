@@ -25,10 +25,8 @@ Planner owns parameter extraction, realization and readiness
 (VALUE-JUDGMENT-001); SC owns ordinary communication. No model, profile or
 release is promoted.
 
-The [Personal Mind proposal](docs/GOAL_DRIVEN_COGNITIVE_ARCHITECTURE.md#personal-mind)
-compares an alternative architecture with main and orders its design decisions by
-dependency. Owner review is separate from the active delivery sequence below.
-No new responsibility source, retention policy or autonomous activity is approved.
+The [Personal Mind design sequence](#personal-mind) records the reviewed
+direction for continuity and personal choice. It does not change active delivery.
 
 ## Social Cognition migration
 
@@ -350,6 +348,63 @@ Keep lexical startup and existing delivery gates in force.
 
 Other later work covers local information providers, provider-neutral multi-robot
 composition and signed release artifacts once a release target exists.
+
+## Personal Mind
+
+**个人认知与持续生活的演进顺序（设计已评审）**
+
+[架构正文](docs/GOAL_DRIVEN_COGNITIVE_ARCHITECTURE.md#personal-mind)定义职责边界。
+这里列出四个阶段及其验收条件。当前[交付主线](#social-cognition-migration)和
+[证据要求](docs/STATUS.md#current-open-work)不变。认可设计方向不授予新的运行权限。
+以下场景供未来验收，本分支未实现或验证相应行为。
+
+### 1. 先延续生活方向
+
+以 [Life Context](docs/GOAL_DRIVEN_COGNITIVE_ARCHITECTURE.md#life-context)
+区分历史、当前方向、作品和责任。先评审允许保留什么、有效期由什么决定、谁能更正，
+以及撤回后哪些派生认识必须失效。沿用 Memory 对经历和个人知识的治理。
+此阶段只检验已有选择能否延续，不引入新的思考机会。
+
+**验收**。保持三张草图和之前的经历相同，只改变上次是否决定暂停绘本。
+切换房间、跨会话、重启或更换模型后，两种决定仍可区分。后来重新选择时，
+允许保留的旧决定只作为历史，不再支配当前方向。撤回私人信息后，不能从近况
+还原相应内容。另有独立依据的技能和进展仍可延续。
+
+### 2. 让她能够重新选择
+
+在已有且合法的认知机会内，评审
+[Personal Deliberation](docs/GOAL_DRIVEN_COGNITIVE_ARCHITECTURE.md#personal-deliberation)
+如何结合近况、现实、反例和承诺决定继续、改向、搁置或休息。个人判断可以修正近况，
+无须向外表达、创建任务或取得工具权限。普通问答、主动问候和执行回执各走原有路径。
+
+**验收**。同一份兴趣可以产生不同的当天选择。她可以只想象一座会转向阳光的房子，
+也可以改用故事表达。分享愿望不能替 Social Cognition 决定打扰别人。
+切换话题或收到新请求后，旧的思考不能覆盖更新的选择。无结果和安静都可以成功结束。
+
+### 3. 单独评审个人时间、注意与恢复
+
+在前两项边界成立后，再决定是否允许自由时间的变化或先前自选的时机带来一次
+重新考虑的机会。未批准时，保留方向，等待下次已有的合法机会。即使批准，
+重新考虑也不等于预约行动。
+
+**验收**。对比刚进入空闲与一直空闲、仍然有效与已取消的回顾、可恢复与仍愿继续。
+没有新依据时，写入近况、重复回忆和持续空闲都不能引起循环。用户打断与安全控制优先，
+身体可以安全空闲，个人兴趣仍可延续。
+
+### 4. 最后审议自主承担与履行
+
+另行决定什么个人意愿可以产生需要持续负责的明确结果，以及由谁确认成立、
+调整和解除。阶段三即使获准，也不提供这项权限。在责任来源获批前，
+私人选择止于意愿。不得伪造用户输入、改写 UMI 契约或让 Planner 代为创建需求。
+
+**验收**。她可以放下整本绘本，但仍需处理答应妹妹的那张画。分别检验个人愿望、
+对自己的承担、对他人的承诺。若将来允许进入执行，权限不足、拒绝、取消、
+回执晚到和重启都不能导致越权、重复行动或丢失承诺。个人放弃不能记成任务完成。
+
+**贯穿四阶段的判断**。先固定模型、改变生活经历，再保持经历相同、更换模型。
+评价她能否保留有依据的差异、接受反例和改变方向。不能用相同措辞、同一选择、
+更多任务或更频繁的发言代替连续性证据。任一阶段出现隐私泄露、伪造经历、
+承诺丢失、越权或无法停止，都应停在该阶段。
 
 ## Anti-drift review
 

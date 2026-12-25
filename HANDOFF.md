@@ -7,20 +7,22 @@ Replace current facts; history remains in Git and [CHANGELOG](CHANGELOG.md).
 
 ## Current snapshot
 
-For [Personal Mind design review](docs/GOAL_DRIVEN_COGNITIVE_ARCHITECTURE.md#personal-mind),
+For the [reviewed Personal Mind design](docs/GOAL_DRIVEN_COGNITIVE_ARCHITECTURE.md#personal-mind),
 use `chromie/personal-mind-architecture` in
 `/home/chromie/.codex/worktrees/personal-mind/chromie` at the latest commit
 containing this handoff, checkpoint and status. The design base is `origin/main`
-at `ce91406a0`. Only documentation differs. Keep the separate harness checkout
-and its uncommitted work outside this comparison.
+at `ce91406a0`. Compare the reviewed boundaries and roadmap with the initial
+proposal at `e02a96bf2`. Only documentation differs. The separate harness worktree
+is outside this comparison. The next design question concerns which current
+choices may persist and when they cease to apply. Do not start implementation.
 
-Local verification in this worktree is retained at
-`.chromie/acceptance/personal-mind-review/local.log` (ignored). The full
-`./scripts/run_tests.sh` ran against unchanged source during drafting.
-It passed 177 benchmarks, 4,714 main tests, 1,202 subtests and 20 legacy
-Agent tests, with six skips and three deprecation warnings. Both proposal
-diagrams rendered locally. The checks below cover the final documentation.
-No Personal Mind behavior, live inference, simulation or deployment was tested.
+The ignored directory `.chromie/acceptance/personal-mind-boundaries/`
+holds this revision's checks. `local.log` records `./scripts/run_tests.sh` on
+unchanged source during drafting. It passed 177 benchmarks, 4,714 main tests,
+1,202 subtests and 20 legacy Agent tests, with six skips and three deprecation
+warnings. `mermaid.log` records both diagrams rendering locally.
+`policy.log` and `docs.log` cover the final documentation. No live inference,
+simulation or deployment was run. The roadmap criteria remain untested.
 
 The following runtime evidence belongs to the main integration baseline.
 The integration checkout `/home/chromie/.codex/worktrees/merge-all/chromie`
@@ -365,15 +367,16 @@ Its `branch-canonical.log` records 4,433 main tests, 1,046 subtests and 20 legac
 
 ## Resume and verify
 
-For this design branch, review the proposal and verify the documentation locally.
+For this design branch, inspect the review changes and verify the documentation locally.
 
 ```bash
 set -e
 cd /home/chromie/.codex/worktrees/personal-mind/chromie
 test "$(git branch --show-current)" = chromie/personal-mind-architecture
 git status --short --branch
-git diff ce91406a0 HEAD --stat
+git diff e02a96bf2 HEAD --stat
 python scripts/check_repository_policies.py
+./scripts/run_tests.sh
 python scripts/check_docs.py
 ```
 

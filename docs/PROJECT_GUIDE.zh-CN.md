@@ -4,8 +4,9 @@
 [PROJECT_CHARTER.md](PROJECT_CHARTER.md) 为准，当前状态以
 [STATUS.md](STATUS.md) 为准，里程碑以 [ROADMAP.md](../ROADMAP.md) 为准。
 
-[Personal Mind 架构评审提案](GOAL_DRIVEN_COGNITIVE_ARCHITECTURE.md#personal-mind)
-用一段跨月的个人创作说明认知职责、状态、现状差距与建议演进顺序。提案尚待评审。
+[Personal Mind 目标架构](GOAL_DRIVEN_COGNITIVE_ARCHITECTURE.md#personal-mind)
+明确生活近况与个人思考各自的职责。[四阶段路线](../ROADMAP.md#personal-mind)
+先讨论选择怎样延续和修正，再分别审议个人时间与自主承担。当前运行权限不变。
 
 ## 项目目标
 

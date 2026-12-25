@@ -71,13 +71,14 @@ observed identities and verification commands.
 
 ## Active Issue — everyday live-cohort root-cause repairs
 
-The [Personal Mind review](docs/GOAL_DRIVEN_COGNITIVE_ARCHITECTURE.md#personal-mind)
-on `chromie/personal-mind-architecture` leaves this Issue and its evidence limits
-unchanged. Review the distinction between a retained direction and a responsibility
-before considering personal wake conditions or self-authored Goals. Neither is
-authorized. Keep the Charter, UMI and current semantic owners in force.
-[Local regression results](HANDOFF.md#current-snapshot) provide no evidence
-of personal choice, retention across model changes or autonomous behavior.
+The owner accepted the [Personal Mind design direction](docs/GOAL_DRIVEN_COGNITIVE_ARCHITECTURE.md#personal-mind).
+Life Context carries current personal direction. Personal Deliberation can
+reconsider it. Memory retains experience and personal knowledge. These are
+design decisions only. Follow the [four-stage design sequence](ROADMAP.md#personal-mind)
+for future review, starting with the scope and correction of retained choices.
+Personal wake conditions and self-authored responsibilities each need separate
+approval. Keep this Issue, the Charter, UMI and runtime permissions unchanged.
+[Local regression results](HANDOFF.md#current-snapshot) cannot establish these future behaviors.
 
 Keep Goal-driven single-authority ownership, the 28 role budgets and the
 owner-approved memory lifecycle. Preserve the current interpretation of

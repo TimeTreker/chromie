@@ -5,8 +5,9 @@ remains available in Git history.
 
 ## Unreleased
 
-- Describe Personal Mind for review, including how a personal choice can
-  outlive a conversation without creating an obligation to act.
+- Record the reviewed Personal Mind design. Separate continuity of a personal
+  choice from reconsidering it, and defer wake and commitment authority to
+  separate reviews in the four-stage roadmap.
 
 - Reuse unchanged MiniLM batches after Memory edits. Release batches containing
   retired records and verify incremental vectors and ranking against a full pass.
