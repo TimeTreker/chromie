@@ -5,6 +5,10 @@ remains available in Git history.
 
 ## Unreleased
 
+- Retire interests, private experiences and Reflection lessons that depend
+  on a withdrawn source. Preserve independently supported content and discard
+  late results that could restore withdrawn details.
+
 - Preserve source audience restrictions on short-lived interests and
   Reflection lessons. Discard late results after a conversation change.
 

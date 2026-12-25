@@ -104,7 +104,9 @@ lessons are ephemeral `task` or `session` entries of *kind* `experience` or
 The Host captures the speaker before result planning and binds recall to
 that speaker even when no profile entry was retrieved. An unresolved speaker
 yields `unknown`, which blocks prompt access. A change of manager, conversation
-or speaker during planning or Reflection discards the pending lesson. The
+or speaker during planning or Reflection discards the pending lesson.
+The Host also rechecks [source withdrawal](#short-lived-self-context)
+before dispatch and before applying the result. The
 [existing expiry limit](#implementation-plan) still applies.
 Durable preference and experience-fed memory still need consent, deletion, retention,
 and review rules before broad use.
@@ -486,7 +488,34 @@ earlier derivatives. A model cannot grant additional access.
 The [writer tests](../tests/test_derived_memory_audience.py) cover local
 prompt access. The existing Situation references and expiry remain in
 force. This grants no Goal, timer, Work, effect or durable retention.
-Tracking subsequent permission withdrawal across derivatives remains open.
+
+**Source withdrawal.** The Host keeps the evidence for each contribution in
+session RAM. An interest or private relationship experience can draw on any
+selected entry. The Host links task summaries to their originating turns
+when it extracts them. This preserves the link even if the summary leaves
+the queue before the fact writer finishes. Reflection can use the original
+turn and the supplied Goal projections, so the Host records their turn
+identifiers. Model-supplied citations cannot claim independence. These
+internal links never enter prompts or the protected profile.
+
+- A proposal using A and B together requires both. Withdrawing A removes
+  that contribution and any later paraphrase that depends on it.
+- If two independent episodes each establish the same lesson under the
+  same disclosure identity, either can support it. On withdrawal the
+  surviving contribution supplies its own text, provenance, confidence
+  and expiry. A repetition based on recall adds no independent evidence.
+- Each new derivation carries the source dependencies forward and respects
+  the earliest applicable expiry. Ordinary queue eviction leaves the
+  permissions intact. An explicit removal, correction, replacement, forget
+  or profile clear invalidates dependent copies and their cached vectors.
+  A profile refresh reconciles another manager's changes before working
+  Memory is projected. A failed write that rolls back preserves support.
+
+The store keeps up to 32 alternative groups per entry and 256 source
+identifiers per group. If a proposal exceeds either bound, it skips the
+new proposal and logs the reason. It never drops required dependencies
+to fit a limit. This is limited to the existing Memory writers and their
+trusted inputs. No model reconstructs provenance for older unlinked data.
 
 ## Prompt Builder
 

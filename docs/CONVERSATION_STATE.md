@@ -122,7 +122,11 @@ turn, all Goals sharing those turn identifiers are excluded from recall, even
 when association finishes after playback. Unrelated turns remain recoverable.
 In-flight status, version checks and cancellation still use the Host's original
 records. No Goal is marked fulfilled or cancelled by this filtering.
-The [Memory owner](MEMORY_EXTRACTION.md) retains the update event for the speaker.
+The [Memory owner](MEMORY_EXTRACTION.md#short-lived-self-context) retains the
+update event for the speaker and retires unsupported derivatives. The Host
+checks for withdrawals across asynchronous Situation and Reflection calls,
+including a profile change committed by another manager. A late proposal
+cannot restore the old value. A separately supported lesson can survive.
 User Meaning Interpretation remains WHAT-only and never hands planning to a separate
 deep-thinking agent. The one Planner consumes the bounded
 Goal/Situation/Memory/Evidence/current-Work authorities.

@@ -18,6 +18,7 @@ from orchestrator.runtime.memory import (
     MemoryExtractor,
     MemoryPromptBuilder,
     MemoryStore,
+    MemorySupport,
     PRIMARY_PERSON_REF,
     ProtectedDurableMemoryStore,
     bind_personal_entry,
@@ -58,6 +59,7 @@ _PROJECT_ROOT = Path(__file__).resolve().parents[2]
 _DEFAULT_TASK_STORE_PATH = ".chromie/conversation/task_contexts.json"
 _DEFAULT_DURABLE_MEMORY_PATH = ".chromie/memory/profile.json"
 _DEFAULT_REFLECTION_MEMORY_MAX_TTL_SEC = 900
+_TURN_COPY_KINDS = {"goal", "claim", "entity", "constraint", "pending_question"}
 
 
 logger = logging.getLogger("chromie.orchestrator.conversation_state")
@@ -174,6 +176,8 @@ class ConversationStateManager:
         self._vectors = MemoryVectorCache(memory_encoder)
         self._memory_store.on_change = self._vectors.invalidate
         self._durable_memory.store.on_change = self._vectors.invalidate
+        self._memory_store.on_retire = self._retire_memory_sources
+        self._durable_memory.store.on_retire = self._retire_memory_sources
         self.speaker_person_refs = [PRIMARY_PERSON_REF]
         self._participants: tuple[str | None, tuple[str, ...]] | None = None
         self.last_split_reason: str | None = None
@@ -250,6 +254,11 @@ class ConversationStateManager:
             if person is None or entry.disclosure_scope != "legacy_context":
                 return
             entry = bind_personal_entry(entry, person)
+        if entry.kind in _TURN_COPY_KINDS and not entry.key and entry.source_sids:
+            # The fact writer may finish after this task copy has already
+            # seeded another entry and left the bounded working queue.
+            self._store_derived([entry], (MemorySupport(),))
+            return
         self._memory_store.add(entry)
 
     def _store_explicit_memory_entries(self, entries: list[MemoryEntry]) -> None:
@@ -303,6 +312,7 @@ class ConversationStateManager:
         candidates: list[Any],
         *,
         sid: str | None = None,
+        support: tuple[MemorySupport, ...] = (MemorySupport(),),
     ) -> list[dict[str, Any]]:
         """Retain private bounded experience proposed by cognition, never disclosure authority."""
 
@@ -324,8 +334,7 @@ class ConversationStateManager:
                     persistence_policy="ephemeral",
                 )
             )
-        self._memory_store.add_many(entries)
-        return [entry.to_dict() for entry in entries]
+        return self._store_derived(entries, support)
 
     def record_cognitive_self_context(
         self,
@@ -333,6 +342,7 @@ class ConversationStateManager:
         *,
         sid: str | None = None,
         source_audience: frozenset[str] | None = None,
+        support: tuple[MemorySupport, ...] = (MemorySupport(),),
     ) -> list[dict[str, Any]]:
         """Keep the Host's source restrictions independent of model-authored content."""
 
@@ -358,8 +368,44 @@ class ConversationStateManager:
                     safety_note="Self-context guides cognition only; it creates no Goal, timer, action, or authorization.",
                 )
             )
-        self._memory_store.add_many(entries)
-        return [entry.to_dict() for entry in entries]
+        return self._store_derived(entries, support)
+
+    def _store_derived(
+        self, entries: list[MemoryEntry], support: tuple[MemorySupport, ...],
+    ) -> list[dict[str, Any]]:
+        stored = []
+        for entry in entries:
+            turn = MemorySupport(turn_sids=frozenset(entry.source_sids))
+            if not turn.turn_sids.isdisjoint(self._superseded_fact_sids):
+                continue
+            row = self._memory_store.add_derived(entry, tuple(group.combined(turn) for group in support))
+            if row is not None:
+                stored.append(row.to_dict())
+        return stored
+
+    def _retire_memory_sources(self, rows: list[MemoryEntry]) -> None:
+        self._memory_forget_revision += 1
+        # A selected fact has a precise identity. Reflection also sees
+        # whole turns, for which the SID is the smallest safe unit.
+        speaker = self.resolved_speaker()
+        sids = {sid for row in rows if row.relation == "self_fact" and row.subject_refs == [speaker]
+                for sid in row.source_sids}
+        self._retire_fact_copies({row.id for row in rows if row.id}, sids)
+
+    def _retire_fact_copies(self, entry_ids: set[str], sids: set[str]) -> None:
+        self._superseded_fact_sids.update(sids)
+        self._memory_store.withdraw_support(entry_ids=entry_ids, turn_sids=sids)
+        if sids:
+            for entry in self._memory_store.entries():
+                if entry.kind in _TURN_COPY_KINDS and not sids.isdisjoint(entry.source_sids):
+                    self._memory_store.remove(entry_id=entry.id)
+
+    @property
+    def memory_withdrawal_revision(self) -> int:
+        """Observe external profile changes before accepting an in-flight result."""
+        self._durable_memory.refresh()
+        self._memory_store.prune_expired()
+        return self._memory_forget_revision
 
     def resolved_speaker(self) -> str | None:
         refs = resolved_audience(self.speaker_person_refs)
@@ -430,10 +476,7 @@ class ConversationStateManager:
                         self._persist_task_contexts_if_enabled()
                 if changed:
                     self._memory_forget_revision += 1
-                    for entry in self._memory_store.entries():
-                        if (entry.kind in {"goal", "claim", "entity", "constraint", "pending_question"}
-                                and not sources.isdisjoint(entry.source_sids)):
-                            self._memory_store.remove(entry_id=entry.id)
+                    self._retire_fact_copies({target["id"]}, sources)
                 return changed
             if not fact.stated or not fact.key or not fact.text:
                 return False
@@ -2057,6 +2100,7 @@ class ConversationStateManager:
         activation_subject_refs: list[str] | None = None,
         audience_refs: list[str] | None = None,
         limit: int = 12,
+        capture_support: list[MemorySupport] | None = None,
     ) -> dict[str, Any]:
         """Project bounded Memory for an exact current cognitive context.
 
@@ -2080,6 +2124,8 @@ class ConversationStateManager:
             activation_texts=combined_activation_texts, activation_subject_refs=activation_subject_refs,
             audience_refs=audience_refs, limit=limit,
         )
+        if capture_support is not None:
+            capture_support.extend(self._memory_store.support_for(combined_entries))
         summary_lines = [
             f"- {entry['text']}"
             for entry in combined_entries
@@ -2103,6 +2149,8 @@ class ConversationStateManager:
         }
 
     def session_memory(self, *, current_text: str | None = None) -> dict[str, Any]:
+        # Reconcile externally withdrawn turns before selecting any dialogue copies.
+        self._durable_memory.refresh()
         active_tasks = self._active_pending_tasks()
         active_task_contexts = self._active_memory_tasks()
         current_task_context = self._current_memory_task()
@@ -2544,13 +2592,25 @@ class ConversationStateManager:
             sid=sid,
         )
 
+    def reflection_source_sids(self, sid: str | None, goal_ids: list[str]) -> frozenset[str] | None:
+        """Bind the turn and all Goal projections actually supplied to Reflection."""
+        sources = {sid} if sid else set()
+        for goal_id in goal_ids:
+            task = self._task_context_by_goal_id(goal_id)
+            if task:
+                sources.update(task.get("related_sids") or ())
+        if not sources.isdisjoint(self._superseded_fact_sids):
+            return None
+        return frozenset(sources)
+
     def apply_reflection_resolution(
         self,
         resolution: ReflectionResolution | dict[str, Any],
         *,
         sid: str | None,
+        source_sids: frozenset[str] = frozenset(),
     ) -> list[dict[str, Any]]:
-        return goal_outcome_state.apply_reflection_resolution(self, resolution, sid=sid)
+        return goal_outcome_state.apply_reflection_resolution(self, resolution, sid=sid, source_sids=source_sids)
 
     def derive_execution_cognitive_opportunities(
         self,

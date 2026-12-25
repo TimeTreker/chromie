@@ -9,7 +9,7 @@ from typing import Any, Iterable
 from pydantic import ValidationError
 
 from shared.chromie_contracts.social_cognition import SocialCognitionRequest, SocialCognitionResolution
-from orchestrator.runtime.memory import inherited_memory_audience, resolved_audience
+from orchestrator.runtime.memory import MemorySupport, inherited_memory_audience, resolved_audience
 from orchestrator.runtime.cognitive_activation import (
     activation_requested,
     resolve_cognitive_activation,
@@ -784,9 +784,11 @@ async def resolve_goal_free_situation_response(
     # profile before the observation's audience has been applied.
     state = host.conversation_state
     conversation_id = state.conversation_id
+    withdrawal_revision = getattr(state, "memory_withdrawal_revision", None)
 
     def current() -> bool:
         return (host.conversation_state is state and state.conversation_id == conversation_id
+                and getattr(state, "memory_withdrawal_revision", None) == withdrawal_revision
                 and revisions.get(observation.source_id) == identity)
 
     context = {"conversation_id": conversation_id, "mind": host.mind.context()}
@@ -811,7 +813,9 @@ async def resolve_goal_free_situation_response(
             current=current,
         ):
             return None
+    support: list[MemorySupport] = []
     relational_memory = state.activated_memory_context(
+        capture_support=support,
         activation_texts=situation_activation_texts,
         activation_subject_refs=list(opportunity.subject_refs),
         # Host code never infers an audience.  A source-specific trusted
@@ -822,6 +826,8 @@ async def resolve_goal_free_situation_response(
     )
     # A candidate cites the observation, but can also paraphrase any selected
     # Memory. Freeze the intersection before handing context to either model.
+    if not current():
+        return None
     source_audience = inherited_memory_audience(relational_memory["entries"])
     context["session_memory"] = {
         "active_memory": {"kind": "relevance_projection", "entries": relational_memory["entries"]},
@@ -948,13 +954,13 @@ async def resolve_goal_free_situation_response(
     if resolution.memory_candidates and host.cognitive_runtime_policy.mode == "apply":
         state.record_cognitive_relational_experience(
             list(resolution.memory_candidates),
-            sid=session_id,
+            sid=session_id, support=tuple(support),
         )
     if resolution.self_memory_candidates and host.cognitive_runtime_policy.mode == "apply":
         state.record_cognitive_self_context(
             list(resolution.self_memory_candidates),
             sid=session_id,
-            source_audience=source_audience,
+            source_audience=source_audience, support=tuple(support),
         )
     if resolution.disposition == "silence":
         host.session_log(

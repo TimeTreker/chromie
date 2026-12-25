@@ -86,7 +86,7 @@ def test_ready_result_precedes_blocked_reflection_and_mind_crosses_real_request(
         assert 'worldview/values JSON:\nnull' not in prompt
         state = host.conversation_state
         cognitive_outcome_host.schedule_outcome_reflection(host, response=response, plan=_plan(),
-            origin=(state, state.conversation_id, state.resolved_speaker()),
+            origin=(state, state.conversation_id, state.resolved_speaker(), state.memory_withdrawal_revision),
             bundle=ExecutionOutcomeBundle.model_validate(request.context['execution_outcome_bundle']),
             opportunities=[request.opportunity], session_id=values[1], generation=4)
         await asyncio.sleep(0)

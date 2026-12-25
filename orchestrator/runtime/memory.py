@@ -286,6 +286,26 @@ def _rank_visible(
     return selected
 
 
+_MAX_SUPPORT_GROUPS = 32
+_MAX_SUPPORT_SOURCES = 256
+
+
+@dataclass(frozen=True)
+class MemorySupport:
+    """One sufficient set of Host inputs. Every member is required together."""
+
+    entry_ids: frozenset[str] = frozenset()
+    turn_sids: frozenset[str] = frozenset()
+    expires_ms: float | None = None
+
+    def combined(self, other: MemorySupport) -> MemorySupport:
+        deadlines = (self.expires_ms, other.expires_ms)
+        return MemorySupport(
+            self.entry_ids | other.entry_ids, self.turn_sids | other.turn_sids,
+            min((t for t in deadlines if t is not None), default=None),
+        )
+
+
 @dataclass
 class MemoryEntry:
     scope: str
@@ -311,6 +331,8 @@ class MemoryEntry:
     cognitive_roles: list[str] | None = None
     safety_note: str = "Memory guides interpretation only; it does not authorize side effects."
     id: str | None = None
+    # Host-only ephemeral provenance. Never export this to profiles or prompts.
+    _support: tuple[tuple[MemorySupport, MemoryEntry], ...] = field(default=(), init=False, repr=False)
 
     def __post_init__(self) -> None:
         self.scope = compact_text(self.scope or "session", limit=40)
@@ -495,7 +517,103 @@ class MemoryStore:
         # None is a hard reset. Otherwise retire changed or removed identities.
         # Every notification also invalidates scores and outstanding writers.
         self.on_change: Callable[[set[str] | None], None] = lambda _ids: None
+        self.on_retire: Callable[[list[MemoryEntry]], None] = lambda _rows: None
         self._entries: Deque[MemoryEntry] = deque(maxlen=self.max_entries)
+
+    def support_for(self, selected: Iterable[Mapping[str, Any]]) -> tuple[MemorySupport, ...]:
+        """Freeze transitive support before inference, independent of queue eviction."""
+        rows = {row.id: row for row in self._entries}
+        alternatives = [MemorySupport()]
+        for source in selected:
+            identity = source["id"]
+            row = rows.get(identity)
+            direct = MemorySupport(entry_ids=frozenset([identity]))
+            if row and row._support:
+                inputs = [direct.combined(group) for group, _ in row._support]
+            else:
+                inputs = [replace(direct, expires_ms=source.get("expires_ms"))]
+            # Alternatives for a single entry are independent. A proposal
+            # may use every selected entry, so combine across entries.
+            merged: dict[MemorySupport, None] = {}
+            for prefix in alternatives:
+                for item in inputs:
+                    group = prefix.combined(item)
+                    merged[group] = None
+                    if (len(merged) > _MAX_SUPPORT_GROUPS
+                            or len(group.entry_ids) + len(group.turn_sids) > _MAX_SUPPORT_SOURCES):
+                        logger.warning("derived_memory_skipped reason=support_capacity")
+                        return ()
+            alternatives = list(merged)
+        return tuple(alternatives)
+
+    def add_derived(self, entry: MemoryEntry, support: tuple[MemorySupport, ...]) -> MemoryEntry | None:
+        """Keep independent proposals separate even when recall deduplicates them."""
+        if not entry.text or not support:
+            return None
+        self.prune_expired()
+        existing = next((row for row in self._entries if row.id == entry.id), None)
+        if existing and existing.disclosure_identity() != entry.disclosure_identity():
+            raise ValueError("memory identifier crosses disclosure scopes")
+        if existing and not existing._support:
+            # An independently stored original already supplies this entry.
+            return existing
+        proofs = list(existing._support) if existing else []
+        for group in support:
+            if existing and entry.id in group.entry_ids:
+                # Recalling a claim and repeating it is not independent support.
+                continue
+            bounded = group.combined(MemorySupport(expires_ms=entry.expires_ms))
+            if bounded.expires_ms is not None and bounded.expires_ms <= now_ms():
+                continue
+            if any(prior.entry_ids == bounded.entry_ids and prior.turn_sids == bounded.turn_sids
+                   and original.source_ref_ids == entry.source_ref_ids
+                   and original.source_turn_ids == entry.source_turn_ids for prior, original in proofs):
+                continue
+            if (len(proofs) >= _MAX_SUPPORT_GROUPS
+                    or len(bounded.entry_ids) + len(bounded.turn_sids) > _MAX_SUPPORT_SOURCES):
+                logger.warning("derived_memory_skipped reason=support_capacity")
+                return None
+            proofs.append((bounded, replace(entry, expires_ms=bounded.expires_ms)))
+        if not proofs or (existing and len(proofs) == len(existing._support)):
+            return existing
+        row = self._supported_entry(proofs)
+        if existing:
+            self.on_change({entry.id} if entry.id else None)
+            self._entries[self._entries.index(existing)] = row
+        else:
+            self.add(row)
+        return row
+
+    @staticmethod
+    def _supported_entry(proofs: list[tuple[MemorySupport, MemoryEntry]]) -> MemoryEntry:
+        # Present a complete surviving contribution, never a blend of
+        # confidence, source references and lifetime from different episodes.
+        row = copy.copy(proofs[0][1])
+        row._support = tuple(proofs)
+        return row
+
+    def withdraw_support(
+        self, *, entry_ids: set[str], turn_sids: set[str], now: float | None = None,
+    ) -> None:
+        retained = []
+        changed = set()
+        for row in self._entries:
+            if row._support:
+                remaining = [
+                    (group, original) for group, original in row._support
+                    if group.entry_ids.isdisjoint(entry_ids) and group.turn_sids.isdisjoint(turn_sids)
+                    and (now is None or group.expires_ms is None or group.expires_ms > now)
+                ]
+                if len(remaining) != len(row._support):
+                    if row.id:
+                        changed.add(row.id)
+                    if not remaining:
+                        continue
+                    row = self._supported_entry(remaining)
+            retained.append(row)
+        if changed:
+            self._entries = deque(retained, maxlen=self.max_entries)
+            self.on_change(changed)
 
     def clear(self) -> None:
         self.on_change(None)
@@ -531,8 +649,10 @@ class MemoryStore:
 
     def _retain(self, retained: list[MemoryEntry]) -> None:
         remaining = {row.id for row in retained}
-        self.on_change({row.id for row in self._entries if row.id and row.id not in remaining})
+        retired = [row for row in self._entries if row.id not in remaining]
+        self.on_change({row.id for row in retired if row.id})
         self._entries = deque(retained, maxlen=self.max_entries)
+        self.on_retire(retired)
 
     def update_personal_fact(
         self, *, target: dict[str, Any], person: str, sid: str, replacement: str | None,
@@ -587,6 +707,8 @@ class MemoryStore:
                     entry.source_sids = [*existing.source_sids, *entry.source_sids][-8:]
                     entry.source_turn_ids = [*existing.source_turn_ids, *entry.source_turn_ids][-8:]
                     self._entries[index] = entry
+                    if existing.text != entry.text:
+                        self.on_retire([existing])
                     return
         for existing in self._entries:
             if existing.id == entry.id:
@@ -644,6 +766,8 @@ class MemoryStore:
 
     def prune_expired(self, now: float | None = None) -> None:
         current_ms = now if now is not None else now_ms()
+        if any(row._support for row in self._entries):
+            self.withdraw_support(entry_ids=set(), turn_sids=set(), now=current_ms)
         retained = [
             entry
             for entry in self._entries
@@ -741,6 +865,7 @@ class ProtectedDurableMemoryStore:
         descriptor = os.open(self.path.parent, os.O_RDONLY)
         try:
             fcntl.flock(descriptor, fcntl.LOCK_EX)
+            before = copy.deepcopy(self.store.entries())
             stamp = self._stamp()
             if stamp != self._disk_stamp or self._read_failed:
                 if stamp is None:
@@ -749,9 +874,21 @@ class ProtectedDurableMemoryStore:
                 else:
                     self._load_locked()
                 self._disk_stamp = self._stamp()
-            if self._read_failed:
-                raise ValueError("Protected profile could not be decoded")
-            yield
+            try:
+                if self._read_failed:
+                    raise ValueError("Protected profile could not be decoded")
+                yield
+            finally:
+                # Observe committed changes, including another manager's
+                # writes, only after any failed update has rolled back.
+                current = {row.id: row for row in self.store.entries()}
+                retired = [row for row in before if row.id not in current
+                           or current[row.id].created_ms != row.created_ms
+                           or current[row.id].text != row.text
+                           or current[row.id].update_history != row.update_history
+                           or current[row.id].disclosure_identity() != row.disclosure_identity()]
+                if retired:
+                    self.store.on_retire(retired)
         finally:
             os.close(descriptor)
 
@@ -946,6 +1083,10 @@ class ProtectedDurableMemoryStore:
                 raise
             return len(before) - len(retained)
 
+    def refresh(self) -> None:
+        if self._readable():
+            self.store.prune_expired()
+
     def _readable(self) -> bool:
         if not self.enabled:
             return False
@@ -1004,8 +1145,9 @@ class MemoryPromptBuilder:
     def eligible(
         store: MemoryStore, profile: ProtectedDurableMemoryStore, audience_refs: list[str],
     ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-        working = store.prompt_entries(limit=store.max_entries, audience_refs=audience_refs)
+        # Refresh the profile first. It can retire working derivatives.
         durable = profile.prompt_entries(limit=profile.store.max_entries, audience_refs=audience_refs)
+        working = store.prompt_entries(limit=store.max_entries, audience_refs=audience_refs)
         for entry in working:
             entry.update(memory_tier="working", memory_backing="ram")
         for entry in durable:

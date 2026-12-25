@@ -9,7 +9,7 @@ Replace current facts; history remains in Git and [CHANGELOG](CHANGELOG.md).
 
 For [Personal Mind](ROADMAP.md#personal-mind), use the latest revision carrying
 this handoff, checkpoint and status on `chromie/personal-mind-architecture`.
-The pre-change baseline is `a248511c7` including main `ce91406a0`. Use only
+The pre-change baseline is `4b43eee02` including main `ce91406a0`. Use only
 the Personal Mind checkout below. Keep the separate harness checkout intact.
 
 **Level A only.** Python 3.13.13, lexical retrieval, synthetic inputs and
@@ -19,58 +19,64 @@ unavailability with and without a prior choice, and resumption across
 conversation managers and processes. The 16 walkthroughs remain design
 exercises. No live service, simulator, hardware or deployment was used.
 
-**Local audience regression.** The [two writer tests](tests/test_derived_memory_audience.py)
-use independent episodes with the same synthetic private detail. The
-Goal-free observations did not invoke UMI, schedule Work or produce speech.
+**Withdrawing a personal fact.** In [two independent episodes](tests/test_derived_memory_audience.py)
+the owner could recall a private workshop detail and a derived interest or
+lesson. The Host accepted the withdrawal. On the baseline it removed the fact
+but both local prompts still received the derivative. These episodes used
+scripted replies, so they establish a Host Memory failure. The Goal-free
+observations invoked no UMI or Work and produced no speech.
 
 ```text
-Owner observation → Activation → silent Social Cognition → interest ──┐
-Owner turn → recorded outcome → result planning → async Reflection ──┤
-                                                                      ↓
-New observation → local Memory projection → Activation → Social Cognition
+Owner-only fact → selected Memory → silent Social Cognition → interest
+Owner turn → outcome → result planning → background Reflection → lesson
+Either path → accepted withdrawal → working Memory → Activation → Social Cognition
 ```
 
-| Boundary and evidence | Baseline on the two paths | Required and observed after repair |
+| Boundary | Evidence on the baseline | Required and observed after repair |
 | --- | --- | --- |
-| Host Memory → first observation | The speaker’s workshop fact had a one-person grant. Both owner prompts included it. | The source is still available to the owner alone. |
-| Situation → Social Cognition → Host | The silent proposal cited `trusted-arrival-1`. Its writer stored `self_context` without inheriting the selected fact’s restriction. | Capture the intersection of all selected Memory grants before inference. Keep the self relation and store a speaker-only grant in this episode. |
-| Outcome → background Reflection → Host | The original turn contained the detail. Reflection saw it directly, without profile retrieval. The evidence check passed on `turn-closure`, but the writer defaulted the lesson to `legacy_context`. | Bind the lesson to the speaker before result planning. Check the binding before dispatch and after inference. An unresolved speaker permits no recall. |
-| New Goal-free audience → Memory → both prompts | The original was withheld from unknown, guest and mixed audiences. Each derived entry was visible to all three. | Both prompts withhold the original and derivative for all three audiences. Both owner controls still recall both entries. |
+| Situation → Memory | The proposal cited observation `trusted-arrival-1`. The Host stored the inherited audience, but lost the link to the selected fact. | Capture the actual selected entries and their support before inference. Carry it through later derivatives, including private relationship experiences. |
+| Outcome → Reflection → Memory | The original turn supplied the detail directly. The recorded outcome on `turn-closure` grounded the lesson. Its SID did not trigger retirement. | Bind the lesson to the turn and the source turns of supplied Goals. A withdrawal during planning or inference suppresses a late result. |
+| Personal fact writer → store | The validated update left a content-free event. Cleanup covered task copies and missed the interest and lesson. | Retire every contribution that required the old fact or an affected whole turn. A failed profile write preserves the earlier state. |
+| Next owner observation → both prompts | Both prompts withheld the original and included the derivative. | The unsupported entry is absent from RAM and both prompts. With two independent episodes supporting the same lesson, either can be removed first. The surviving episode supplies its own references and permissions until the final withdrawal. |
 
-The first error was in how the Host assigned disclosure when creating Memory.
-The local filter followed the stored labels. During a separate synthetic
-speaker switch inside result planning, binding at Reflection scheduling time
-gave the guest the lesson. The earlier binding now prevents that call entirely.
-A manager change or conversation reset also discards late results.
-The model replies were scripted, so these probes test Host behavior.
+The [Memory rules](docs/MEMORY_EXTRACTION.md#short-lived-self-context)
+distinguish ordinary eviction from withdrawal. Support stays in RAM. Controls
+cover corrections, replacement, expiry, external profile changes, cross-person
+isolation, later paraphrases and stale results. A shared dialogue adapter
+must still replace its manager on participant changes. Live identity, actual
+model replacement, autonomous choice and cross-session retention of choices
+remain unverified. The active integration Issue and Stage 2 approval boundary
+are unchanged.
 
-These checks cover source restrictions at creation. Previously unscoped
-entries inserted directly into storage have no source permissions to recover.
-Subsequent withdrawal across derivatives, real participant recognition,
-model replacement, autonomous choice and production retention remain open.
-Ordinary dialogue still requires a fresh manager on participant changes.
+Evidence in `.chromie/acceptance/personal-mind-withdrawal-4b43eee02/` is
+local to this checkout. `before.log` and `after-final.log` record the
+synthetic `probe.py` results. Each prompt pair reports whether the original
+and derivative were visible. `focused-final.log` records 300 passes and 20 subtests.
+The offline ability suite in `ability-final/summary.json` passed 45/45.
+The local `matrix.py` probe checked 6,174 intermediate states across 2,058
+source combinations and removal orders. `matrix.log` also records release
+of two cached batches using a synthetic encoder. `limits.log` checks capacity,
+metadata isolation, readmission after correction and reset.
 
-Evidence in `.chromie/acceptance/personal-mind-audience-a248511c7/` is local
-to this checkout. `before.log` records six failures and two passes.
-`after.log` records eight passes without expected failures. `trace-final.log`
-includes removal and reset controls. `pre-schedule-before.log` and
-`pre-schedule-after.log` cover the planning race. `focused-final.log` records
-269 passes and 20 subtests. The offline suite in `ability-final/summary.json`
-passed 45/45. The ad hoc `matrix.log` check covered 169 ordered source
-pairs across eight audiences and checked the remote public-only predicate
-locally. It made no provider calls.
+A separate ordering probe (`eviction-before.log`, `eviction-after.log`)
+delayed personal fact admission until after a task summary seeded an
+interest. The fact then evicted the summary. The original cleanup could
+no longer find the turn through that summary. Capturing the source turn
+at extraction removes the dependent interest on withdrawal. The control
+with a second supporting turn still recalls the independently learned
+technique. The last change landed during benchmarks, before main test
+collection. Focused tests, static analysis and Level A checks ran again
+on the final code.
 
-The local gate (`local.log`) passed 177 benchmarks, 4,737 main tests,
+The local gate (`local.log`) passed 177 benchmarks, 4,768 main tests,
 1,202 subtests and 20 legacy Agent tests. Six tests were skipped and
-three deprecation warnings remain. There were no expected failures.
-The planning guard was finalized during the benchmark phase, before main
-test collection. The focused, static analysis and Level A checks were
-repeated on the final code. Standalone checks use `policy.log` and `docs.log`.
+three deprecation warnings remain. Standalone checks use `policy.log`
+and `docs.log`.
 
 ```bash
 cd /home/chromie/.codex/worktrees/personal-mind/chromie
-python -m pytest -q --runxfail --tb=short tests/test_derived_memory_audience.py tests/test_reflection_host_handoff.py tests/test_personal_mind_continuity.py
-python scripts/general_ability_acceptance.py --mode level-a --evidence-dir .chromie/acceptance/personal-mind-audience-resume/ability
+python -m pytest -q --tb=short tests/test_derived_memory_audience.py tests/test_reflection_host_handoff.py tests/test_durable_profile_memory.py tests/test_memory_activation.py tests/test_personal_mind_continuity.py
+python scripts/general_ability_acceptance.py --mode level-a --evidence-dir .chromie/acceptance/personal-mind-withdrawal-resume/ability
 python scripts/check_repository_policies.py
 ./scripts/run_tests.sh
 python scripts/check_docs.py

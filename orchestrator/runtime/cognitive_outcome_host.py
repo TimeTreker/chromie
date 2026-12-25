@@ -318,7 +318,7 @@ async def record_successfully_delivered_speech(
 def schedule_outcome_reflection(
     host: Any, *, response: InteractionResponse, plan: CanonicalPlan, bundle: Any,
     opportunities: list[Any], session_id: str | None, generation: int,
-    origin: tuple[Any, str, str | None],
+    origin: tuple[Any, str, str | None, int],
 ) -> None:
     """Learn from recorded outcomes under the existing detached-task lifecycle.
 
@@ -335,12 +335,15 @@ def schedule_outcome_reflection(
     if any(not task.done() and task.get_name().startswith("outcome-reflection:") for task in tasks):
         host.session_log(session_id, "selective_reflection_skipped: reason=background_slot_busy")
         return
-    state, conversation_id, speaker = origin
+    state, conversation_id, speaker, withdrawal_revision = origin
 
     def current() -> bool:
         if (host.conversation_state is not state or state.conversation_id != conversation_id
                 or state.resolved_speaker() != speaker):
             host.session_log(session_id, "selective_reflection_suppressed: reason=stale_conversation")
+            return False
+        if state.memory_withdrawal_revision != withdrawal_revision:
+            host.session_log(session_id, "selective_reflection_suppressed: reason=source_changed")
             return False
         if generation != host.playback_delivery.playback_generation:
             host.session_log(session_id, "selective_reflection_suppressed: reason=stale_generation")
@@ -364,6 +367,12 @@ def schedule_outcome_reflection(
             projection = response.metadata.get(source)
             if isinstance(projection, dict):
                 reflection_context[target] = dict(projection)
+        goal_ids = [goal["goal_id"] for key in ("active_goal_snapshots", "recent_goal_snapshots")
+                    for goal in reflection_context[key]]
+        source_sids = state.reflection_source_sids(session_id, goal_ids + list(bundle.canonical_goal_ids))
+        if source_sids is None:
+            host.session_log(session_id, "selective_reflection_suppressed: reason=source_withdrawn")
+            return
         requests = [ReflectionRequest(
             sid=session_id, text=execution_outcome_user_text(response, plan),
             language=str(response.metadata.get("language") or "en-US"),
@@ -386,7 +395,9 @@ def schedule_outcome_reflection(
                     result = await reflection_call(session, request=request, timeout_ms=timeout_ms)
                     if not current():
                         return
-                    state_results = state.apply_reflection_resolution(result, sid=session_id)
+                    state_results = state.apply_reflection_resolution(
+                        result, sid=session_id, source_sids=source_sids,
+                    )
                     response.metadata.setdefault("reflection_resolutions", []).append(result.prompt_projection())
                     response.metadata.setdefault("reflection_state_results", []).extend(state_results)
                     # Only the state owner's bounded Memory proposals can affect
@@ -694,7 +705,8 @@ async def close_cognitive_execution(
     # Result planning may yield while the original dialogue is retired.
     # Capture the owner of the recorded outcome before that first await.
     state = host.conversation_state
-    origin = (state, state.conversation_id, state.resolved_speaker()) if slow_opportunities else None
+    origin = (state, state.conversation_id, state.resolved_speaker(),
+              state.memory_withdrawal_revision) if slow_opportunities else None
     final_response = None
     try:
         if not all_evidence_handled:

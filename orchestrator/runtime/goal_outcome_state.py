@@ -10,7 +10,7 @@ from __future__ import annotations
 import copy
 from typing import Any
 
-from orchestrator.runtime.memory import MemoryEntry
+from orchestrator.runtime.memory import MemoryEntry, MemorySupport
 
 from shared.chromie_contracts.execution_outcome import (
     ExecutionOutcomeBundle,
@@ -1285,6 +1285,7 @@ def apply_reflection_resolution(
     resolution: ReflectionResolution | dict[str, Any],
     *,
     sid: str | None,
+    source_sids: frozenset[str] = frozenset(),
 ) -> list[dict[str, Any]]:
     """Apply bounded future adaptation without rewriting Goal history.
 
@@ -1303,7 +1304,11 @@ def apply_reflection_resolution(
         else ReflectionResolution.model_validate(resolution)
     )
     results: list[dict[str, Any]] = []
-    memory_entries: list[MemoryEntry] = []
+    validated_goals = []
+    origin = state.reflection_source_sids(sid, reflected.goal_ids)
+    if origin is None or not source_sids.isdisjoint(state._superseded_fact_sids):
+        return []
+    support = (MemorySupport(turn_sids=source_sids | origin),)
     # Reflection sees the original turn and its history, even without a
     # Memory lookup. Other listeners do not inherit the speaker's permission.
     speaker = state.resolved_speaker()
@@ -1343,7 +1348,11 @@ def apply_reflection_resolution(
                 "reflection references evidence outside the recorded outcome: "
                 + ",".join(sorted(unknown_refs))
             )
+        validated_goals.append((goal_id, context, recorded))
 
+    # Check every Goal before writing any candidate. Report only the proposals
+    # the bounded store could actually retain with complete support.
+    for goal_id, context, recorded in validated_goals:
         responsibility_status = state._goal_responsibility_status(context)
         responsibility_open = responsibility_status == "open"
         metadata = context.get("metadata")
@@ -1393,27 +1402,26 @@ def apply_reflection_resolution(
         promoted = 0
         if "propose_memory" in reflected.actions:
             for candidate in reflected.memory_candidates:
-                memory_entries.append(
-                    MemoryEntry(
-                        scope=candidate.scope,
-                        kind=candidate.kind,
-                        text=candidate.text,
-                        confidence=candidate.confidence,
-                        subject_refs=["self:chromie"],
-                        source_person_refs=[speaker] if speaker else [],
-                        disclosure_scope="shared_with_audience" if speaker else "unknown",
-                        audience_refs=[speaker] if speaker else [],
-                        source_sids=[sid] if sid else [],
-                        source_turn_ids=[str(recorded.get("turn_id") or "")]
-                        if str(recorded.get("turn_id") or "").strip()
-                        else [],
-                        expires_ms=(
-                            now + state.reflection_memory_max_ttl_sec * 1000.0
-                        ),
-                        persistence_policy="ephemeral",
-                    )
+                entry = MemoryEntry(
+                    scope=candidate.scope,
+                    kind=candidate.kind,
+                    text=candidate.text,
+                    confidence=candidate.confidence,
+                    subject_refs=["self:chromie"],
+                    source_person_refs=[speaker] if speaker else [],
+                    disclosure_scope="shared_with_audience" if speaker else "unknown",
+                    audience_refs=[speaker] if speaker else [],
+                    source_sids=[sid] if sid else [],
+                    source_turn_ids=[str(recorded.get("turn_id") or "")]
+                    if str(recorded.get("turn_id") or "").strip()
+                    else [],
+                    expires_ms=(
+                        now + state.reflection_memory_max_ttl_sec * 1000.0
+                    ),
+                    persistence_policy="ephemeral",
                 )
-                promoted += 1
+                if state._memory_store.add_derived(entry, support) is not None:
+                    promoted += 1
             if promoted:
                 applied_actions.append("propose_memory")
 
@@ -1461,8 +1469,6 @@ def apply_reflection_resolution(
             result["reason"] = "reflection_terminal_responsibility_action_rejected"
         results.append(result)
 
-    if memory_entries:
-        state._memory_store.add_many(memory_entries)
     if results:
         state._persist_task_contexts_if_enabled()
         state.last_activity_ms = now

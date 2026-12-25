@@ -84,9 +84,12 @@ both writers. Short-lived interests inherit the intersection of grants on
 selected Memory. Reflection lessons are restricted to the original speaker.
 The Host captures the speaker before result planning. Unknown speakers grant
 no access. Late results cannot cross managers or conversation resets.
-Verify source withdrawal and independently supported content before expanding
-retention. Retain an originating episode and review existing owners, privacy
-and safety under the Charter admission rules.
+A validated personal fact withdrawal now retires dependent short-lived
+Memory and blocks late writes. Independent evidence for the same content
+survives with its own audience and expiry. The [local checks](HANDOFF.md#current-snapshot)
+cover session and protected profile sources. This grants no new persistence
+for personal choices. Retain an originating episode and review existing
+owners, privacy and safety under the Charter admission rules.
 Stage 2 requires explicit approval of the decision source and cross-session
 retention. The active Issue, Charter, UMI and runtime permissions are unchanged.
 
