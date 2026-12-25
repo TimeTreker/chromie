@@ -951,6 +951,50 @@ def completion_qualification_summary(
     return goal_completion_qualification_summary(bundle, outcome)
 
 
+def _reentry_delivery_matches(
+    metadata: dict[str, Any], proof: dict[str, Any], goal_id: str, execution: dict[str, Any] | None,
+) -> bool:
+    """Join a played Planner answer to its source attempt, in either arrival order."""
+    binding = proof.get("reentry_answer_binding")
+    if not binding:
+        return False
+    addressed = set(proof.get("addressed_need_ids") or [])
+    dependencies = [item for key, items in (binding.get("dependencies") or {}).items()
+                    if key in addressed for item in items if goal_id in item["goal_ids"]]
+    refs = {item["evidence_id"] for item in dependencies}
+    stages = set(proof.get("truth_stages") or [])
+    identity = ("interaction_id", "canonical_plan_id", "canonical_plan_fingerprint")
+    if (not refs or not refs.issubset(proof.get("evidence_refs") or [])
+            or not stages or not stages <= {"context_grounded", "post_evidence"}
+            or proof.get("playback_completed") is not True
+            or proof.get("source") != "social_cognition_communicative_completion"
+            or goal_id not in (proof.get("source_goal_ids") or [])
+            or binding.get("answer_plan_id") != proof.get("canonical_plan_id")
+            or binding.get("canonical_plan_id") != metadata.get("communication_plan_id")
+            or any(not binding.get(key) or binding[key] != metadata.get(key) for key in identity)
+            or metadata.get("time_conditions") or metadata.get("confirmation_pending")):
+        return False
+    if execution is None:
+        return True  # Only eligible to wait for the independently committed bundle.
+    completed = set(execution.get("completed_step_ids") or [])
+    acquired = set(execution.get("acquisition_step_ids") or [])
+    return bool(
+        all(binding[key] == execution.get(key) for key in identity)
+        and execution.get("status") == "completed" and not execution.get("unresolved_step_ids")
+        and completed and completed == set(metadata.get("communication_work_step_ids") or [])
+        and {item["step_id"] for item in dependencies} == completed
+        and refs == set(execution.get("evidence_ids") or [])
+        and (not execution.get("requires_planner_continuation") or acquired == completed)
+        and (acquired == completed or stages == {"post_evidence"})
+        and (not execution.get("completion_qualification_required")
+             or execution.get("completion_qualification_established"))
+    )
+
+
+def _finish_answer(context: dict[str, Any], now: int) -> None:
+    context.update(status="done", commitment_state="completed", plan_status="done", updated_ms=now)
+
+
 def reconcile_communicative_goal_completion(
     state: Any,
     sid: str | None,
@@ -1046,6 +1090,30 @@ def reconcile_communicative_goal_completion(
         existing_summary = context.get("evidence_summary") or {}
         recorded_delivery = existing_summary.get("communicative_completion") or {}
         execution = existing_summary.get("execution_outcome") or {}
+        if "reentry_answer_binding" in evidence:
+            # The new answer belongs to a different Plan from the read. Keep
+            # the receipt separate until both halves match the current attempt.
+            proof = {**evidence, "goal_id": goal_id, "evidence_ref": evidence_ref}
+            if (state._goal_responsibility_status(context) != "open"
+                    or not _reentry_delivery_matches(current_metadata, proof, goal_id, None)):
+                results.append({"goal_id": goal_id, "changed": False, "reason": "unmatched_reentry_delivery"})
+                continue
+            if not execution or execution.get("interaction_id") != current_metadata.get("interaction_id"):
+                context.setdefault("evidence_summary", {})["pending_reentry_delivery"] = proof
+                changed = True
+                results.append({"goal_id": goal_id, "changed": False, "reason": "awaiting_execution_evidence"})
+                continue
+            if not _reentry_delivery_matches(current_metadata, proof, goal_id, execution):
+                results.append({"goal_id": goal_id, "changed": False, "reason": "unmatched_reentry_outcome"})
+                continue
+            existing_summary["communicative_completion"] = proof
+            state._set_goal_responsibility_status(context, "satisfied", source=source,
+                                                 evidence_refs=[execution["outcome_id"], evidence_ref])
+            _finish_answer(context, now)
+            changed = True
+            results.append({"goal_id": goal_id, "changed": True, "responsibility_status": "satisfied",
+                            "work_status": "done", "evidence_ref": evidence_ref})
+            continue
         work_ids = set(current_metadata.get("communication_work_step_ids") or [])
         if work_ids and "post_evidence" in stages and addressed & required_needs:
             # Recheck at playback, not just when SC was called. A new plan or
@@ -1170,10 +1238,7 @@ def reconcile_communicative_goal_completion(
             source=source,
             evidence_refs=[evidence_ref],
         )
-        context["status"] = "done"
-        context["commitment_state"] = "completed"
-        context["plan_status"] = "done"
-        context["updated_ms"] = now
+        _finish_answer(context, now)
         evidence_summary = context.get("evidence_summary")
         if not isinstance(evidence_summary, dict):
             evidence_summary = {}
@@ -1268,13 +1333,24 @@ def reconcile_execution_outcome_responsibilities(
                           if isinstance(item, dict) and item.get("kind") == "answer"}
         delivered_needs = set((evidence_summary.get("communicative_completion") or {}).get("addressed_need_ids") or [])
         completion_established = completion_established and declared_needs <= delivered_needs
+        receipt = evidence_summary.pop("pending_reentry_delivery", None)
+        if receipt is not None:
+            changed = True
+        receipt = receipt or evidence_summary.get("communicative_completion") or {}
+        evidence_refs = [validated.outcome_id, *outcome.evidence_ids]
+        if _reentry_delivery_matches(context.get("metadata") or {}, receipt, outcome.goal_id, recorded):
+            evidence_refs.append(receipt["evidence_ref"])
+            evidence_summary["communicative_completion"] = receipt
+            _finish_answer(context, _now_ms())
+            changed = True
+            completion_established = True
         current = "satisfied" if completion_established else "open"
         if current != previous:
             state._set_goal_responsibility_status(
                 context,
                 current,
                 source="execution_outcome_reconciliation",
-                evidence_refs=[validated.outcome_id, *outcome.evidence_ids],
+                evidence_refs=evidence_refs,
             )
             context["updated_ms"] = _now_ms()
             changed = True

@@ -330,6 +330,8 @@ class InteractionRuntimeCoordinator:
                     {
                         **delivery_metadata,
                         "source": "social_cognition_communicative_completion",
+                        **({"reentry_answer_binding": response.metadata["reentry_answer_binding"]}
+                           if "reentry_answer_binding" in response.metadata else {}),
                     },
                 )
         # What SC decided to remember (a stated preference) is kept once its words were

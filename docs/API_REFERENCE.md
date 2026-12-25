@@ -263,8 +263,14 @@ loaded contract is decoded as `unavailable` until search loads one. When no exec
 ability is required, `ability_needs` is `[]`; absence is never a placeholder
 object. `closest_loaded: "none"` instead belongs to a real unmet ability and cannot
 mean that no ability was required. A terminal `respond` cannot discharge nonempty
-Work abilities; Native Schema and Host enforce the same constraint. Canonical
-waiting with an explicit nonempty `time_conditions` retains the existing future
+Work abilities. On streaming paths for exact execution with no separate
+unavailable decision, the Host rejects any unmet ability. The native
+grammar requires every ability to fit when the branch excludes a separate
+limitation. The Host still checks individual decisions and actual provider
+IDs. An alternative remains subject to confirmation. Ordinary speech,
+including a requested report after Work, consumes no external ability.
+A read keeps its unanswered question in `deferred_requirement`.
+Canonical waiting with an explicit nonempty `time_conditions` retains the existing future
 exception and its unmet obligation. User Meaning Interpretation remains WHAT-only
 and does not gain Capability-selection authority from catalog projection. Safety-locked
 entries are excluded from the common prompt even when an experience overlay requests

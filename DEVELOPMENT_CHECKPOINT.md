@@ -272,28 +272,24 @@ in 36. Neither used formal confirmation. Keep UMI and the Planner wire
 contract unchanged. The streaming Planner now reads the exchange beside
 the assigned outcomes, independently of which facts it can cite. Do not
 infer authorization from literal word overlap. The discarded item check
-also rejected direct and contextual requests. Both old outputs remain
-structurally admissible. Native decisions for both remain unverified.
-Retain both alongside direct request,
-refusal, withdrawal, changed target and unrelated scene controls. Request
-identity alone cannot prove a physical target is still valid. Keep the
-active Issue, semantic owners and qualification order in force.
+also rejected direct and contextual requests. Both historical errors are still structurally
+admissible. A source reference or scene observation alone cannot establish
+that the user chose an effect.
 
-The first [interaction loop](ROADMAP.md#architecture-review-order) change
-connects the existing pending answer to trusted Work results, SC and
-confirmed playback. [Local replays](HANDOFF.md#retained-change-and-verification)
-cover a delivered report, interruption and stale or mismatched evidence.
-The mixed-result test also keeps an independent failure visible.
-The experimental Planner prompt was withdrawn after two hard stops.
-UMI, permission checks and Planner authorship are unchanged.
+The [interaction loop](ROADMAP.md#architecture-review-order) now joins
+delivery and execution for both direct SC reporting and a separate
+evidence-bound Planner answer. The Host preserves source identity and
+checks qualification regardless of arrival order. The streaming grammar
+excludes an unmet ability on exact Work when the branch cannot carry a
+separate limitation. This protects consistency only. The prompt experiment
+was withdrawn. UMI, semantic authority and authorization remain unchanged.
 
-On the retained source the [native aggregate](HANDOFF.md#native-result-on-the-retained-source)
-stopped at 7 after six passes. Planner proposed concurrent reporting
-and classified notification as an unmet ability while claiming exact
-coverage. No motion followed. The remaining 278 cases are unknown.
-Check this boundary across ordered, concurrent and unavailable requests.
-Trace why an evidence-bound information reply can leave a Goal open.
-Keep all 285 scenarios, including 36 and 57, for requalification.
-
-Claim boundary: no qualified cohort, no physical evidence and no release. Do not
-claim a native semantic pass or behavioral improvement beyond the judged runs.
+On the [retained source](HANDOFF.md#native-result-on-the-retained-source),
+the local gates and 6,000 offline workflows passed. Both native runs
+closed the weather Goal. Two of seven focused cases passed review.
+Planner still misclassified ordinary speech in 7 and started delivery
+before a choice in 36 and 57. The fresh aggregate stopped at 11 with
+active gaze turning during a silence control. Six cases passed review.
+The later idle sample cannot replace the failed one. Preserve this
+blocker and verify attention teardown independently of Planner decisions.
+No qualified cohort, physical audio, hardware evidence or release.

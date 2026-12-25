@@ -613,13 +613,17 @@ def record_interaction_response(
         canonical_plan_fingerprint = str(
             result_metadata.get("canonical_plan_fingerprint") or ""
         ).strip()
-        record_planning_metadata(
-            state,
-            result_metadata,
-            confirmation_authorized=bool(confirmed_request_ids),
-        )
+        # An evidence-bound answer delta records delivery only. It cannot
+        # rebind the original execution or move a different Goal to planning.
+        delivered_delta = not bind_planned_execution and bool(result_metadata.get("reentry_answer_binding"))
+        if not delivered_delta:
+            record_planning_metadata(
+                state,
+                result_metadata,
+                confirmation_authorized=bool(confirmed_request_ids),
+            )
         raw_plan = result_metadata.get("canonical_plan")
-        if isinstance(raw_plan, dict) and "communication_needs" in raw_plan:
+        if not delivered_delta and isinstance(raw_plan, dict) and "communication_needs" in raw_plan:
             plan = CanonicalPlan.model_validate(raw_plan)
             for goal_id in plan.goal_ids:
                 goal_context = state._task_context_by_goal_id(goal_id)
@@ -635,7 +639,7 @@ def record_interaction_response(
         record_planner_time_conditions(state, result_metadata)
         goal_outcomes = goal_outcome_state.canonical_goal_outcomes(result_metadata)
         goal_outcome_state.record_nonexecuting_goal_outcomes(state, goal_outcomes)
-        if isinstance(result_metadata.get("planning_commit"), dict):
+        if not delivered_delta and isinstance(result_metadata.get("planning_commit"), dict):
             for goal_id in result_metadata.get("goal_ids") or []:
                 goal_context = state._task_context_by_goal_id(str(goal_id))
                 if goal_context is not None:

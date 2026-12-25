@@ -29,6 +29,7 @@ from orchestrator.runtime.planner_reentry import (
     fresh_capability_state_projection,
     incremental_execution_outcome_truth,
     pending_terminal_answers,
+    reentry_answer_dependencies,
     planner_reentry_repeats_completed_activity,
     planner_reentry_responsibilities,
     provider_state_relevance,
@@ -1289,6 +1290,18 @@ async def planner_state_reentry_response(
         response.metadata["user_meaning_interpretation"] = dict(
             metadata["user_meaning_interpretation"]
         )
+    if (canonical_plan is not None and source_response is not None
+            and phase in {"post_execution", "capability_result_reentry"} and not response.capabilities):
+        # Keep source execution identity distinct from the answer Plan. Delivery
+        # may race the aggregate outcome, but neither side can invent the other.
+        bindings = reentry_answer_dependencies(replanned, canonical_plan, set(normalized_evidence_refs))
+        response.metadata["reentry_answer_binding"] = {
+            "interaction_id": source_response.interaction_id,
+            "canonical_plan_id": canonical_plan.plan_id,
+            "canonical_plan_fingerprint": canonical_plan_fingerprint(canonical_plan),
+            "answer_plan_id": replanned.plan_id,
+            "dependencies": bindings,
+        }
     evidence_goal_set = set(normalized_evidence_goal_ids)
     for speech in response.speech:
         if speech.metadata.get("wording_owner") == "social_cognition":

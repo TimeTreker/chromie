@@ -105,7 +105,7 @@ def validate_ability_need_realization(
 
 def _work_disposition_needs(
     definitions: dict[str, Any], needs: dict[str, Any], capability_ids: list[str], *,
-    execute: bool, variant: str = "",
+    execute: bool, variant: str = "", require_fit: bool = False,
 ) -> dict[str, Any]:
     """A declared ability must witness execution or a claim that abilities are missing."""
     fixed = needs.get("prefixItems")
@@ -129,7 +129,18 @@ def _work_disposition_needs(
                 {**item, "properties": {**properties, "fits": {"type": "boolean", "const": False}}},
                 {**item, "properties": {**properties, "closest_loaded": {"type": "string", "const": ABILITY_NEED_NONE}}},
             ]}
-        choices.append(({"$ref": "#/$defs/" + label}, {"$ref": "#/$defs/" + witness}))
+        ordinary = label
+        if require_fit:
+            # Deferred effects can use a different loaded provider from the
+            # ready Activity that witnesses this execution branch.
+            ordinary += "Loaded"
+            definitions[ordinary] = {**item, "properties": {
+                **properties, "fits": {"type": "boolean", "const": True},
+                "closest_loaded": {"type": "string", "enum": [
+                    key for key in properties["closest_loaded"]["enum"] if key != ABILITY_NEED_NONE
+                ]},
+            }}
+        choices.append(({"$ref": "#/$defs/" + ordinary}, {"$ref": "#/$defs/" + witness}))
     lengths = [len(slots)] if fixed is not None else range(1, needs["maxItems"] + 1)
     variants = [] if execute or fixed else [{"type": "array", "maxItems": 0, "items": False}]
     for length in lengths:
@@ -202,7 +213,7 @@ def need_first_response_schema(
     result = copy.deepcopy(schema)
     result.setdefault("$defs", {})["PlannerAbilityNeeds"] = needs
     ready_by_ref: dict[str, frozenset[str]] = {}
-    witnesses: dict[tuple[str, ...], str] = {}
+    witnesses: dict[tuple[tuple[str, ...], bool], str] = {}
 
     def bind_work(node: dict[str, Any], ids: list[str]) -> bool:
         """Keep a fitting Need and its possible Work in the same decoder branch.
@@ -230,18 +241,32 @@ def need_first_response_schema(
             groups[tuple(ids)] = []
         base = {key: value for key, value in node.items() if key != "$defs"}
         alternatives = []
+        # Mirror the streaming validator. An exact proposal cannot discard
+        # an unmet ability unless another decision explicitly owns the limitation.
+        decisions = properties.get("responsibility_decisions", {}).get("properties", {})
+        permits_limitation = any(
+            "unavailable" in branch.get("properties", {}).get("decision", {}).get("enum", [])
+            for choice in decisions.values() for branch in choice.get("oneOf", [choice])
+        )
+        relation = properties.get("plan_relation", {})
+        values = relation.get("enum", [relation.get("const")])
+        split = "exact" in values and not permits_limitation
         for eligible, shapes in groups.items():
-            if eligible not in witnesses:
-                suffix = str(len(witnesses)) if eligible != tuple(ids) else ""
-                name = "PlannerExecutableAbilityNeeds" + suffix
-                definitions[name] = _work_disposition_needs(
-                    definitions, needs, list(eligible), execute=True, variant=suffix,
-                )
-                witnesses[eligible] = name
-            fields = {**properties, "ability_needs": {"$ref": "#/$defs/" + witnesses[eligible]}}
-            if shapes:
-                fields["activities"] = {**activities, union: shapes}
-            alternatives.append({**base, "properties": fields})
+            for exact in ([True, False] if split and len(values) > 1 else [split]):
+                key = (eligible, exact)
+                if key not in witnesses:
+                    suffix = str(len(witnesses)) if eligible != tuple(ids) else ""
+                    name = "PlannerExecutableAbilityNeeds" + suffix + ("Exact" if exact else "")
+                    definitions[name] = _work_disposition_needs(
+                        definitions, needs, list(eligible), execute=True, variant=suffix, require_fit=exact,
+                    )
+                    witnesses[key] = name
+                fields = {**properties, "ability_needs": {"$ref": "#/$defs/" + witnesses[key]}}
+                if shapes:
+                    fields["activities"] = {**activities, union: shapes}
+                if split:
+                    fields["plan_relation"] = {**relation, "enum": [v for v in values if (v == "exact") == exact]}
+                alternatives.append({**base, "properties": fields})
         if not alternatives:
             return False
         node.clear()
@@ -264,6 +289,13 @@ def need_first_response_schema(
                 if key == "allOf" and not all(valid for _, valid in children):
                     return False
                 node[key] = [item for item, valid in children if valid]
+                # Flatten only the new relation split on streaming Activity
+                # states. Other Planner transactions retain their exact grammar.
+                if root and key == "oneOf" and "activity_count" in node.get("properties", {}):
+                    node[key] = [
+                        branch for item in node[key]
+                        for branch in (item[key] if isinstance(item, dict) and set(item) == {key} else [item])
+                    ]
                 if not node[key]:
                     return False
         for key in ("then", "else"):

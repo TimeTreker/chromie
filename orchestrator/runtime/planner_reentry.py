@@ -26,6 +26,42 @@ def _normalized_text(value: object) -> str:
     return " ".join(str(value or "").strip().split())
 
 
+def reentry_answer_dependencies(
+    plan: CanonicalPlan, source: CanonicalPlan, evidence_refs: set[str],
+) -> dict[str, list[dict[str, Any]]]:
+    """Project only dependencies already proved by the Planner's scoped result.
+
+    A respond decision can discharge an earlier read. A proposal for more
+    Work, a limitation or an unrelated answer cannot substitute for it.
+    """
+    answered = {
+        item.goal_id for item in plan.goal_outcomes
+        if item.disposition == "respond" and item.coverage == "complete"
+        and item.satisfaction and item.goal_id in item.satisfaction.satisfied_goal_ids
+        and not item.satisfaction.unmet_requirements and not item.satisfaction.unmet_goal_ids
+    }
+    if not answered or plan.time_conditions:
+        return {}
+    fingerprint = canonical_plan_fingerprint(source)
+    bindings = {}
+    for need in plan.communication_needs:
+        if (need.owner != "planner" or need.kind != "answer" or need.reference_id != plan.plan_id
+                or not need.source_goal_ids or not answered.issuperset(need.source_goal_ids)):
+            continue
+        dependencies = need.facts.get("completed_work_dependencies") or []
+        if dependencies and all(
+            item.get("source_plan_id") == source.plan_id and item.get("source_plan_fingerprint") == fingerprint
+            and item.get("status") == "completed" and item.get("evidence_id") in evidence_refs
+            and set(need.source_goal_ids) <= set(item.get("source_goal_ids") or [])
+            for item in dependencies
+        ):
+            bindings[need.need_id] = [
+                {"step_id": item["step_id"], "evidence_id": item["evidence_id"],
+                 "goal_ids": list(need.source_goal_ids)} for item in dependencies
+            ]
+    return bindings
+
+
 def pending_terminal_answers(
     source: InteractionResponse, plan: CanonicalPlan, bundle: ExecutionOutcomeBundle,
     selected_evidence_ids: set[str],

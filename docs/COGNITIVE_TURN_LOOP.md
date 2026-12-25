@@ -1379,7 +1379,22 @@ A simplified execution-state summary alone cannot establish completed Work. The
 scoped historical Plan projection is not a complete Plan to fingerprint again.
 No aggregate bundle or sibling terminal state is invented before closure. A Goal's
 acquisition guard releases only when all of its source steps are acquisitions with
-proved completion; any unresolved same-Goal sibling keeps that guard closed.
+proved completion. Any unresolved same-Goal sibling keeps that guard closed.
+
+For direct terminal reporting, SC can cover the original pending answer
+once its prerequisites are established. When the Planner re-enters and
+declares a complete answer instead, its new Need belongs to a different
+Plan. Host preserves both identities. For each answered Goal it joins the
+addressed Need and played SC act to the Planner's completed dependencies
+using the source interaction, Plan ID and fingerprint, steps and Evidence.
+An early playback receipt waits for that execution outcome. A later
+receipt is checked immediately. Neither receipt can replace the original
+planning metadata. The outcome must establish completion, including
+required qualifications. A read can support a context-grounded answer
+citing the acquired Evidence. An action report requires post-evidence
+delivery. Interruption, replacement or an incomplete match gives no credit.
+[Regression coverage](../tests/test_planner_staged_progress.py) exercises
+both orders.
 
 After terminal results have been joined and every executable Goal reconciled, the Host
 reactivates the one Planner with the immutable Goal/Evidence result bundle. The

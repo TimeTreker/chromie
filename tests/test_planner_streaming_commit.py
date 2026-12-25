@@ -476,7 +476,10 @@ async def test_primary_work_with_unmet_ability_must_offer_changed_scope(relation
         assert frames[-1].advance.reason_summary == raw["reason_summary"]
     else:
         assert isinstance(frames[-1], FastPlannerStreamFailure)
-        assert "unmet ability" in frames[-1].reason
+        # The native schema now rejects this before DTO validation.
+        assert frames[-1].failure_stage == "before_commit"
+        assert frames[-1].failure_class == "fast_stream_contract_invalid"
+        assert frames[-1].error_type == "ValidationError"
 
 def _structured_resource_catalog_capability() -> CatalogCapability:
     realization = {'physical_resource_entity': {'source_entity_type': 'entity', 'planner_owned': True, 'arguments': ['resource'], 'minimum_arguments': 1, 'contract': 'Conserve the exact entity inside resource.'}, 'physical_resource_location': {'source_entity_type': 'location', 'planner_owned': True, 'arguments': ['source'], 'minimum_arguments': 1, 'contract': 'Conserve the exact location inside source.'}, 'physical_resource_distance': {'source_entity_type': 'distance', 'planner_owned': True, 'arguments': ['source'], 'minimum_arguments': 1, 'contract': 'Conserve the exact distance inside source.'}, 'physical_resource_recipient': {'source_entity_type': 'recipient', 'planner_owned': True, 'arguments': ['recipient'], 'minimum_arguments': 1, 'contract': 'Conserve the exact recipient inside recipient.'}}
@@ -3182,3 +3185,30 @@ def test_mixed_work_needs_a_fitting_ability_but_a_mixed_answer_does_not(retained
     assert not valid({**work, "ability_needs": [need]})
     assert not valid({**work, "ability_needs": [{**need, "closest_loaded": "none", "fits": True}]})
     assert valid({**work, "ability_needs": [{**need, "fits": True}]})
+
+
+@pytest.mark.parametrize("fixed", [False, True])
+@pytest.mark.parametrize("position", ["before", "after", "overlap"])
+def test_ordinary_answer_and_work_do_not_need_a_second_external_ability(position, fixed):
+    from agent.app.planner_model_contract import need_first_response_schema
+
+    movement = {"role": "capability", "capability_id": "test.wave", "activity_id": "motion", "args": {},
+                "depends_on": [], "source_responsibility_refs": ["r1"]}
+    answer = {"role": "complete_response", "activity_id": "response", "source_responsibility_refs": ["r2"],
+              "rationale": "Express the requested response.", "timing": "parallel" if position == "overlap" else "sequential"}
+    activities = [answer, movement] if position == "before" else [movement, answer]
+    schema, work = _answer_beside_body({"decision": "work", "missing": []}, activities)
+    fit = {"need": "make the gesture", "closest_loaded": "test.wave",
+           "closest_loaded_does": "wave a hand", "fits": True}
+    missing = {"need": "another effect", "closest_loaded": "none", "closest_loaded_does": "none", "fits": False}
+
+    def valid(needs, relation="exact"):
+        native = need_first_response_schema(schema, ["test.wave"],
+            retained_need_texts=[item["need"] for item in needs] if fixed else None)
+        return Draft202012Validator(native).is_valid({**work, "plan_relation": relation, "ability_needs": needs})
+
+    assert valid([fit])
+    assert valid([fit, missing], "alternative")
+    assert not valid([fit, missing])
+    assert not valid([missing, fit])
+    assert not valid([fit, {**missing, "closest_loaded": "test.wave"}])

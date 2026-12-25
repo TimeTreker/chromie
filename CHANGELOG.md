@@ -5,6 +5,10 @@ remains available in Git history.
 
 ## Unreleased
 
+- Check exact streaming Work against declared ability fit before dispatch.
+  Join Planner re-entry answers to the source execution and verified
+  playback in either order. Native action selection remains unqualified.
+
 - Preserve the Planner's pending answer through qualified terminal evidence
   and matched playback. Keep failures of other Goals visible to Social
   Cognition. Native Planner qualification remains open.

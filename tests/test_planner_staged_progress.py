@@ -266,8 +266,9 @@ def record_bundle(manager, response, plan, results, sid):
             for req in response.capabilities
         },
     )
-    manager.record_execution_outcome_bundle(bundle, sid=sid)
-    manager.reconcile_execution_outcome_responsibilities(bundle, sid=sid)
+    if manager is not None:
+        manager.record_execution_outcome_bundle(bundle, sid=sid)
+        manager.reconcile_execution_outcome_responsibilities(bundle, sid=sid)
     return bundle
 
 
@@ -275,7 +276,7 @@ def status(manager, gid):
     return manager._goal_responsibility_status(manager._task_context_by_goal_id(gid))
 
 
-async def begin_episode(language, rain):
+async def begin_episode(language, rain, *, defer_commit=False):
     request, catalog = scenario(language)
     plan = await resolve(request, catalog, read_reply(request))
     assert plan.disposition == "execute", plan.metadata
@@ -305,7 +306,7 @@ async def begin_episode(language, rain):
     )
     manager.record_interaction_response(request.sid, response)
     execution = await submit_and_wait_terminal(runtime.runtime, response)
-    bundle = record_bundle(manager, response, plan, execution.results, request.sid)
+    bundle = record_bundle(None if defer_commit else manager, response, plan, execution.results, request.sid)
     gid = plan.goal_ids[0]
     assert bundle.aggregate_status == "completed"
     assert bundle.goal_outcomes[0].requires_planner_continuation
@@ -318,7 +319,11 @@ async def reenter(request, catalog, plan, adapter, response, bundle, raw, *, inc
         seen = None
 
         async def resolve_social_cognition(self, session, *, request, **kwargs):
-            return social_fixture_resolution(request, raw.get("response_text") or "Fixture response.")
+            resolution = social_fixture_resolution(request, raw.get("response_text") or "Fixture response.")
+            return resolution.model_copy(update={"activities": [
+                act.model_copy(update={"evidence_refs": list(request.evidence_refs)})
+                for act in resolution.activities
+            ]})
 
         async def resolve_plan(self, _session, *, request, timeout_ms):
             self.seen = request
@@ -904,4 +909,66 @@ def test_incremental_result_preserves_completed_work_proof_through_real_host(lan
         assert [call.capability_id for call in provider.calls] == ["chromie.weather.lookup"]
         assert [item.capability_id for item in followup.capabilities] == (["chromie.reminder.create"] if rain else [])
         assert followup.requires_confirmation is rain
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("incremental", [False, True])
+@pytest.mark.parametrize("fault", [None, "interrupted", "wrong_evidence", "stale", "unqualified", "late_replacement", "missing_dependency"])
+def test_reentry_playback_and_source_outcome_join_in_either_order(incremental, fault):
+    from unittest.mock import AsyncMock
+    from orchestrator.runtime.interaction_coordinator import InteractionRuntimeCoordinator
+    from tests.cognitive_work_test_support import mock_completed_speech_ledger
+
+    async def run():
+        request, catalog, plan, runtime, provider, adapter, source, manager, bundle = await begin_episode(
+            "en", False, defer_commit=True)
+        gid = plan.goal_ids[0]
+        sid = request.sid
+
+        def commit():
+            manager.record_execution_outcome_bundle(bundle, sid=sid)
+            manager.reconcile_execution_outcome_responsibilities(bundle, sid=sid)
+
+        response, seen = await reenter(request, catalog, plan, adapter, source, bundle,
+                                       next_reply(request, False), incremental=incremental)
+        assert response and response.speech and not response.capabilities
+        if fault == "unqualified":
+            bundle.evidence[0].metadata["completion_qualification_required"] = True
+        if not incremental:
+            commit()
+        response.metadata["turn_id"] = seen.sid
+        execution = await submit_and_wait_terminal(runtime.runtime, response)
+        context = manager._task_context_by_goal_id(gid)
+        if fault == "missing_dependency":
+            response.metadata["reentry_answer_binding"]["dependencies"] = {}
+        if fault == "late_replacement" and not incremental:
+            context["metadata"]["communication_plan_id"] = "replacement"
+        if fault == "wrong_evidence":
+            response.speech[0].metadata["evidence_refs"] = ["unrelated"]
+        if fault == "stale":
+            context["metadata"]["communication_plan_id"] = "replacement"
+        delivered = fault != "interrupted"
+        coordinator = InteractionRuntimeCoordinator(
+            lambda _: {}, speech_delivery_waiter=AsyncMock(return_value=delivered),
+            interaction_ledger=mock_completed_speech_ledger(response, execution, session_id=sid, completed=delivered),
+            communicative_goal_completion_recorder=lambda sid, goals, proof:
+                manager.reconcile_communicative_goal_completion(sid, goals, metadata=proof),
+        )
+        assert status(manager, gid) == "open"
+        assert await coordinator.record_social_delivery(response, execution, session_id=sid) is delivered
+        if delivered:
+            manager.record_interaction_response(sid, response, bind_planned_execution=False)
+        if incremental:
+            assert status(manager, gid) == "open"
+            if fault == "late_replacement":
+                context["metadata"]["communication_plan_id"] = "replacement"
+            commit()
+        assert status(manager, gid) == ("open" if fault else "satisfied")
+        if not fault:
+            assert not manager.active_goal_snapshots()
+            assert context["evidence_summary"]["communicative_completion"]["evidence_refs"] == bundle.goal_outcomes[0].evidence_ids
+            manager.reconcile_execution_outcome_responsibilities(bundle, sid=sid)
+            assert status(manager, gid) == "satisfied"
+        assert [call.capability_id for call in provider.calls] == ["chromie.weather.lookup"]
+
     asyncio.run(run())
