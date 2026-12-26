@@ -93,8 +93,14 @@ survives with its own audience and expiry. The [local checks](HANDOFF.md#current
 cover session and protected profile sources. This grants no new persistence
 for personal choices. Retain an originating episode and review existing
 owners, privacy and safety under the Charter admission rules.
-Stage 2 requires explicit approval of the decision source and cross-session
-retention. The active Issue, Charter, UMI and runtime permissions are unchanged.
+The [month-long scenario](docs/GOAL_DRIVEN_COGNITIVE_ARCHITECTURE.md#month-long-scenario)
+connects all four stages. It is a proposed comparison with alternative
+outcomes. The [approval proposal](ROADMAP.md#approval-proposal) separates
+the choice authority, admission through Activation, retention, trusted
+writes, Charter review, delivery priority and qualification scope.
+Next identify an originating episode and review the scope of a real
+model handover using synthetic records. The active Issue is unchanged. Personal time,
+artifact storage and personal responsibilities each need later review.
 
 Keep Goal-driven single-authority ownership, the 28 role budgets and the
 owner-approved memory lifecycle. Preserve the current interpretation of

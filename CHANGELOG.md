@@ -5,6 +5,10 @@ remains available in Git history.
 
 ## Unreleased
 
+- Connect all four Personal Mind stages through a month-long scenario
+  with alternative outcomes. Propose separate approvals for personal
+  choices, retention, time, creative work and responsibility.
+
 - Retire interests, private experiences and Reflection lessons that depend
   on a withdrawn source. Preserve independently supported content and discard
   late results that could restore withdrawn details.

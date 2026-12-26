@@ -9,8 +9,17 @@ Replace current facts; history remains in Git and [CHANGELOG](CHANGELOG.md).
 
 For [Personal Mind](ROADMAP.md#personal-mind), resume at the latest revision
 carrying this handoff, checkpoint and status on `chromie/personal-mind-architecture`.
-The baseline is `5c8dcd8c3` including main `ce91406a0`. Use the Personal Mind
-checkout below. Keep the separate harness checkout intact.
+The design review starts from `8f6db270c` including main `ce91406a0`.
+Use the Personal Mind checkout below.
+
+**Next review.** Follow the [month-long scenario](docs/GOAL_DRIVEN_COGNITIVE_ARCHITECTURE.md#month-long-scenario)
+from curiosity through withdrawal, interruption and delivery. The branch
+contains the design and [owner decisions proposed for review](ROADMAP.md#approval-proposal).
+The scenario has not been run. The proposed 30-day limit applies only to
+a future local trial. The [two draft clauses](ROADMAP.md#proposed-charter-wording)
+can be reviewed separately. Identify an originating episode and review
+existing owners. The [proposed model handover](ROADMAP.md#qualification-and-rollout)
+uses synthetic records and still requires authorization.
 
 **Stage 1, Level A only.** All twelve [scenarios A–L](tests/test_personal_mind_continuity.py)
 ran as 21 cases on Python 3.13.13 with lexical retrieval. The test author
@@ -28,10 +37,11 @@ design walkthroughs span four stages and remain separate.
 The fixture has no production writer. It tests the context supplied to
 scripted clients. No live model swap, identity sensing, autonomous
 decision, deployment, simulator or hardware was exercised. The active
-integration Issue is unchanged. Stage 2 still requires approval of the
-decision source, write path and cross-session retention.
+integration Issue is unchanged. The draft Charter clauses are pending
+owner review.
 
-Local evidence under `.chromie/acceptance/personal-mind-stage1-5c8dcd8c3/`
+Stage 1 evidence from the implementation based on `5c8dcd8c3` under
+`.chromie/acceptance/personal-mind-stage1-5c8dcd8c3/`
 includes `baseline.log`, `tests.sha256`, `ruff.log`, `focused.log` (317 passes
 and 20 subtests), and `ability/summary.json` (45/45). The separate local
 `matrix.py` probe verified 256 prompts across eight decision states, four
