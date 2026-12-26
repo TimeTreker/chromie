@@ -74,11 +74,14 @@ observed identities and verification commands.
 The owner accepted the [Personal Mind design direction](docs/GOAL_DRIVEN_COGNITIVE_ARCHITECTURE.md#personal-mind).
 Life Context carries the choices that still apply. Personal Deliberation
 owns reconsideration. Memory retains experience and personal knowledge.
-[Stage 1](ROADMAP.md#personal-mind) uses supplied choices and isolated test
-storage. Explicit pause and resumption survive a new conversation and a
-fresh process. Temporary unavailability leaves the prior choice unchanged
-or unknown. Autonomous choice, actual model replacement and production
-persistence remain unverified.
+[Stage 1](ROADMAP.md#personal-mind) covers scenarios A–L in isolated tests.
+The fixture accepts supplied decisions with explicit predecessors, checks
+applicability separately from retention and rejects stale records after
+expiry or withdrawal. Temporary unavailability and untrusted observations
+leave existing choices or uncertainty intact. An independent promise
+survives a change in personal direction. Fresh managers, a spawned process
+and scripted recipients exercise continuity and disclosure. Actual model
+replacement, autonomous choice and production retention remain unverified.
 The [local audience regressions](HANDOFF.md#current-snapshot) now pass for
 both writers. Short-lived interests inherit the intersection of grants on
 selected Memory. Reflection lessons are restricted to the original speaker.

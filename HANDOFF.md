@@ -7,76 +7,66 @@ Replace current facts; history remains in Git and [CHANGELOG](CHANGELOG.md).
 
 ## Current snapshot
 
-For [Personal Mind](ROADMAP.md#personal-mind), use the latest revision carrying
-this handoff, checkpoint and status on `chromie/personal-mind-architecture`.
-The pre-change baseline is `4b43eee02` including main `ce91406a0`. Use only
-the Personal Mind checkout below. Keep the separate harness checkout intact.
+For [Personal Mind](ROADMAP.md#personal-mind), resume at the latest revision
+carrying this handoff, checkpoint and status on `chromie/personal-mind-architecture`.
+The baseline is `5c8dcd8c3` including main `ce91406a0`. Use the Personal Mind
+checkout below. Keep the separate harness checkout intact.
 
-**Level A only.** Python 3.13.13, lexical retrieval, synthetic inputs and
-scripted model replies. The [sketch fixture](tests/test_personal_mind_continuity.py)
-still supplies its own decisions. Its four controls cover pause, temporary
-unavailability with and without a prior choice, and resumption across
-conversation managers and processes. The 16 walkthroughs remain design
-exercises. No live service, simulator, hardware or deployment was used.
+**Stage 1, Level A only.** All twelve [scenarios A–L](tests/test_personal_mind_continuity.py)
+ran as 21 cases on Python 3.13.13 with lexical retrieval. The test author
+supplies each decision, its predecessor, scope and permissions. Temporary
+files and synthetic audience observations stay inside the tests. The 16
+design walkthroughs span four stages and remain separate.
 
-**Withdrawing a personal fact.** In [two independent episodes](tests/test_derived_memory_audience.py)
-the owner could recall a private workshop detail and a derived interest or
-lesson. The Host accepted the withdrawal. On the baseline it removed the fact
-but both local prompts still received the derivative. These episodes used
-scripted replies, so they establish a Host Memory failure. The Goal-free
-observations invoked no UMI or Work and produced no speech.
+| Path | Verified boundary |
+| --- | --- |
+| A–E, L · sketches → supplied choice → recall | The same three sketches remain available with no decision, continuation, pause or explicit resumption. A stale predecessor, a busy day, user expectations, a Reflection lesson and repeated short-lived interests cannot change the choice. The tests change cues, clear the conversation, restore into fresh managers and spawn a new Python process. |
+| F, J · validity, retention and withdrawal | When applicability ends, recall omits the choice even if retention is allowed. Expiring permission or withdrawing a source removes the choice from the file. An opaque marker blocks late records without retaining the withdrawn source ID. The manager removes the dependent lesson and keeps the independently supported technique in working Memory. Only the original sketch evidence persists for that example. |
+| G, H, K · Situation → Activation → Social Cognition | Fresh managers load the same private fixture. Unknown, guest and mixed audiences cannot see the private content. A supplied self-only audience can see it again. Two scripted clients receive equivalent context when permitted. The existing `public_only` policy withholds restricted data. Both prompt paths run offline with silent replies. |
+| I · separate Goal → conversation boundary → recovery | An independently accepted drawing remains open and recoverable in a separate temporary Goal store. Pausing or dropping the book leaves the other personal directions intact. The choice file carries no Goal. |
 
-```text
-Owner-only fact → selected Memory → silent Social Cognition → interest
-Owner turn → outcome → result planning → background Reflection → lesson
-Either path → accepted withdrawal → working Memory → Activation → Social Cognition
-```
+The fixture has no production writer. It tests the context supplied to
+scripted clients. No live model swap, identity sensing, autonomous
+decision, deployment, simulator or hardware was exercised. The active
+integration Issue is unchanged. Stage 2 still requires approval of the
+decision source, write path and cross-session retention.
 
-| Boundary | Evidence on the baseline | Required and observed after repair |
-| --- | --- | --- |
-| Situation → Memory | The proposal cited observation `trusted-arrival-1`. The Host stored the inherited audience, but lost the link to the selected fact. | Capture the actual selected entries and their support before inference. Carry it through later derivatives, including private relationship experiences. |
-| Outcome → Reflection → Memory | The original turn supplied the detail directly. The recorded outcome on `turn-closure` grounded the lesson. Its SID did not trigger retirement. | Bind the lesson to the turn and the source turns of supplied Goals. A withdrawal during planning or inference suppresses a late result. |
-| Personal fact writer → store | The validated update left a content-free event. Cleanup covered task copies and missed the interest and lesson. | Retire every contribution that required the old fact or an affected whole turn. A failed profile write preserves the earlier state. |
-| Next owner observation → both prompts | Both prompts withheld the original and included the derivative. | The unsupported entry is absent from RAM and both prompts. With two independent episodes supporting the same lesson, either can be removed first. The surviving episode supplies its own references and permissions until the final withdrawal. |
+Local evidence under `.chromie/acceptance/personal-mind-stage1-5c8dcd8c3/`
+includes `baseline.log`, `tests.sha256`, `ruff.log`, `focused.log` (317 passes
+and 20 subtests), and `ability/summary.json` (45/45). The separate local
+`matrix.py` probe verified 256 prompts across eight decision states, four
+audiences, two scripted clients and two disclosure policies (`matrix.log`).
+The local `faults.py` probe deliberately broke recall, expiry, disclosure
+and withdrawal one condition at a time. All eight faults triggered the
+intended assertions (`faults.log`). The full gate in `local.log` passed
+177 benchmarks, 4,785 main tests, 1,202 subtests and 20 legacy Agent tests.
+Six tests were skipped. Three FastAPI and aiohttp deprecation warnings
+remain. Standalone policy and documentation logs are `policy.log` and
+`docs.log`.
 
-The [Memory rules](docs/MEMORY_EXTRACTION.md#short-lived-self-context)
-distinguish ordinary eviction from withdrawal. Support stays in RAM. Controls
-cover corrections, replacement, expiry, external profile changes, cross-person
-isolation, later paraphrases and stale results. A shared dialogue adapter
-must still replace its manager on participant changes. Live identity, actual
-model replacement, autonomous choice and cross-session retention of choices
-remain unverified. The active integration Issue and Stage 2 approval boundary
-are unchanged.
-
-Evidence in `.chromie/acceptance/personal-mind-withdrawal-4b43eee02/` is
-local to this checkout. `before.log` and `after-final.log` record the
-synthetic `probe.py` results. Each prompt pair reports whether the original
-and derivative were visible. `focused-final.log` records 300 passes and 20 subtests.
-The offline ability suite in `ability-final/summary.json` passed 45/45.
-The local `matrix.py` probe checked 6,174 intermediate states across 2,058
-source combinations and removal orders. `matrix.log` also records release
-of two cached batches using a synthetic encoder. `limits.log` checks capacity,
-metadata isolation, readmission after correction and reset.
-
-A separate ordering probe (`eviction-before.log`, `eviction-after.log`)
-delayed personal fact admission until after a task summary seeded an
-interest. The fact then evicted the summary. The original cleanup could
-no longer find the turn through that summary. Capturing the source turn
-at extraction removes the dependent interest on withdrawal. The control
-with a second supporting turn still recalls the independently learned
-technique. The last change landed during benchmarks, before main test
-collection. Focused tests, static analysis and Level A checks ran again
-on the final code.
-
-The local gate (`local.log`) passed 177 benchmarks, 4,768 main tests,
-1,202 subtests and 20 legacy Agent tests. Six tests were skipped and
-three deprecation warnings remain. Standalone checks use `policy.log`
-and `docs.log`.
+The separate withdrawal evidence in
+`.chromie/acceptance/personal-mind-withdrawal-4b43eee02/` retains the earlier
+`before.log`, `after-final.log` and support checks. Its `ability-final.log`
+and the current `ability.log` both record an auxiliary Activity warning
+for `chat_turn_cannot_replay_completed_motion` (`canonical_plan_resolution`).
 
 ```bash
 cd /home/chromie/.codex/worktrees/personal-mind/chromie
-python -m pytest -q --tb=short tests/test_derived_memory_audience.py tests/test_reflection_host_handoff.py tests/test_durable_profile_memory.py tests/test_memory_activation.py tests/test_personal_mind_continuity.py
-python scripts/general_ability_acceptance.py --mode level-a --evidence-dir .chromie/acceptance/personal-mind-withdrawal-resume/ability
+python -m pytest -q --runxfail --tb=short \
+  tests/test_personal_mind_continuity.py \
+  tests/test_derived_memory_audience.py \
+  tests/test_situational_cognition.py \
+  tests/test_self_directed_context.py \
+  tests/test_social_experience_memory.py \
+  tests/test_selective_reflection.py \
+  tests/test_reflection_host_handoff.py \
+  tests/test_social_world_ingress.py \
+  tests/test_remote_inference_disclosure.py \
+  tests/test_memory_activation.py \
+  tests/test_durable_profile_memory.py \
+  tests/test_conversation_state.py \
+  tests/test_cognitive_turn_loop_closure.py
+python scripts/general_ability_acceptance.py --mode level-a --evidence-dir .chromie/acceptance/personal-mind-stage1-resume/ability
 python scripts/check_repository_policies.py
 ./scripts/run_tests.sh
 python scripts/check_docs.py

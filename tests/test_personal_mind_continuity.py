@@ -1,35 +1,43 @@
-"""Stage 1 fixture only. No runtime writer, autonomous decision or profile grant.
+"""Stage 1. Only tests supply decisions, retention grants and the temporary file.
 
-The test supplies decisions and their predecessor IDs. Only this module saves
-and restores the isolated fixture. Disk replacement, Memory entry round trips,
-keyed updates and audience filtering use the existing implementations.
+Exercise real Memory projection, conversation boundaries, disclosure and prompt
+builders. There is no production Life Context writer or autonomous choice here.
 """
 from __future__ import annotations
 
 import json
 import multiprocessing
 from concurrent.futures import ProcessPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Literal
+from uuid import uuid4
 
 import pytest
 
 from orchestrator.runtime.conversation_state import ConversationStateManager
-from orchestrator.runtime.memory import MemoryEntry, MemoryStore
+from orchestrator.runtime.memory import MemoryEntry, MemoryStore, now_ms
 from shared.chromie_runtime.atomic_files import atomic_write_json
-
 
 BOOK = "book:city"
 SKETCHES = ["sketch:1", "sketch:2", "sketch:3"]
+PROGRESS = "Three city sketches completed using two-point perspective"
 SELF = "self:chromie"
+GUEST = "person:guest"
 
 
 @dataclass(frozen=True)
 class Decision:
     source: str
-    direction: Literal["continue", "paused"]
+    direction: Literal["continue", "paused", "dropped"]
     replaces: str | None = None
+    subject: str = BOOK
+    valid_until_ms: float | None = None
+    retain_until_ms: float | None = None
+
+    @property
+    def text(self):
+        return f"{self.subject} / {self.direction}"
 
 
 START = Decision("choice:original", "continue")
@@ -37,70 +45,122 @@ PAUSE = Decision("choice:pause", "paused", replaces=START.source)
 RESUME = Decision("choice:resume", "continue", replaces=PAUSE.source)
 
 
-def _entry(kind, text, sources):
+def _entry(kind, text, sources, *, key=BOOK, expires_ms=None):
     return MemoryEntry(
-        scope="session", kind=kind, key=BOOK, text=text,
+        scope="session", kind=kind, key=key, text=text, expires_ms=expires_ms,
         subject_refs=[SELF], source_ref_ids=sources,
         disclosure_scope="shared_with_audience", audience_refs=[SELF],
     )
 
 
-def _restore(path: Path, store: MemoryStore):
-    rows = json.loads(path.read_text(encoding="utf-8"))
-    store.replace(MemoryEntry(**row) for row in rows)
+def _read(path, *, withdraw=None, as_of=None):
+    """Apply retention before use. A retired head cannot become a fresh start."""
+    data = json.loads(path.read_text(encoding="utf-8"))
+    store = MemoryStore()
+    store.replace(MemoryEntry(**row) for row in data["entries"])
+    store.prune_expired(now=as_of)
+    if withdraw is not None:
+        _retire(store, withdraw)
+    retained = store.snapshot()
+    if len(retained) != len(data["entries"]):
+        remaining = {row["id"] for row in retained}
+        for row in data["entries"]:
+            if row["kind"] == "choice" and row["id"] not in remaining:
+                # Block delayed predecessors without keeping the withdrawn source ID.
+                data["heads"][row["key"]] = uuid4().hex
+                data["valid_until"].pop(row["key"], None)
+        data["entries"] = retained
+        atomic_write_json(path, data, mode=0o600)
+    return data
 
 
-def _save(path: Path, decision: Decision | None, *, busy=False):
-    """Only the test author supplies choices. A calendar observation has no such authority."""
+def _retire(store, source):
+    ids = {e.id for e in store.entries() if source in e.source_ref_ids and e.kind == "choice"}
+    for identity in ids:
+        store.remove(entry_id=identity)
+
+
+def _save(path: Path, decision: Decision | MemoryEntry | None):
+    """Only a test-supplied Decision has a grant. Even a past choice row is evidence only."""
+    if decision is not None and not isinstance(decision, Decision):
+        return False
     store = MemoryStore()
     if path.exists():
-        _restore(path, store)
+        data = _read(path)
+        store.replace(MemoryEntry(**row) for row in data["entries"])
     else:
-        store.add(_entry("experience", "Three city sketches completed", SKETCHES))
-    if busy:
-        store.add(_entry("situation", "No time today", ["calendar:busy"]))
-        assert any(row["kind"] == "situation" for row in store.prompt_entries(audience_refs=[SELF]))
+        data = {"heads": {}, "valid_until": {}}
+        store.add(_entry("experience", PROGRESS, SKETCHES))
     if decision is not None:
-        prior = [e for e in store.entries() if e.kind == "choice" and e.key == BOOK]
-        if prior:
-            [current] = prior
-            if current.source_ref_ids != [decision.replaces]:
-                return False
-        elif decision.replaces is not None:
+        key = decision.subject
+        if not decision.source or decision.replaces != data["heads"].get(key):
             return False
-        store.add(_entry("choice", decision.direction, [decision.source]))
-    # The fixture grants retention only for the sketches and explicit decisions.
-    retained = [row for row in store.snapshot() if row["kind"] in {"choice", "experience"}]
-    atomic_write_json(path, retained, mode=0o600)
+        if decision.retain_until_ms is not None and decision.retain_until_ms <= now_ms():
+            return False
+        store.add(_entry("choice", decision.text, [decision.source], key=key,
+                         expires_ms=decision.retain_until_ms))
+        data["heads"][key] = decision.source
+        data["valid_until"][key] = decision.valid_until_ms
+    data["entries"] = store.snapshot()
+    atomic_write_json(path, data, mode=0o600)
     return True
 
 
-def _revisit(path: Path):
-    # The only cross-process input is the test file. Never enable a user
-    # profile or a persistent Goal to carry personal state across conversations.
+def _restore(path: Path, state: ConversationStateManager, as_of=None):
+    now = now_ms() if as_of is None else as_of
+    data = _read(path, as_of=now)
+    state._memory_store.replace(
+        MemoryEntry(**row) for row in data["entries"]
+        if row["kind"] != "choice" or (until := data["valid_until"][row["key"]]) is None or now < until
+    )
+
+
+def _fresh(path, as_of=None):
     state = ConversationStateManager()
     assert not state.durable_memory_enabled and not state.task_store_enabled
     assert not state._memory_store.entries()
-    _restore(path, state._memory_store)
-    result = state.activated_memory_context(
-        activation_texts=["city sketch", SKETCHES[0]], audience_refs=[SELF],
-    )
+    _restore(path, state, as_of)
+    return state
+
+
+def _choices(state, cue):
+    result = state.activated_memory_context(activation_texts=[cue], audience_refs=[SELF])
     entries = result["entries"]
     [progress] = [row for row in entries if row["kind"] == "experience"]
-    assert progress["source_ref_ids"] == SKETCHES
-    assert all(row["key"] == BOOK and row["kind"] != "situation" for row in entries)
+    assert progress["text"] == PROGRESS and progress["source_ref_ids"] == SKETCHES
+    assert all(row["kind"] in {"experience", "choice"} for row in entries)
+    return sorted((row["key"], row["text"], row["source_ref_ids"]) for row in entries if row["kind"] == "choice")
+
+
+def _revisit(path: Path, as_of=None):
+    state = _fresh(path, as_of)
+    choices = _choices(state, "city sketch")
+    assert _choices(state, "a different topic") == choices
     assert not state.activated_memory_context(audience_refs=[])["entries"]
     assert not state.active_goal_snapshots()
-    state.start_new_conversation(reason="idle")
+    state.start_new_conversation(reason="explicit_new_session")
     assert not state.activated_memory_context(audience_refs=[SELF])["entries"]
-    return [(row["text"], row["source_ref_ids"]) for row in entries if row["kind"] == "choice"]
+    _restore(path, state, as_of)
+    assert _choices(state, SKETCHES[0]) == choices
+    assert not state.active_goal_snapshots()
+    return choices
 
 
-def _check_across_restart(path: Path, expected: Decision | None):
-    choices = [] if expected is None else [(expected.direction, [expected.source])]
-    assert _revisit(path) == choices
+def _expected(*decisions):
+    return sorted((d.subject, d.text, [d.source]) for d in decisions if d is not None)
+
+
+def _check_across_restart(path: Path, *decisions, as_of=None):
+    expected = _expected(*decisions)
+    assert _revisit(path, as_of) == expected
     with ProcessPoolExecutor(max_workers=1, mp_context=multiprocessing.get_context("spawn")) as pool:
-        assert pool.submit(_revisit, path).result(timeout=30) == choices
+        assert pool.submit(_revisit, path, as_of).result(timeout=30) == expected
+
+
+def test_a_explicit_continuation_survives_restart(tmp_path):
+    path = tmp_path / "sketches.json"
+    assert _save(path, START)
+    _check_across_restart(path, START)
 
 
 def test_b_pause_survives_rediscovery_and_restart(tmp_path):
@@ -115,15 +175,214 @@ def test_b_pause_survives_rediscovery_and_restart(tmp_path):
 def test_c_no_time_is_not_a_decision(tmp_path, prior):
     path = tmp_path / "sketches.json"
     assert _save(path, prior)
-    assert _save(path, None, busy=True)
+    busy = _entry("situation", "No time today", ["calendar:busy"])
+    state = _fresh(path)
+    state._memory_store.add(busy)
+    assert busy.text in state.activated_memory_context(audience_refs=[SELF])["summary"]
+    assert not _save(path, busy)
+    state.start_new_conversation(reason="idle")
+    assert not state._memory_store.entries()
     _check_across_restart(path, prior)
+
+
+def test_d_delayed_record_cannot_replace_a_later_decision(tmp_path):
+    path = tmp_path / "sketches.json"
+    assert _save(path, START)
+    [old] = [row for row in _fresh(path)._memory_store.entries() if row.kind == "choice"]
+    assert _save(path, PAUSE)
+    _check_across_restart(path, PAUSE)
+    before = path.read_bytes()
+    assert not _save(path, replace(START, source="choice:late", replaces=START.source))
+    assert not _save(path, old)
+    assert path.read_bytes() == before
+    _check_across_restart(path, PAUSE)
 
 
 def test_e_explicit_resume_supersedes_pause_even_if_the_pause_arrives_late(tmp_path):
     path = tmp_path / "sketches.json"
     assert _save(path, START)
     assert _save(path, PAUSE)
-    assert _revisit(path) == [("paused", [PAUSE.source])]
+    assert _revisit(path) == _expected(PAUSE)
     assert _save(path, RESUME)
     assert not _save(path, PAUSE)
     _check_across_restart(path, RESUME)
+
+
+@pytest.mark.parametrize("deadline", ["valid_until_ms", "retain_until_ms"])
+def test_f_applicability_and_permission_to_retain_expire_independently(tmp_path, deadline):
+    path = tmp_path / "sketches.json"
+    end = now_ms() + 30 * 24 * 3600 * 1000
+    pause = replace(PAUSE, **{deadline: end})
+    assert _save(path, START)
+    assert _save(path, pause)
+    assert _revisit(path, end - 1) == _expected(PAUSE)
+    assert _revisit(path, end) == []
+    keep_history = deadline == "valid_until_ms"
+    assert (PAUSE.source in path.read_text()) == keep_history
+    assert (PAUSE.text in path.read_text()) == keep_history
+    assert not _save(path, START)
+    assert not _save(path, PAUSE)
+    if not keep_history:
+        assert not _save(path, RESUME)
+    _check_across_restart(path, as_of=end)
+
+
+async def _prompts(path, audience, *, replacement=False, disclosure="full"):
+    from tests.model_fakes import FakeOllama, ScriptedOllama
+    from tests.test_derived_memory_audience import _observe
+
+    def scripted(reply):
+        return ScriptedOllama([reply])
+
+    state = _fresh(path)
+    prompts = await _observe(state, audience, 1, model_factory=scripted if replacement else FakeOllama,
+                             disclosure=disclosure)
+    assert not state.active_goal_snapshots()
+    return prompts
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("prior", [None, START, PAUSE], ids=["unknown", "continuing", "paused"])
+async def test_g_equivalent_replacement_receives_the_same_choice_or_uncertainty(tmp_path, prior):
+    path = tmp_path / "sketches.json"
+    assert _save(path, START if prior else None)
+    if prior == PAUSE:
+        assert _save(path, PAUSE)
+    original = await _prompts(path, [SELF])
+    _check_across_restart(path, prior)
+    replacement = await _prompts(path, [SELF], replacement=True)
+    for prompt in [*original.values(), *replacement.values()]:
+        assert PROGRESS in prompt
+        for decision in (START, PAUSE):
+            assert (decision.text in prompt) == (decision == prior)
+
+
+@pytest.mark.asyncio
+async def test_h_restricted_replacement_cannot_receive_private_context(tmp_path):
+    path = tmp_path / "sketches.json"
+    assert _save(path, START)
+    assert _save(path, PAUSE)
+    allowed = await _prompts(path, [SELF])
+    denied = await _prompts(path, [SELF], replacement=True, disclosure="public_only")
+    for role, prompt in denied.items():
+        assert PAUSE.text in allowed[role] and PROGRESS in allowed[role]
+        assert "trusted-arrival-1" in prompt
+        assert not any(value in prompt for value in (BOOK, PAUSE.source, PROGRESS, *SKETCHES))
+    _check_across_restart(path, PAUSE)
+
+
+@pytest.mark.parametrize("subject,direction", [(BOOK, "paused"), (BOOK, "dropped"), ("drawing", "paused")])
+def test_i_changing_personal_scope_preserves_the_independent_promise(tmp_path, subject, direction):
+    path = tmp_path / "sketches.json"
+    goals = tmp_path / "responsibilities.json"
+    state = ConversationStateManager(task_store_enabled=True, task_store_path=goals)
+    promise = "Draw a picture for my younger sister."
+    state.apply_semantic_task_operations_atomically([{
+        "operation_id": "accept-drawing", "operation": "create",
+        "goal": {"goal_id": "goal-sister", "description": promise, "source_text": promise},
+    }], sid="promise", user_text=promise, source="test_goal_association")
+    [original] = state.active_goal_snapshots()
+    independent = [Decision("choice:writing", "continue", subject="writing")]
+    if subject == BOOK:
+        independent.append(Decision("choice:drawing", "continue", subject="drawing"))
+    initial = replace(START, subject=subject)
+    change = replace(PAUSE, subject=subject, direction=direction)
+    for decision in independent:
+        assert _save(path, decision)
+    assert _save(path, initial)
+    _restore(path, state)
+    assert _choices(state, "city") == _expected(initial, *independent)
+    assert _save(path, change)
+    _restore(path, state)
+    assert _choices(state, "city") == _expected(change, *independent)
+    state.start_new_conversation(reason="explicit_new_session")
+    state = ConversationStateManager(task_store_enabled=True, task_store_path=goals)
+    assert not state._memory_store.entries()
+    _restore(path, state)
+    assert _choices(state, "city") == _expected(change, *independent)
+    [goal] = state.active_goal_snapshots()
+    assert goal["goal_id"] == original["goal_id"] == "goal-sister"
+    assert goal["responsibility_status"] == "open" and goal["work_status"] == "recoverable"
+    assert change.text not in goals.read_text() and "goal-sister" not in path.read_text()
+    _check_across_restart(path, change, *independent)
+
+
+@pytest.mark.asyncio
+async def test_j_withdrawal_removes_dependent_content_and_preserves_independent_learning(tmp_path):
+    from tests.test_derived_memory_audience import _observe
+
+    path = tmp_path / "sketches.json"
+    assert _save(path, START)
+    assert _save(path, PAUSE)
+    state = _fresh(path)
+    store = state._memory_store
+    [choice] = [e for e in store.entries() if e.kind == "choice"]
+    [experience] = [e for e in store.entries() if e.kind == "experience"]
+    private = "Set aside the city illustrations"
+    technique = "Use two vanishing points"
+    for source, text in [(choice, private), (choice, technique), (experience, technique)]:
+        row = _entry("lesson", text, source.source_ref_ids, key=text)
+        assert store.add_derived(row, store.support_for([source.to_prompt_dict()]))
+    before = await _observe(state, [SELF], 1)
+    assert all(private in p and technique in p and PAUSE.text in p for p in before.values())
+    _read(path, withdraw=PAUSE.source)
+    # Removing the original from the live manager invokes its retirement hook.
+    _retire(store, PAUSE.source)
+    after = await _observe(state, [SELF], 2)
+    for prompt in after.values():
+        assert technique in prompt and PROGRESS in prompt
+        assert all(value not in prompt for value in (private, PAUSE.text, PAUSE.source, START.text))
+    [skill] = [e for e in store.entries() if e.kind == "lesson"]
+    assert skill.source_ref_ids == SKETCHES
+    saved = path.read_text()
+    assert all(value not in saved for value in (private, PAUSE.source, PAUSE.text, START.source))
+    assert PROGRESS in saved
+    assert not _save(path, START)
+    assert not _save(path, PAUSE)
+    assert not _save(path, RESUME)
+    assert not _save(path, choice)
+    _check_across_restart(path)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("audience", [[], [GUEST], [SELF, GUEST]], ids=["unknown", "guest", "mixed"])
+async def test_k_returning_to_privacy_recovers_the_choice_in_a_fresh_manager(tmp_path, audience):
+    path = tmp_path / "sketches.json"
+    assert _save(path, START)
+    saved = path.read_bytes()
+    alone = await _prompts(path, [SELF])
+    restricted = await _prompts(path, audience)
+    _check_across_restart(path, START)
+    again = await _prompts(path, [SELF], replacement=True)
+    for role, prompt in restricted.items():
+        assert START.text in alone[role] and START.text in again[role]
+        assert not any(value in prompt for value in (BOOK, START.source, PROGRESS, *SKETCHES))
+    assert path.read_bytes() == saved
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("prior", [None, PAUSE], ids=["undecided", "paused"])
+async def test_l_observations_cannot_supply_or_override_a_decision(tmp_path, prior):
+    from tests.test_derived_memory_audience import _observe, _reflection
+
+    path = tmp_path / "sketches.json"
+    assert _save(path, START if prior else None)
+    if prior:
+        assert _save(path, prior)
+    state = _fresh(path)
+    before = path.read_bytes()
+    expectation = "I expect you to finish your book."
+    state.record_accepted_user_turn("expectation", expectation)
+    assert expectation in json.dumps(state.get_history())
+    assert not _save(path, _entry("preference", expectation, ["expectation"]))
+    reflection, text = await _reflection()
+    [lesson] = [row for row in reflection._memory_store.entries() if row.text == text]
+    assert not _save(path, lesson)
+    for revision in range(1, 4):
+        await _observe(state, [SELF], revision, interest="Draw more city scenes")
+    [interest] = [e for e in state._memory_store.entries() if e.relation == "self_context"]
+    assert not _save(path, interest)
+    assert not _save(path, replace(RESUME if prior else START, source=""))
+    assert path.read_bytes() == before
+    assert not state.active_goal_snapshots()
+    _check_across_restart(path, prior)

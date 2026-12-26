@@ -12,6 +12,7 @@ import pytest
 
 from agent.app.cognitive_activation import CognitiveActivationResolver
 from agent.app.reflection import ReflectionResolver
+from agent.app.remote_disclosure import disclose_request_context
 from agent.app.social_cognition import SocialCognitionResolver
 from orchestrator.runtime.cognitive_runtime import CognitiveRuntimePolicy
 from orchestrator.runtime.conversation_state import ConversationStateManager
@@ -40,14 +41,18 @@ def _record_source(state, sid):
     assert source["audience_refs"] == [OWNER]
 
 
-async def _observe(state, audience, revision, *, interest=None, reset_during_call=False, during_social=None):
+async def _observe(
+    state, audience, revision, *, interest=None, reset_during_call=False, during_social=None,
+    model_factory=FakeOllama, disclosure="full",
+):
     observation = goal_free_observation(revision=revision, audience_refs=audience)
     opportunity = derive_situation_revision_opportunity(observation)
     assert opportunity is not None
     prompts = {}
 
     async def activate(_session, *, request, **kwargs):
-        model = FakeOllama(activation_for(request, "social_cognition").model_dump(mode="json"))
+        request = disclose_request_context(request, policy=disclosure, purpose="cognitive_activation")
+        model = model_factory(activation_for(request, "social_cognition").model_dump(mode="json"))
         result = await CognitiveActivationResolver(model).resolve(request)
         prompts["activation"] = model.prompt
         return result
@@ -59,8 +64,8 @@ async def _observe(state, audience, revision, *, interest=None, reset_during_cal
                 "kind": "interest", "text": interest, "subject_refs": ["self:chromie"],
                 "source_refs": request.source_refs,
             }]
-        model = FakeOllama(reply)
-        result = await SocialCognitionResolver(model, EmptyCatalog()).resolve(request)
+        model = model_factory(reply)
+        result = await SocialCognitionResolver(model, EmptyCatalog(), disclosure=disclosure).resolve(request)
         prompts["social_cognition"] = model.prompt
         if reset_during_call:
             state.start_new_conversation(reason="idle")

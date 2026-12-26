@@ -12,7 +12,9 @@ remains available in Git history.
 - Preserve source audience restrictions on short-lived interests and
   Reflection lessons. Discard late results after a conversation change.
 
-- Exercise supplied pause, busy and resume decisions in isolated storage.
+- Cover all twelve Stage 1 Personal Mind scenarios in isolated tests,
+  including expiry, withdrawal, audience changes, scripted model swaps
+  and commitments that survive a change of mind.
 
 - Review the Personal Mind design against changes of mind, withdrawal,
   interruption and conflicting commitments. Define what each stage must
