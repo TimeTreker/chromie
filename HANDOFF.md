@@ -9,60 +9,84 @@ Replace current facts; history remains in Git and [CHANGELOG](CHANGELOG.md).
 
 For [Personal Mind](ROADMAP.md#personal-mind), resume at the latest revision
 carrying this handoff, checkpoint and status on `chromie/personal-mind-architecture`.
-The design review starts from `8f6db270c` including main `ce91406a0`.
-Use the Personal Mind checkout below.
+The offline tests build on design revision `6b7db1f17`. Use the checkout below.
 
-**Next review.** Follow the [month-long scenario](docs/GOAL_DRIVEN_COGNITIVE_ARCHITECTURE.md#month-long-scenario)
-from curiosity through withdrawal, interruption and delivery. The branch
-contains the design and [owner decisions proposed for review](ROADMAP.md#approval-proposal).
-The scenario has not been run. The proposed 30-day limit applies only to
-a future local trial. The [two draft clauses](ROADMAP.md#proposed-charter-wording)
-can be reviewed separately. Identify an originating episode and review
-existing owners. The [proposed model handover](ROADMAP.md#qualification-and-rollout)
-uses synthetic records and still requires authorization.
+**Next review.** The [proposed model handover](ROADMAP.md#qualification-and-rollout)
+still needs an approved scope and resources for two real local models.
+Record both versions, endpoints, grants, timeouts and resource limits before
+any run. Inspect each outgoing request before transmission and stop on a
+disclosure failure. Separately retain an originating episode and evaluate
+the existing owners before considering [new authority](ROADMAP.md#approval-proposal).
+The active integration Issue is unchanged.
 
-**Stage 1, Level A only.** All twelve [scenarios A–L](tests/test_personal_mind_continuity.py)
-ran as 21 cases on Python 3.13.13 with lexical retrieval. The test author
-supplies each decision, its predecessor, scope and permissions. Temporary
-files and synthetic audience observations stay inside the tests. The 16
-design walkthroughs span four stages and remain separate.
+**Stage 1, Level A only.** The [continuity tests](tests/test_personal_mind_continuity.py)
+cover the 21 cases of A–L and four paths through the
+[month-long scenario](docs/GOAL_DRIVEN_COGNITIVE_ARCHITECTURE.md#month-long-scenario).
+Tests supply every choice, predecessor, audience and deadline. Only synthetic
+records are used. The 16 design walkthroughs span four stages and remain separate.
 
-| Path | Verified boundary |
+| Path | Observed result |
 | --- | --- |
-| A–E, L · sketches → supplied choice → recall | The same three sketches remain available with no decision, continuation, pause or explicit resumption. A stale predecessor, a busy day, user expectations, a Reflection lesson and repeated short-lived interests cannot change the choice. The tests change cues, clear the conversation, restore into fresh managers and spawn a new Python process. |
-| F, J · validity, retention and withdrawal | When applicability ends, recall omits the choice even if retention is allowed. Expiring permission or withdrawing a source removes the choice from the file. An opaque marker blocks late records without retaining the withdrawn source ID. The manager removes the dependent lesson and keeps the independently supported technique in working Memory. Only the original sketch evidence persists for that example. |
-| G, H, K · Situation → Activation → Social Cognition | Fresh managers load the same private fixture. Unknown, guest and mixed audiences cannot see the private content. A supplied self-only audience can see it again. Two scripted clients receive equivalent context when permitted. The existing `public_only` policy withholds restricted data. Both prompt paths run offline with silent replies. |
-| I · separate Goal → conversation boundary → recovery | An independently accepted drawing remains open and recoverable in a separate temporary Goal store. Pausing or dropping the book leaves the other personal directions intact. The choice file carries no Goal. |
+| Supplied choices and progress | Changes of topic, conversation resets, fresh managers and a spawned Python process preserve the three sketches. No choice, continuing, pausing and resuming stay distinct. A stale record, expectations, a Reflection lesson or repeated interest cannot select a direction. |
+| Withdrawal and expiry | A private lesson disappears when its source is withdrawn. The technique retains independent support. Expired applicability hides a choice while expired retention removes it. An opaque marker blocks late predecessors. |
+| Days 7–30 and the later deadlines | A busy day leaves the original direction intact. An independently supported pause survives withdrawal of the family story reference. A dependent pause becomes unknown. An explicit resumption replaces the pause. All four paths recover a separate open drawing commitment and an independent writing choice. The two choices expire on their own clocks. |
+| Audience and recipient | Fresh managers with unknown, guest or mixed audiences withhold the private material. A confirmed private audience regains eligible context. Restricted recipients see the public observation and note. |
 
-The fixture has no production writer. It tests the context supplied to
-scripted clients. No live model swap, identity sensing, autonomous
-decision, deployment, simulator or hardware was exercised. The active
-integration Issue is unchanged. The draft Charter clauses are pending
-owner review.
+**[Offline handovers](tests/test_personal_mind_handover.py).** Four synthetic
+histories (continuing, paused, unknown, withdrawn) each run twice, once with
+equal access and once with the middle recipient limited to `public_only`.
+Each run goes from the original to the replacement and back. The Host uses a
+trusted Goal-free observation and a supplied Activation decision. The real
+Social Cognition resolver builds the prompt and schema. The Basalt client
+serializes the request. The test intercepts HTTP in process, checks disclosure
+and supplies a silent response. Host validation completes without playback,
+a Goal or a Memory change.
 
-Stage 1 evidence from the implementation based on `5c8dcd8c3` under
-`.chromie/acceptance/personal-mind-stage1-5c8dcd8c3/`
-includes `baseline.log`, `tests.sha256`, `ruff.log`, `focused.log` (317 passes
-and 20 subtests), and `ability/summary.json` (45/45). The separate local
-`matrix.py` probe verified 256 prompts across eight decision states, four
-audiences, two scripted clients and two disclosure policies (`matrix.log`).
-The local `faults.py` probe deliberately broke recall, expiry, disclosure
-and withdrawal one condition at a time. All eight faults triggered the
-intended assertions (`faults.log`). The full gate in `local.log` passed
-177 benchmarks, 4,785 main tests, 1,202 subtests and 20 legacy Agent tests.
-Six tests were skipped. Three FastAPI and aiohttp deprecation warnings
-remain. Standalone policy and documentation logs are `policy.log` and
-`docs.log`.
+All 24 observations had a single completed Social Cognition receipt. The
+authorized requests matched across recipients after excluding model name.
+Unknown and withdrawn matched. Continuing and paused differed. All four
+restricted requests matched and six deliberate private text or identifier
+injections failed the test guard. The test exercises what the recipient is
+shown. Real inference, sensing, autonomous decisions, production retention,
+personal time, creative output and delivery remain unverified.
 
-The separate withdrawal evidence in
-`.chromie/acceptance/personal-mind-withdrawal-4b43eee02/` retains the earlier
-`before.log`, `after-final.log` and support checks. Its `ability-final.log`
-and the current `ability.log` both record an auxiliary Activity warning
-for `chat_turn_cannot_replay_completed_motion` (`canonical_plan_resolution`).
+**Local evidence.** On Python 3.13.13 with lexical retrieval, see
+`.chromie/acceptance/personal-mind-handover-6b7db1f17/`.
+`base.txt` and `tests.sha256` identify the source and fixtures. `observations.log`
+records 32 passes. `observations-final/test_handover_preserves_only_a0/`
+contains eight three-request captures with receipts and scripted replies.
+`first.log` records a missing disclosure declaration in the initial fixture.
+`monthly.log` expected a source ID in the Activation summary. The corrected
+fixture declares the policy and checks choice text in both prompts and the
+source ID in Social Cognition. Neither correction changed production behavior.
+
+`receipt_check.log` independently verifies 20 full and four restricted
+requests. `runtime.sha256` identifies the unchanged prompt, schema, client,
+disclosure and Host sources and the two existing probes from
+`.chromie/acceptance/personal-mind-stage1-5c8dcd8c3/`. Their reruns passed
+256 prompt checks and caught all eight injected faults (`matrix.log`,
+`faults.log`). The focused suite passed 704 tests and 20 subtests with
+five skips (`focused.log`). All 45 Level A cases passed (`ability/summary.json`).
+`ability.log` still records the auxiliary Activity warning for
+`chat_turn_cannot_replay_completed_motion` (`canonical_plan_resolution`).
+
+`local.log` records 177 benchmarks, 4,796 main tests, 1,202 subtests and
+20 legacy Agent tests passed, with six skips and three FastAPI and aiohttp
+deprecation warnings. The separate checks are in `ruff.log`,
+`policy.log` and `docs.log`. The optional decoder and CPU adapter rerun
+did not start. The offline Docker container `36084de7ad5d` stayed in
+`Created` with image `ab5368ff1306`. The client was closed after seven
+minutes and a bounded removal attempt timed out. See `decoder-status.log`
+and `decoder-after.log`. Docker subsequently reported the container dead
+with removal in progress (`decoder-cleanup.log`). The older integration result below
+applies only to that baseline.
 
 ```bash
 cd /home/chromie/.codex/worktrees/personal-mind/chromie
 python -m pytest -q --runxfail --tb=short \
+  tests/test_personal_mind_handover.py \
+  tests/test_social_cognition.py \
+  tests/test_inference_runtime.py \
   tests/test_personal_mind_continuity.py \
   tests/test_derived_memory_audience.py \
   tests/test_situational_cognition.py \
@@ -76,7 +100,7 @@ python -m pytest -q --runxfail --tb=short \
   tests/test_durable_profile_memory.py \
   tests/test_conversation_state.py \
   tests/test_cognitive_turn_loop_closure.py
-python scripts/general_ability_acceptance.py --mode level-a --evidence-dir .chromie/acceptance/personal-mind-stage1-resume/ability
+python scripts/general_ability_acceptance.py --mode level-a --evidence-dir .chromie/acceptance/personal-mind-resume/ability
 python scripts/check_repository_policies.py
 ./scripts/run_tests.sh
 python scripts/check_docs.py

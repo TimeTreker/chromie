@@ -46,8 +46,6 @@ async def _observe(
     model_factory=FakeOllama, disclosure="full",
 ):
     observation = goal_free_observation(revision=revision, audience_refs=audience)
-    opportunity = derive_situation_revision_opportunity(observation)
-    assert opportunity is not None
     prompts = {}
 
     async def activate(_session, *, request, **kwargs):
@@ -73,21 +71,27 @@ async def _observe(
             assert during_social()
         return result
 
+    await _run_observation(state, observation, activate, social)
+    assert list(prompts) == ["activation", "social_cognition"]
+    return prompts
+
+
+async def _run_observation(state, observation, activate, social, *, mind=None):
+    opportunity = derive_situation_revision_opportunity(observation)
+    assert opportunity is not None
     host = bare_voice_assistant()
     host.conversation_state = state
     host.agent_client = SimpleNamespace(resolve_cognitive_activation=activate, resolve_social_cognition=social)
     host.cognitive_runtime_policy = CognitiveRuntimePolicy(mode="apply", planner_timeout_ms=3000)
     host.cognitive_runtime = SimpleNamespace(interaction_ledger=None)
     host.sessions = SimpleNamespace(current_sid=None)
-    host.mind = SimpleNamespace(context=dict)
+    host.mind = mind if mind is not None else SimpleNamespace(context=dict)
     host.session_log = lambda *_args, **_kwargs: None
     host.get_http_session = lambda: asyncio.sleep(0, result=object())
     result = await resolve_goal_free_situation_response(
         host, observation=observation, opportunity=opportunity, session_id=None, language="en",
     )
     assert result is None
-    assert list(prompts) == ["activation", "social_cognition"]
-    return prompts
 
 
 async def _interest():

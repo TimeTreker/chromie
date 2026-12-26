@@ -80,8 +80,11 @@ applicability separately from retention and rejects stale records after
 expiry or withdrawal. Temporary unavailability and untrusted observations
 leave existing choices or uncertainty intact. An independent promise
 survives a change in personal direction. Fresh managers, a spawned process
-and scripted recipients exercise continuity and disclosure. Actual model
-replacement, autonomous choice and production retention remain unverified.
+and scripted recipients exercise continuity and disclosure. The offline
+[handover checks](tests/test_personal_mind_handover.py) follow the existing
+Social Cognition path to the serialized Basalt request and intercept HTTP
+before transmission. Actual model replacement, autonomous choice and
+production retention remain unverified.
 The [local audience regressions](HANDOFF.md#current-snapshot) now pass for
 both writers. Short-lived interests inherit the intersection of grants on
 selected Memory. Reflection lessons are restricted to the original speaker.
@@ -94,8 +97,10 @@ cover session and protected profile sources. This grants no new persistence
 for personal choices. Retain an originating episode and review existing
 owners, privacy and safety under the Charter admission rules.
 The [month-long scenario](docs/GOAL_DRIVEN_COGNITIVE_ARCHITECTURE.md#month-long-scenario)
-connects all four stages. It is a proposed comparison with alternative
-outcomes. The [approval proposal](ROADMAP.md#approval-proposal) separates
+connects all four stages. Four Stage 1 paths now cover days 7–30 and later
+retention deadlines. A pause can survive loss of a story or become unknown
+depending on its support. The drawing promise stays open in either case.
+The [approval proposal](ROADMAP.md#approval-proposal) separates
 the choice authority, admission through Activation, retention, trusted
 writes, Charter review, delivery priority and qualification scope.
 Next identify an originating episode and review the scope of a real

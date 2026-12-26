@@ -34,6 +34,7 @@ class Decision:
     subject: str = BOOK
     valid_until_ms: float | None = None
     retain_until_ms: float | None = None
+    requires: tuple[str, ...] = ()
 
     @property
     def text(self):
@@ -97,7 +98,7 @@ def _save(path: Path, decision: Decision | MemoryEntry | None):
             return False
         if decision.retain_until_ms is not None and decision.retain_until_ms <= now_ms():
             return False
-        store.add(_entry("choice", decision.text, [decision.source], key=key,
+        store.add(_entry("choice", decision.text, [decision.source, *decision.requires], key=key,
                          expires_ms=decision.retain_until_ms))
         data["heads"][key] = decision.source
         data["valid_until"][key] = decision.valid_until_ms
@@ -147,7 +148,7 @@ def _revisit(path: Path, as_of=None):
 
 
 def _expected(*decisions):
-    return sorted((d.subject, d.text, [d.source]) for d in decisions if d is not None)
+    return sorted((d.subject, d.text, [d.source, *d.requires]) for d in decisions if d is not None)
 
 
 def _check_across_restart(path: Path, *decisions, as_of=None):
@@ -271,16 +272,21 @@ async def test_h_restricted_replacement_cannot_receive_private_context(tmp_path)
     _check_across_restart(path, PAUSE)
 
 
-@pytest.mark.parametrize("subject,direction", [(BOOK, "paused"), (BOOK, "dropped"), ("drawing", "paused")])
-def test_i_changing_personal_scope_preserves_the_independent_promise(tmp_path, subject, direction):
-    path = tmp_path / "sketches.json"
-    goals = tmp_path / "responsibilities.json"
+def _accept_drawing(goals):
     state = ConversationStateManager(task_store_enabled=True, task_store_path=goals)
     promise = "Draw a picture for my younger sister."
     state.apply_semantic_task_operations_atomically([{
         "operation_id": "accept-drawing", "operation": "create",
         "goal": {"goal_id": "goal-sister", "description": promise, "source_text": promise},
     }], sid="promise", user_text=promise, source="test_goal_association")
+    return state
+
+
+@pytest.mark.parametrize("subject,direction", [(BOOK, "paused"), (BOOK, "dropped"), ("drawing", "paused")])
+def test_i_changing_personal_scope_preserves_the_independent_promise(tmp_path, subject, direction):
+    path = tmp_path / "sketches.json"
+    goals = tmp_path / "responsibilities.json"
+    state = _accept_drawing(goals)
     [original] = state.active_goal_snapshots()
     independent = [Decision("choice:writing", "continue", subject="writing")]
     if subject == BOOK:
@@ -386,3 +392,97 @@ async def test_l_observations_cannot_supply_or_override_a_decision(tmp_path, pri
     assert path.read_bytes() == before
     assert not state.active_goal_snapshots()
     _check_across_restart(path, prior)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("branch", ["busy", "independent", "dependent", "resume"])
+async def test_month_with_supplied_choices_and_a_separate_promise(tmp_path, monkeypatch, branch):
+    """Replay Stage 1 from day 7. No story text, wake-ups, authored work or delivery."""
+    from types import SimpleNamespace
+
+    from orchestrator.runtime import memory
+
+    path = tmp_path / "sketches.json"
+    goals = tmp_path / "responsibilities.json"
+    origin = now_ms()
+    day_ms = 86_400_000
+    day = 7
+    monkeypatch.setattr(memory, "time", SimpleNamespace(time=lambda: (origin + day * day_ms) / 1000))
+
+    # Start with the same three sketches and a decision supplied on day 3.
+    story = "story:family"
+    initial = replace(START, retain_until_ms=origin + 33 * day_ms)
+    assert _save(path, initial)
+    assert _revisit(path) == _expected(initial)
+
+    day = 9
+    state = _accept_drawing(goals)
+    _restore(path, state)
+    assert _choices(state, "sketch") == _expected(initial)
+    state.start_new_conversation(reason="explicit_new_session")
+
+    day = 11
+    pause = replace(PAUSE, requires=(story,) if branch == "dependent" else (),
+                    retain_until_ms=origin + 41 * day_ms)
+    current = initial
+    if branch == "busy":
+        assert not _save(path, _entry("situation", "No time today", ["calendar:busy"]))
+    else:
+        assert _save(path, pause)
+        current = pause
+    assert _revisit(path) == _expected(current)
+
+    day = 13
+    assert not _save(path, _entry("preference", "I love this sketch", ["praise"]))
+    assert not _save(path, initial)
+    if branch == "resume":
+        current = replace(RESUME, retain_until_ms=origin + 43 * day_ms)
+        assert _save(path, current)
+
+    day = 15
+    _check_across_restart(path, current, as_of=now_ms())
+    saved = path.read_bytes()
+    allowed = await _prompts(path, [SELF], replacement=True)
+    restricted = await _prompts(path, [SELF], replacement=True, disclosure="public_only")
+    day = 17
+    hidden = [restricted]
+    for audience in ([SELF, GUEST], [], [GUEST]):
+        hidden.append(await _prompts(path, audience))
+    for prompts in hidden:
+        for prompt in prompts.values():
+            assert all(value not in prompt for value in (BOOK, current.source, story, PROGRESS, *SKETCHES))
+    again = await _prompts(path, [SELF])
+    for prompts in (allowed, again):
+        assert all(current.text in p and PROGRESS in p for p in prompts.values())
+        assert current.source in prompts["social_cognition"]
+    assert path.read_bytes() == saved
+
+    day = 19
+    assert (story in path.read_text()) == (branch == "dependent")
+    _read(path, withdraw=story)
+    if branch == "dependent":
+        current = None
+        assert all(value not in path.read_text() for value in (PAUSE.source, START.source, PAUSE.text))
+        assert not _save(path, initial) and not _save(path, pause)
+    assert story not in path.read_text()
+    assert _revisit(path) == _expected(current)
+
+    day = 23
+    writing = Decision("choice:writing", "continue", subject="writing", retain_until_ms=origin + 53 * day_ms)
+    assert _save(path, writing)
+    day = 30
+    _check_across_restart(path, current, writing, as_of=now_ms())
+    recovered = ConversationStateManager(task_store_enabled=True, task_store_path=goals)
+    _restore(path, recovered)
+    assert _choices(recovered, "sketch") == _expected(current, writing)
+    [goal] = recovered.active_goal_snapshots()
+    assert goal["goal_id"] == "goal-sister" and goal["responsibility_status"] == "open"
+    assert goal["work_status"] == "recoverable"
+    assert "goal-sister" not in path.read_text() and "choice:" not in goals.read_text()
+
+    # Crossing the book's deadline never extends it or erases the writing choice.
+    if current is not None:
+        assert _revisit(path, current.retain_until_ms - 1) == _expected(current, writing)
+        assert _revisit(path, current.retain_until_ms) == _expected(writing)
+        assert current.source not in path.read_text()
+    assert _revisit(path, writing.retain_until_ms) == []

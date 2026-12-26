@@ -1,0 +1,9 @@
+{
+  "history": [
+    "original",
+    "pause"
+  ],
+  "withdraw": "pause",
+  "expected": null,
+  "training_eligible": false
+}

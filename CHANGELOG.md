@@ -5,6 +5,9 @@ remains available in Git history.
 
 ## Unreleased
 
+- Replay four Stage 1 paths through the picture book scenario and check
+  24 serialized requests across scripted changes of recipient and permission.
+
 - Connect all four Personal Mind stages through a month-long scenario
   with alternative outcomes. Propose separate approvals for personal
   choices, retention, time, creative work and responsibility.
