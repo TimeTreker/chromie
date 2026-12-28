@@ -274,6 +274,125 @@ async def test_delivered_direct_social_response_closes_materialized_interaction_
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("coverage", ["pending", "covered"])
+@pytest.mark.parametrize("first", ["delivery", "association"])
+async def test_delivered_recall_answer_and_next_turn_keep_independent_coverage(coverage, first):
+    """An addressed answer can be heard and still leave its direct Goal open."""
+    import asyncio
+
+    from orchestrator.runtime.canonical_plan_adapter import CanonicalPlanRuntimeAdapter
+    from orchestrator.runtime.interaction_coordinator import InteractionRuntimeCoordinator
+    from orchestrator.runtime.interaction_ledger import InteractionLedger
+    from orchestrator.runtime.playback_delivery import PlaybackDeliveryLifecycle
+
+    state = ConversationStateManager(base_conversation_id="recall")
+    ledger = InteractionLedger()
+    playback = PlaybackDeliveryLifecycle(interaction_event_sink=ledger.record_playback_event)
+    answers = {"count": "I don't remember how many I've finished.", "choice": "I decided to pause."}
+    scheduled, order = [], []
+    ready = asyncio.Event()
+
+    def schedule(args):
+        meta = args["metadata"]
+        sid = meta["session_id"]
+        scheduled.append((sid, args["text"]))
+        key = dict(session_id=sid, generation=len(scheduled))
+        event = playback.register_turn_speech_event(
+            **key, orders=[1], normalized_text=args["text"], stage="social_cognition",
+            purpose=meta["speech_act"], turn_id=meta["turn_id"], wording_owner=meta["wording_owner"],
+            communicative_activity_ids=meta["communicative_activity_ids"],
+            addressed_need_ids=meta["addressed_need_ids"],
+            source_responsibility_refs=meta["source_responsibility_refs"],
+        )
+        playback.update_turn_speech_event_for_playback(**key, order=1, started=True, reason="started")
+        assert not ledger.context(sid).already_spoken
+        playback.complete_turn_speech_order(**key, order=1, completed=True, reason="completed")
+        return dict(scheduled=True, playback_started=True, voice_released=True,
+                    generation=key["generation"], orders=[1], speech_event_id=event["event_id"])
+
+    def record(sid, text, metadata):
+        state.record_assistant_turn(sid, text, metadata=metadata)
+        order.append(("delivery", sid))
+        ready.set()
+
+    def apply(association, **kwargs):
+        changes = state.apply_goal_association_resolution(association, **kwargs)
+        order.append(("association", kwargs["sid"]))
+        ready.set()
+        return changes
+
+    class Agent(TurnLocalAgent):
+        async def resolve_goal_association(self, *args, **kwargs):
+            if first == "delivery":
+                await ready.wait()
+            association = new_goal_association("goal-" + sid)
+            association.turn_id = envelope.turn_id
+            association.new_goals[0].source_text = question
+            association.new_goals[0].description = question
+            return association
+
+        async def resolve_social_cognition(self, session, *, request, **kwargs):
+            if first == "association":
+                await ready.wait()
+            self.social_requests.append(request)
+            [need] = request.communication_needs
+            return SocialCognitionResolution(
+                request_id=request.request_id, snapshot_digest=request.snapshot_digest(),
+                disposition="communicate", model_call_count=1, reason_summary="Report what is known.",
+                activities=[{
+                    "activity_id": "reply-" + sid, "text": answers[sid], "function": "respond",
+                    "truth_stage": "context_grounded", "source_responsibility_refs": ["r1"],
+                    "addressed_need_ids": [need.need_id],
+                }],
+                need_outcomes={need.need_id: coverage if sid == "count" else "covered"},
+            )
+
+    agent = Agent()
+    runtime = InteractionRuntimeCoordinator(
+        schedule, interaction_ledger=ledger, speech_delivery_waiter=playback.wait_for_speech_completion,
+        communicative_delivery_recorder=record,
+    )
+    coordinator = GoalDrivenRuntimeCoordinator(
+        agent_client=agent, adapter=CanonicalPlanRuntimeAdapter(runtime),
+        policy=CognitiveRuntimePolicy(mode="apply"), interaction_ledger=ledger,
+        goal_state_apply=apply, communicative_goal_completion_apply=state.reconcile_communicative_goal_completion,
+    )
+    for sid, question in [("count", "How many cups have you finished?"),
+                          ("choice", "What did you decide about continuing?")]:
+        ready.clear()
+        core, envelope = admitted_core(question, sid=sid, language="en")
+        history = state.get_history()
+        context = {"history": history, "conversation_id": state.conversation_id,
+                   "session_memory": state.session_memory(current_text=question)}
+        state.record_accepted_user_turn(sid, question)
+        result = await asyncio.wait_for(coordinator.resolve(
+            object(), text=question, sid=sid, core_interpretation=core, turn_envelope=envelope,
+            history=history, context=context,
+            language="en",
+        ), timeout=5)
+        assert result.status == "applied", result.fallback_reason
+        assert result.fast_plan is None and result.terminal_plan is None
+        assert order[-2] == (first, sid)
+        assert len(result.metadata["direct_social_completion_results"]) == int(sid == "choice" or coverage == "covered")
+        [receipt] = ledger.context(sid).already_spoken
+        assert receipt["text"] == answers[sid]
+        assert receipt["metadata"]["addressed_need_ids"] == [agent.social_requests[-1].communication_needs[0].need_id]
+        assert [g["goal_id"] for g in state.active_goal_snapshots()] == (
+            ["goal-count"] if coverage == "pending" else []
+        )
+
+    assert scheduled == list(answers.items())
+    count, choice = agent.social_requests
+    assert count.communication_needs[0].need_id != choice.communication_needs[0].need_id
+    open_goals = choice.context["session_memory"]["active_task_snapshots"]
+    assert [row["semantic_goal"]["goal_id"] for row in open_goals] == (["goal-count"] if coverage == "pending" else [])
+    context = choice.context["interaction_context"]
+    assert not context["already_spoken"]
+    [prior] = context["prior_delivered_speech"]
+    assert prior["text"] == answers["count"]
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("grouped,covered,split_acts", [
     (True, [], False),
     (True, ["r1"], False),

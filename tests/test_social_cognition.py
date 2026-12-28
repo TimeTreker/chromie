@@ -3702,6 +3702,38 @@ def test_current_turn_output_guard_keeps_direct_chat_compact() -> None:
     assert "not a checklist of facts to volunteer" in guard
 
 
+def test_linked_recall_excerpt_keeps_complete_self_records_only():
+    from agent.app.social_cognition import _personal_recall_notice
+    from shared.chromie_contracts.plan import SocialCommunicationNeed
+
+    entries = [
+        {"kind": "experience", "subject_refs": ["person:dad"], "text": "Someone else's experience"},
+        {"kind": "preference", "subject_refs": ["self:chromie"], "text": "Favourite colour"},
+        {"kind": "experience", "subject_refs": ["self:chromie"], "text": 'Two "harbor" tiles'},
+        {"kind": "choice", "subject_refs": ["self:chromie"], "text": "mosaic / paused"},
+    ]
+    current = request(
+        trigger="interpretation", language="en", goal_ids=[],
+        communication_needs=[SocialCommunicationNeed(
+            need_id="answer", owner="runtime", kind="answer", reference_id="t2", source_responsibility_refs=["r1"],
+        )],
+        context={
+            "interaction_context": {"prior_delivered_speech": [{"turn_id": "t1", "text": "I'm continuing."}]},
+            "session_memory": {"active_memory": {"entries": entries}},
+        },
+    )
+    notice = _personal_recall_notice(current)
+    assert "Someone else's experience" not in notice and "Favourite colour" not in notice
+    assert 'Two \\"harbor\\" tiles' in notice and "mosaic / paused" in notice
+
+    # Avoid a misleading partial quote or dropping only the longer record.
+    entries[-1]["text"] = "long record " * 70
+    notice = _personal_recall_notice(current)
+    assert "Question and current records" not in notice
+    assert "long record" not in notice and "harbor" not in notice
+
+
+@pytest.mark.parametrize("linked", [False, True])
 @pytest.mark.parametrize(("language", "query", "kind", "fact", "answer", "policy"), [
     ("en", "How many tiles did you finish?", "experience", "No mosaic tiles finished.", "I finished zero tiles.", "full"),
     ("en", "How many tiles did you finish?", None, None, "I can't recall how many I finished.", "full"),
@@ -3714,7 +3746,7 @@ def test_current_turn_output_guard_keeps_direct_chat_compact() -> None:
      "I can't recall my decision.", "public_only"),
 ])
 def test_direct_recall_can_answer_from_the_specific_fact_or_acknowledge_a_gap(
-    language, query, kind, fact, answer, policy,
+    language, query, kind, fact, answer, policy, linked,
 ):
     """Exercise the rendered request and the reply contract. The model reply here is scripted."""
     from shared.chromie_contracts.core_interpretation import CognitiveResponsibilityProposal
@@ -3726,11 +3758,16 @@ def test_direct_recall_can_answer_from_the_specific_fact_or_acknowledge_a_gap(
     }]
     need = SocialCommunicationNeed(need_id="reply", owner="runtime", kind="answer",
                                     reference_id="t1", source_responsibility_refs=["r1"])
+    prior = [{
+        "turn_id": "t0", "state": "playback_completed", "text": "I decided to keep going.",
+        "metadata": {"communicative_activity_ids": ["earlier"]},
+    }] if linked else []
     current = request(
         trigger="interpretation", language=language, source_refs=["t1"], goal_ids=[],
         source_turn={"turn_id": "t1", "original_text": query}, communication_needs=[need],
         responsibilities=[CognitiveResponsibilityProposal(local_ref="r1", outcome=query, confidence=1.0)],
-        context={"session_memory": {"active_memory": {"entries": entries}}},
+        context={"session_memory": {"active_memory": {"entries": entries}},
+                 "interaction_context": {"prior_delivered_speech": prior}},
     )
     raw = response(function="respond", text=answer, addressed_need_ids=["reply"],
                    source_goal_ids=[], source_responsibility_refs=["r1"])
@@ -3743,10 +3780,18 @@ def test_direct_recall_can_answer_from_the_specific_fact_or_acknowledge_a_gap(
     if fact:
         assert (fact in prompt) == (policy == "full")
     assert ("kind=choice" in prompt) == (kind == "choice" and policy == "full")
+    has_prior = "I decided to keep going." in prompt
+    if policy == "full":
+        assert has_prior == linked
+        if linked and fact:
+            assert fact in prompt.split("Required output contract JSON:")[-1]
     if language == "zh":
+        assert ("本轮问题和当前记录" in prompt) == has_prior
+        assert ("continue 表示继续" in prompt) == (has_prior and kind == "choice" and policy == "full")
         assert "只有进度、没有选择记录" in prompt
         assert "没有数量依据不能答零" in prompt
     else:
+        assert ("Question and current records" in prompt) == has_prior
         assert "Even a count of zero needs evidence" in prompt
         assert "If the requested fact is missing" in prompt
     assert result.need_outcomes == {"reply": "covered"}

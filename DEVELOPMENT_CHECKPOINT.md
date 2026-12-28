@@ -90,9 +90,21 @@ when an answer is due and no work decision is pending. Its instructions
 explain a choice label only after disclosure. The Host gains no authority
 to infer meaning. On the 34 frozen cases, proposals satisfying the
 answer criteria increased from 44/102 to 102/102 across three model
-passes. These were synthetic cases seen during tuning. The model left
-24 accurate uncertainty replies pending. There was no actual delivery.
-Stage 1 remains open and personal choices remain confined to tests.
+passes. These were synthetic cases seen during tuning.
+
+The first linked comparison met 59 of 72 answer requirements. Older
+delivered speech displaced current decisions in ten cases. For linked
+direct recall, [Social Cognition](agent/app/social_cognition.py) now
+quotes a bounded copy of already disclosed self records with the
+interpreted question. It reads each fact independently. The final
+52 turns across three model passes met all 156 answer requirements,
+including 36 observations on two held-back projects. Six answers about
+missing counts remained pending. On [offline replay](HANDOFF.md#current-snapshot),
+only covered answers with simulated completion closed their direct Goals.
+Interrupting playback never closed one. The two-turn tests exercise both
+orders of delivery and Goal Association. They provide no evidence about
+later autonomous re-entry. Stage 1 remains open on that distinction.
+Personal choices remain confined to tests.
 
 The [local audience regressions](HANDOFF.md#current-snapshot) now pass for
 both writers. Short-lived interests inherit the intersection of grants on

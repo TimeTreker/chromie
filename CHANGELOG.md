@@ -5,6 +5,10 @@ remains available in Git history.
 
 ## Unreleased
 
+- Ground follow-up answers in the current authorized record when
+  earlier speech differs. Test pending and covered replies across
+  simulated delivery and a second question.
+
 - Ground direct answers about prior choices and completed work in
   the facts available to the listener. Exercise English and Mandarin
   questions across two local models and an audience change.
