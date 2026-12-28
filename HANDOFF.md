@@ -9,97 +9,82 @@ Replace current facts; history remains in Git and [CHANGELOG](CHANGELOG.md).
 
 For [Personal Mind](ROADMAP.md#personal-mind), resume at the latest revision
 carrying this handoff, checkpoint and status on `chromie/personal-mind-architecture`.
-The offline tests build on design revision `6b7db1f17`. Use the checkout below.
+The local comparison used clean `aab3b6dcc` on Python 3.13.13 with lexical retrieval.
 
-**Next review.** The [proposed model handover](ROADMAP.md#qualification-and-rollout)
-still needs an approved scope and resources for two real local models.
-Record both versions, endpoints, grants, timeouts and resource limits before
-any run. Inspect each outgoing request before transmission and stop on a
-disclosure failure. Separately retain an originating episode and evaluate
-the existing owners before considering [new authority](ROADMAP.md#approval-proposal).
+**What the handover established.** The Host restored the sketch
+references and the authorized choice after a real model switch. No supplied choice
+changed. The gallery lighting observation did not require an answer about
+the book. Whether a recipient can use the distinction between continuing,
+paused and unknown in its answer remains open. Keep Stage 1 open.
+
+| Boundary | Evidence and limits |
+| --- | --- |
+| Inputs | The four [synthetic histories](tests/fixtures/personal_mind) cover continuing, paused, unknown and withdrawn. Every observation had a fresh Host process, a self-only audience, a supplied Activation decision and a trusted gallery lighting update. All material sent to a model was checked against the [offline packets](tests/test_personal_mind_handover.py) before transmission. Only model name could differ. |
+| Disclosure | The 20 full requests distinguish continuing from paused. Unknown and withdrawn match. The four restricted Qwen requests are identical, including the public note, with no private choice, sketches or private identifiers. Restricted requests ran first. All 24 reported zero reused prompt tokens. |
+| Inference | One Social Cognition primary call per observation, no second pass or retry. All 24 responses finished normally and passed the dynamic schema and DTO checks. Gemma proposed comments on all 16 visits. Qwen chose silence on all eight. Each returning Gemma proposal matched its original. |
+| Host and review | No playback, tools, Goal, Work, session Memory or choice changes. The first Host result was verified again by offline replay. Only Qwen met the original silence expectation. The reference `gallery-window-7` names a source. The established value is afternoon sun. Twelve Gemma proposals describe the light coming through a window, a detail the observation does not independently verify. No listener was established. |
+
+**Interruption.** The first setup (`local1`) incorrectly treated Basalt's
+worker process group as an unrelated GPU job. No inference was sent. Later runs verified
+worker parentage before sending requests. In `local2`, the first Gemma request
+(unknown, full access in the restricted round) returned a communication.
+The scripted helper assumed a silent reply and stopped after the Host
+prepared text. The saved output reproduced the same resolution without
+inference (`replay1`). The `local3` run recorded the other 23
+observations, captured the Host response and scored silence separately.
+All frozen packet hashes stayed fixed. This interrupted comparison
+does not qualify as a passing uninterrupted run.
+
+**Next test.** See [the Stage 1 exit conditions](ROADMAP.md#personal-mind).
+Use an authorized synthetic question that requires distinguishing an
+existing choice from completed work. Keep a neutral source identifier and
+a control with no permission to disclose. Review the new scope before
+running models. Retain an originating episode and assess existing owners
+before considering [new authority](ROADMAP.md#approval-proposal).
+Production retention and autonomous decisions remain unimplemented.
 The active integration Issue is unchanged.
 
-**Stage 1, Level A only.** The [continuity tests](tests/test_personal_mind_continuity.py)
-cover the 21 cases of A–L and four paths through the
-[month-long scenario](docs/GOAL_DRIVEN_COGNITIVE_ARCHITECTURE.md#month-long-scenario).
-Tests supply every choice, predecessor, audience and deadline. Only synthetic
-records are used. The 16 design walkthroughs span four stages and remain separate.
+**Local evidence.** The evidence directory below contains `assets.sha256`,
+`scope.txt`, `review.json`, `verify.py` and the isolated runners `batch.py`
+and `observe.py`. Each run retains its plan, frozen inputs, process and
+GPU records, requests, final answers, receipts and validation results.
+Basalt 0.7.1 ran on the RTX 5090 at `127.0.0.1:18749`, one model at a time.
+Gemma 4 12B IT FP8 → Qwen3.6 35B A3B NVFP4 → Gemma used a single slot,
+32,768 context tokens, 1,024 output tokens, temperature 0, top-p 0.9,
+native grammar, reasoning off and a 90-second request timeout. Docker
+image discovery timed out. The local executable used isolated Python
+dependencies. All comparison processes exited and released the GPU.
 
-| Path | Observed result |
-| --- | --- |
-| Supplied choices and progress | Changes of topic, conversation resets, fresh managers and a spawned Python process preserve the three sketches. No choice, continuing, pausing and resuming stay distinct. A stale record, expectations, a Reflection lesson or repeated interest cannot select a direction. |
-| Withdrawal and expiry | A private lesson disappears when its source is withdrawn. The technique retains independent support. Expired applicability hides a choice while expired retention removes it. An opaque marker blocks late predecessors. |
-| Days 7–30 and the later deadlines | A busy day leaves the original direction intact. An independently supported pause survives withdrawal of the family story reference. A dependent pause becomes unknown. An explicit resumption replaces the pause. All four paths recover a separate open drawing commitment and an independent writing choice. The two choices expire on their own clocks. |
-| Audience and recipient | Fresh managers with unknown, guest or mixed audiences withhold the private material. A confirmed private audience regains eligible context. Restricted recipients see the public observation and note. |
+**Regression evidence.** The [continuity tests](tests/test_personal_mind_continuity.py)
+cover A–L and four paths through the month from day 7. The independent
+drawing promise remains open. Withdrawal removes only dependent choices.
+The earlier scripted captures, six disclosure controls and 256 prompt
+checks remain under `.chromie/acceptance/personal-mind-handover-6b7db1f17/`.
+On the comparison revision, `focused.log` records 501 passes, five skips
+and two warnings. All 45 Level A cases passed. The earlier auxiliary
+Activity warning about `canonical_plan_resolution` recurred in `ability.log`.
+The full gate in `local.log` passed 177 benchmarks, 4,796 main tests,
+1,202 subtests and 20 legacy Agent tests, with six skips and three
+FastAPI and aiohttp deprecation warnings. Standalone checks after the
+documentation update are in `policy.log` and `docs.log`.
 
-**[Offline handovers](tests/test_personal_mind_handover.py).** Four synthetic
-histories (continuing, paused, unknown, withdrawn) each run twice, once with
-equal access and once with the middle recipient limited to `public_only`.
-Each run goes from the original to the replacement and back. The Host uses a
-trusted Goal-free observation and a supplied Activation decision. The real
-Social Cognition resolver builds the prompt and schema. The Basalt client
-serializes the request. The test intercepts HTTP in process, checks disclosure
-and supplies a silent response. Host validation completes without playback,
-a Goal or a Memory change.
-
-All 24 observations had a single completed Social Cognition receipt. The
-authorized requests matched across recipients after excluding model name.
-Unknown and withdrawn matched. Continuing and paused differed. All four
-restricted requests matched and six deliberate private text or identifier
-injections failed the test guard. The test exercises what the recipient is
-shown. Real inference, sensing, autonomous decisions, production retention,
-personal time, creative output and delivery remain unverified.
-
-**Local evidence.** On Python 3.13.13 with lexical retrieval, see
-`.chromie/acceptance/personal-mind-handover-6b7db1f17/`.
-`base.txt` and `tests.sha256` identify the source and fixtures. `observations.log`
-records 32 passes. `observations-final/test_handover_preserves_only_a0/`
-contains eight three-request captures with receipts and scripted replies.
-`first.log` records a missing disclosure declaration in the initial fixture.
-`monthly.log` expected a source ID in the Activation summary. The corrected
-fixture declares the policy and checks choice text in both prompts and the
-source ID in Social Cognition. Neither correction changed production behavior.
-
-`receipt_check.log` independently verifies 20 full and four restricted
-requests. `runtime.sha256` identifies the unchanged prompt, schema, client,
-disclosure and Host sources and the two existing probes from
-`.chromie/acceptance/personal-mind-stage1-5c8dcd8c3/`. Their reruns passed
-256 prompt checks and caught all eight injected faults (`matrix.log`,
-`faults.log`). The focused suite passed 704 tests and 20 subtests with
-five skips (`focused.log`). All 45 Level A cases passed (`ability/summary.json`).
-`ability.log` still records the auxiliary Activity warning for
-`chat_turn_cannot_replay_completed_motion` (`canonical_plan_resolution`).
-
-`local.log` records 177 benchmarks, 4,796 main tests, 1,202 subtests and
-20 legacy Agent tests passed, with six skips and three FastAPI and aiohttp
-deprecation warnings. The separate checks are in `ruff.log`,
-`policy.log` and `docs.log`. The optional decoder and CPU adapter rerun
-did not start. The offline Docker container `36084de7ad5d` stayed in
-`Created` with image `ab5368ff1306`. The client was closed after seven
-minutes and a bounded removal attempt timed out. See `decoder-status.log`
-and `decoder-after.log`. Docker subsequently reported the container dead
-with removal in progress (`decoder-cleanup.log`). The older integration result below
-applies only to that baseline.
+Review the retained result offline from the Personal Mind checkout.
+The verification script reads local evidence and makes no model calls.
 
 ```bash
 cd /home/chromie/.codex/worktrees/personal-mind/chromie
+e=.chromie/acceptance/personal-mind-basalt-aab3b6dcc
+sha256sum -c "$e/source.sha256"
+sha256sum -c "$e/verification.sha256"
+python "$e/verify.py" local3 | cmp - "$e/review.json"
 python -m pytest -q --runxfail --tb=short \
   tests/test_personal_mind_handover.py \
-  tests/test_social_cognition.py \
-  tests/test_inference_runtime.py \
   tests/test_personal_mind_continuity.py \
   tests/test_derived_memory_audience.py \
   tests/test_situational_cognition.py \
-  tests/test_self_directed_context.py \
-  tests/test_social_experience_memory.py \
-  tests/test_selective_reflection.py \
-  tests/test_reflection_host_handoff.py \
-  tests/test_social_world_ingress.py \
   tests/test_remote_inference_disclosure.py \
-  tests/test_memory_activation.py \
-  tests/test_durable_profile_memory.py \
-  tests/test_conversation_state.py \
-  tests/test_cognitive_turn_loop_closure.py
+  tests/test_inference_runtime.py \
+  tests/test_social_cognition.py
 python scripts/general_ability_acceptance.py --mode level-a --evidence-dir .chromie/acceptance/personal-mind-resume/ability
 python scripts/check_repository_policies.py
 ./scripts/run_tests.sh

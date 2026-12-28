@@ -83,8 +83,12 @@ survives a change in personal direction. Fresh managers, a spawned process
 and scripted recipients exercise continuity and disclosure. The offline
 [handover checks](tests/test_personal_mind_handover.py) follow the existing
 Social Cognition path to the serialized Basalt request and intercept HTTP
-before transmission. Actual model replacement, autonomous choice and
-production retention remain unverified.
+before transmission. In a separate [local comparison](HANDOFF.md#current-snapshot),
+Gemma → Qwen → Gemma received the expected public or private projection
+in 24 observations. The first communication proposal stopped the scripted
+silence check. The remaining 23 were run separately. No choice changed.
+The scene did not require using a choice. Autonomous choice and production
+retention remain unverified.
 The [local audience regressions](HANDOFF.md#current-snapshot) now pass for
 both writers. Short-lived interests inherit the intersection of grants on
 selected Memory. Reflection lessons are restricted to the original speaker.
@@ -103,8 +107,10 @@ depending on its support. The drawing promise stays open in either case.
 The [approval proposal](ROADMAP.md#approval-proposal) separates
 the choice authority, admission through Activation, retention, trusted
 writes, Charter review, delivery priority and qualification scope.
-Next identify an originating episode and review the scope of a real
-model handover using synthetic records. The active Issue is unchanged. Personal time,
+Next distinguish correct recall from ignoring the choice. Use an authorized
+question about the book with a separately permitted audience and an opaque
+source ID. Review any further inference under scope H. The active Issue
+is unchanged. Personal time,
 artifact storage and personal responsibilities each need later review.
 
 Keep Goal-driven single-authority ownership, the 28 role budgets and the

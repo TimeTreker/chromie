@@ -5,6 +5,9 @@ remains available in Git history.
 
 ## Unreleased
 
+- Record local Gemma and Qwen handovers with synthetic personal choices.
+  Separate what each model received from whether its response used the choice.
+
 - Replay four Stage 1 paths through the picture book scenario and check
   24 serialized requests across scripted changes of recipient and permission.
 
