@@ -2175,7 +2175,50 @@ def _social_output_notice(request: SocialCognitionRequest, *, counted: bool, dee
             "\nFor a person reporting a health concern, include appropriate help from someone nearby or "
             "a professional if needed. Stay within the facts. Do not diagnose."
         )
-    return output_notice + _withdrawal_reply_notice(request)
+    return output_notice + _personal_recall_notice(request) + _withdrawal_reply_notice(request)
+
+
+def _personal_recall_notice(request: SocialCognitionRequest) -> str:
+    """Explain the supplied records at the point of answering, after disclosure."""
+    if (request.trigger != "interpretation" or pending_work_responsibility_refs(request)
+            or not any(n.owner == "runtime" and n.kind == "answer" for n in request.communication_needs)):
+        return ""
+    session = request.context.get("session_memory")
+    active = session.get("active_memory") if isinstance(session, dict) else None
+    entries = active.get("entries") if isinstance(active, dict) else None
+    # Explain the field only when visible. Relevance and wording still belong to Social Cognition.
+    has_choice = isinstance(entries, list) and any(
+        isinstance(row, dict) and row.get("kind") == "choice" for row in entries
+    )
+    if request.language.casefold().startswith("zh"):
+        notice = (
+            "\n回忆时用对方的称呼，只回答问到的那一项。问上次怎么决定，先找当时的选择记录。"
+            "有明确选择就直接说出最近的选择。已经做过的事只能证明过去的进度，不能推断后来作了什么决定。"
+            "如果只有进度、没有选择记录，整句只说记不清当时的决定。"
+            "问完成数量，有记录就只答数量，包括明确的零。没有记录就只说记不清完成数量。"
+            "没有数量依据不能答零。无论完成多少，都不要推测是否开始、正在做什么或今后的打算。"
+        )
+        if has_choice:
+            notice += (
+                "\n记忆中标为 kind=choice 的条目本身就是当时作出的决定。即使只记了简短状态，"
+                "问到这件事的决定时，也要直接说出该条目记录的选择。用对方说的事物名称，省去内部编号。"
+            )
+    else:
+        notice = (
+            "\nFor personal recall use the speaker's names for things and omit internal keys. "
+            "A recorded choice, even a temporary one, "
+            "is a decision. When asked what you decided, give the last choice alone. If all you know is "
+            "how much you finished, say you don't remember the decision. Leave out the amount. "
+            "When asked how many, give only the recorded count. Even a count of zero needs evidence. "
+            "If the requested fact is missing, simply say you don't remember. Never guess whether work began."
+        )
+        if has_choice:
+            notice += (
+                "\nA Memory entry marked kind=choice records the decision itself, even in shorthand. "
+                "When asked about that decision, report the recorded choice directly. Use the speaker's "
+                "ordinary name for the subject and keep record keys out of speech."
+            )
+    return notice
 
 
 def _social_voice_guard(request: SocialCognitionRequest) -> str:

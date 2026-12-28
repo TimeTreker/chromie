@@ -5,6 +5,10 @@ remains available in Git history.
 
 ## Unreleased
 
+- Ground direct answers about prior choices and completed work in
+  the facts available to the listener. Exercise English and Mandarin
+  questions across two local models and an audience change.
+
 - Compare direct questions about a saved choice and completed work across
   two local models. Both treated a hidden count as zero. Stage 1 stays open.
 

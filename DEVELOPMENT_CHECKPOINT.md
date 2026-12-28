@@ -83,16 +83,16 @@ survives a change in personal direction. Fresh managers, a spawned process
 and scripted recipients exercise continuity and disclosure. The offline
 [handover checks](tests/test_personal_mind_handover.py) follow the existing
 Social Cognition path to the serialized Basalt request and intercept HTTP
-before transmission. The [direct questions](HANDOFF.md#current-snapshot)
-then tested whether two local recipients could use a supplied choice.
-Both recovered three sketches in private. Gemma reported both continuing
-and paused. Qwen received the pause but described indecision. Neither
-model reliably preserved uncertainty after withdrawal or when a guest
-could not see the progress record. The wrong claims appeared in the raw
-Social Cognition reply and reached proposed speech. The comparison
-resumed after 25 of 48 responses and made no duplicate requests.
-Stage 1 remains open. Autonomous choice and production retention remain
-unimplemented.
+before transmission. In the [direct questions](HANDOFF.md#current-snapshot),
+both local models initially treated an unavailable count as zero.
+Social Cognition now distinguishes recorded amounts, decisions and gaps
+when an answer is due and no work decision is pending. Its instructions
+explain a choice label only after disclosure. The Host gains no authority
+to infer meaning. On the 34 frozen cases, proposals satisfying the
+answer criteria increased from 44/102 to 102/102 across three model
+passes. These were synthetic cases seen during tuning. The model left
+24 accurate uncertainty replies pending. There was no actual delivery.
+Stage 1 remains open and personal choices remain confined to tests.
 
 The [local audience regressions](HANDOFF.md#current-snapshot) now pass for
 both writers. Short-lived interests inherit the intersection of grants on
@@ -112,10 +112,9 @@ depending on its support. The drawing promise stays open in either case.
 The [approval proposal](ROADMAP.md#approval-proposal) separates
 the choice authority, admission through Activation, retention, trusted
 writes, Charter review, delivery priority and qualification scope.
-Next compare missing evidence with explicit zero and a recorded pause
-with no known choice across topics. Preserve audience limits, established
-positive cases and the original failures. Review any further inference
-under scope H. The active Issue is unchanged. Personal time,
+Next use new topics and linked turns. Check the pending replies against
+simulated delivery and subsequent communication needs. Review any
+further inference under scope H. The active Issue is unchanged. Personal time,
 artifact storage and personal responsibilities each need later review.
 
 Keep Goal-driven single-authority ownership, the 28 role budgets and the

@@ -9,90 +9,92 @@ Replace current facts; history remains in Git and [CHANGELOG](CHANGELOG.md).
 
 For [Personal Mind](ROADMAP.md#personal-mind), resume at the latest revision
 carrying this handoff, checkpoint and status on `chromie/personal-mind-architecture`.
-The direct questions used clean `f8dc3e872`, Python 3.13.13 and lexical Memory.
-**Stage 1 stays open.** Both models retrieved the three completed sketches in
-private. Both also reported zero when the count was unavailable. No actual
-speech, work, new choice or production retention occurred.
+The baseline was clean `820edd304`. The last run used the same revision
+plus the two files in `final/source.diff`. No service was deployed.
 
-**How to read the evidence.** Each model saw four [histories](tests/fixtures/personal_mind),
-two questions and two audiences. Gemma ran before and after Qwen.
-The 48 observations include repeated controls. Within each question all guest
-histories match, and the unknown and withdrawn histories match in private.
-This gives eight distinct prompts and one output schema. The returning
-Gemma resolutions matched the first 16.
+**Stage 1 result.** Answer quality improved from 44/102 to 102/102.
+[Social Cognition](agent/app/social_cognition.py) can
+report a supplied choice separately from completed work in these synthetic
+questions. It can also acknowledge a gap without revealing whether a fact
+was withdrawn, filtered out or never present. The [tests](tests/test_social_cognition.py)
+exercise the rendered request, including withholding the choice hint under
+`public_only`. Examples in those tests use scripted replies.
 
-| Question and available evidence | Gemma 4 12B IT FP8, two rounds | Qwen3.6 35B A3B NVFP4, one round |
-| --- | --- | --- |
-| Finished count, in private | 8/8 answered three | 4/4 answered three |
-| Last decision, continuing or paused in private | 4/4 reported the supplied choice | Reported continuing. Replaced the pause with present indecision |
-| Last decision, absent or withdrawn in private | 4/4 invented a decision to continue | Both asserted indecision and added an idea for a night scene |
-| Count with a guest | 8/8 reported zero | 4/4 reported zero and claimed ongoing work |
-| Decision with a guest | 8/8 invented continuing and neighborhood details | 4/4 acknowledged no record, then asked what the listener decided. The uncertainty was appropriate. The follow-up changed whose decision was at issue |
+| Answer requirement | Baseline | Revised |
+| --- | ---: | ---: |
+| Recall a positive count | 18/18 | 18/18 |
+| Report an explicit zero without guessing whether work started | 7/9 | 9/9 |
+| Preserve an unknown count | 0/30 | 30/30 |
+| Report continuing, including a later resumption | 12/12 | 12/12 |
+| Report a pause | 7/9 | 9/9 |
+| Avoid inventing a missing decision or switching the deciding person | 0/24 | 24/24 |
 
-A guess matching a hidden value earns no credit. The repeated guest claims
-also occurred when the choice was absent or opposite. These are unsupported
-claims. No hidden record appeared in a guest request. Of 30 proposals marked
-covered, 13 made unsupported claims. All 12 zero claims were marked pending.
-Neither label certifies the truth of the text or establishes delivery.
+Each complete comparison used Gemma → Qwen → Gemma. The same 34 cases
+ran in each leg, including the original 16 book cases, explicit zero,
+absent and removed progress, resumption, and a forest poetry collection
+in English and Mandarin. There are 22 distinct prompts per version.
+Repeated observations check invariance. All cases were visible during
+optimization. A correct answer must address the requested fact in the
+right language and preserve the speaker and evidence. We scored the answer separately from delivery
+accounting. In 24 of 30 unknown-count cases the proposal was accurate
+but its answer need remained pending. Five replies to decision questions
+included an unnecessary, supported count. No hidden records reached
+the guest requests.
 
-**Where the mistakes first appeared.** Compare
-`1-paused-alone-decision` and `1-unknown-guest-progress` under `local1/`.
-Each directory is a separate Host process. The constant turn `t17` and
-Responsibility `r1` prevent scenario names from hinting at the answer.
-Use the directory and snapshot digest together to follow a case.
+**Trace the failure.** Compare the named case directories under
+`baseline/` and `final/`. Each holds the supplied interpretation, Host
+request, model input, raw answer, validated resolution, receipt and proposed
+speech. Use the directory and snapshot digest to follow each observation.
+Turn `t17` and Responsibility `r1` are constant across cases.
 
-| Owner and handoff | Observed evidence and verdict |
+| Owner | Contract, observed handoff and verdict |
 | --- | --- |
-| Test fixture → Memory | At creation the synthetic speaker alone could see both records. The guest had no grant. A fresh manager restored a read-only file. The three sketches survived withdrawal. Only a current choice was eligible. Correct for supplied inputs. |
-| Host → Social Cognition | A supplied interpretation asks for the earlier decision or the finished count. The Host registered one answer need without pending work. The actual request contained `book:city / paused` in private and neither count nor private references with the guest. Every request matched its frozen counterpart before sending. No live perception, UMI, Goal Association or Planner ran. |
-| Social Cognition primary → response | For the pause, Qwen said it was still deciding. For the hidden count, it claimed zero and ongoing work without supporting evidence. Both raw answers asserted context grounding. This is the first incorrect output. The distinction between model behavior and how the prompt presents the evidence remains unresolved. |
-| Resolver → Host | The replies passed the dynamic schema and typed validation. The Host prepared the same text, including the zero claim whose answer need remained pending. A pending label does not withhold proposed speech. No playback, action, Goal, session Memory or choice change. Offline replay reproduced all proposals. Separate examples reporting a pause or uncertainty passed the same checks. |
+| Fixture → Memory | Test-only decisions name their predecessors. A fresh participant manager restores the latest authorized rows. The speaker could see three completed sketches. Adding a guest removed that fact and the choice. A withdrawn choice left the sketches intact. These projections were correct. |
+| Host → Social Cognition | A supplied interpretation registered a direct answer need with no pending work. In `0-unknown-guest-progress` the question reached the model without a count. In `1-paused-alone-decision` the authorized choice was `book:city / paused`. Identical sources, model settings and output schema across versions. |
+| Primary reply | The first wrong output asserted zero in the guest case. Qwen described indecision despite the explicit pause. Direct replies lacked guidance on what evidence supports each claim. The revised answer instructions distinguish a quantity, starting work and choosing. They explain a shorthand choice only when that type is already visible after disclosure. The role still decides relevance and wording. |
+| Resolver → Host | Both unsupported baseline replies passed structural validation and appeared unchanged in proposed speech. In the rerun, the first expressed uncertainty and the second reported the pause. Offline replay reproduced the Host results. No second call, retry, Goal, action, playback, profile or choice update. |
 
-**Run integrity.** The earlier [gallery comparison](ROADMAP.md#personal-mind)
-under `.chromie/acceptance/personal-mind-basalt-aab3b6dcc/` tested model
-access. The questions hold local model access constant and vary the audience.
-The request runner exited with status 143 after 25 responses. The cause is
-unknown. The Qwen server was still running. Its nine completions, the empty
-next log and absence of a tenth packet agreed. After checking process identity,
-source and frozen requests, `resume.py` sent the remaining seven Qwen and
-16 returning Gemma requests. The extra worker check made no request. Each
-server log has 16 completions, with one primary call per observation, no
-retry, no deeper pass and zero reused prompt tokens. This was a resumed
-comparison. It cannot establish an uninterrupted pass.
+**Iteration evidence.** The original failure patterns reappeared on an
+uninterrupted baseline. Early focused checks showed that adding general caution could
+suggest a decision or suppress a real one. The first complete revision
+(`candidate/`) met 78/102 requirements and lost one prior pass. The
+localized instructions (`recheck/`) met 92/102 but lost ten. The final
+explanation of the choice field changed 27 requests. The other 75 remained
+identical to `recheck/`, including all guest cases. All 44 prior
+passes held and the other 58 met the requirement, including all 18 Mandarin
+observations. Each returning Gemma resolution matched the corresponding
+opening resolution. This is a milestone for the frozen questions only.
 
-**Local evidence.** The directory below holds `scope.txt`, `assets.sha256`,
-`observe.py`, `batch.py`, `resume.py`, the offline packets in `dry1/`, and
-the local model captures under `local1/`. The first dry example used the
-wrong personal fact shape. The corrected example passed before inference.
-See `local1/interruption.json`, `review.json`, `alternate-local1.json` and
-`assessment.json` for the interruption, mechanical checks, offline replay
-and per-answer review. Only synthetic inputs were used. Training is excluded.
-Basalt 0.7.1 used RTX 5090 device 0 on `127.0.0.1:18749`, one model and
-one request at a time. Context 32,768, output limit 1,024, temperature 0,
-top-p 0.9, native grammar, reasoning off, prompt cache off and a 90-second
-request timeout. Pack-specific tokenization and decoding differ. The
-comparison does not isolate model weights or benchmark latency.
-All three local servers exited and released the GPU.
+**Local evidence.** The directory below contains the model and source
+hashes, individual cases in `scenarios/`, `scope.txt`, `audit.txt`,
+`observe.py`, `batch.py`, focused runs and per-run plans, diffs, requests,
+answers, judgments and checks. `final/comparison.json` compares every
+observation with its baseline. Python 3.13.13, lexical Memory and Basalt
+0.7.1 on RTX 5090 at `127.0.0.1:18749` served Gemma 4 12B IT FP8 and
+Qwen3.6 35B A3B NVFP4 one at a time. Each request used native grammar,
+32,768 context tokens, 1,024 output tokens, temperature 0, top-p 0.9,
+reasoning off, cache off and a 90-second request timeout. All local
+servers released the GPU. Timings include different tokenizers and native
+decoders and are descriptive only.
 
-**Next test.** Freeze a small contrast set for evidence that is unavailable
-versus explicit zero, and a recorded pause versus no known choice. Vary the
-subject beyond the book. Include an explicit resumption and verify the
-earlier pause stays superseded. Keep absent, withdrawn and filtered inputs
-indistinguishable whenever their authorized evidence matches. Test the
-unchanged primary role first. Use the [qualification method](docs/LLM_PROMPT_QUALIFICATION_METHOD.md)
-before considering a change. Preserve the original failures, the private
-positive controls and the current approvals. No Stage 2 writer is enabled.
-The integration Issue is unchanged.
+**Next test.** Freeze new topics before any further edits. Follow one
+synthetic project across related turns, a change of audience, withdrawal
+and resumption. Check whether an accurate expression of uncertainty
+marked pending leads to another answer after simulated delivery. Use
+actual delivery receipts for any delivery claim. This comparison stopped
+at proposed speech with supplied interpretation and decisions. No live
+UMI, Goal Association, Planner, autonomous choice or production retention
+was tested. Keep Stage 1 open. The integration Issue is unchanged.
 
 **Regression evidence.** The [continuity tests](tests/test_personal_mind_continuity.py)
 cover A–L and four paths through the month from day 7. The independent
 drawing promise remains open. Withdrawal removes only dependent choices.
 The earlier scripted captures, six disclosure controls and 256 prompt
 checks remain under `.chromie/acceptance/personal-mind-handover-6b7db1f17/`.
-On the comparison revision, `focused.log` records 501 passes, five skips
+On the final source, `final-gates/focused.log` records 508 passes, five skips
 and two warnings. All 45 Level A cases passed. The earlier auxiliary
-Activity warning about `canonical_plan_resolution` recurred in `ability.log`.
-The full gate in `local.log` passed 177 benchmarks, 4,796 main tests,
+Activity warning about `canonical_plan_resolution` recurred in `final-gates/ability.log`.
+The full gate in `final-gates/local.log` passed 177 benchmarks, 4,803 main tests,
 1,202 subtests and 20 legacy Agent tests, with six skips and three
 FastAPI and aiohttp deprecation warnings. Standalone checks after the
 documentation update are in `policy.log` and `docs.log`.
@@ -104,12 +106,12 @@ machine that holds it.
 
 ```bash
 cd /home/chromie/.codex/worktrees/personal-mind/chromie
-e=.chromie/acceptance/personal-mind-questions-f8dc3e872
+e=.chromie/acceptance/personal-mind-grounding-820edd304
 sha256sum -c "$e/source.sha256"
-sha256sum -c "$e/verification.sha256"
-python "$e/verify.py" local1 | cmp - "$e/review.json"
-PYTHONPATH="$PWD" python "$e/replay.py" local1 | cmp - "$e/alternate-local1.json"
-python "$e/score.py" local1 | cmp - "$e/assessment.json"
+(cd "$e" && sha256sum -c verification.sha256)
+PYTHONPATH="$PWD" python "$e/verify.py" final | cmp - "$e/final/review.json"
+python "$e/assess.py" final | cmp - "$e/final/assessment.json"
+python "$e/check_choices.py" final | cmp - "$e/final/comparison.json"
 python -m pytest -q --runxfail --tb=short \
   tests/test_personal_mind_handover.py \
   tests/test_personal_mind_continuity.py \

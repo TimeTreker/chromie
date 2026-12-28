@@ -3702,6 +3702,58 @@ def test_current_turn_output_guard_keeps_direct_chat_compact() -> None:
     assert "not a checklist of facts to volunteer" in guard
 
 
+@pytest.mark.parametrize(("language", "query", "kind", "fact", "answer", "policy"), [
+    ("en", "How many tiles did you finish?", "experience", "No mosaic tiles finished.", "I finished zero tiles.", "full"),
+    ("en", "How many tiles did you finish?", None, None, "I can't recall how many I finished.", "full"),
+    ("en", "What did you decide about the mosaic?", "experience", "Two tiles finished.",
+     "I can't recall my decision.", "full"),
+    ("en", "What did you decide about the mosaic?", "choice", "mosaic / paused", "I decided to pause it.", "full"),
+    ("zh", "你上次对拼画作了什么决定？", "experience", "Two tiles finished.", "我记不清上次的决定了。", "full"),
+    ("zh", "你上次对拼画作了什么决定？", "choice", "mosaic / paused", "我决定暂停。", "full"),
+    ("en", "What did you decide about the mosaic?", "choice", "mosaic / paused",
+     "I can't recall my decision.", "public_only"),
+])
+def test_direct_recall_can_answer_from_the_specific_fact_or_acknowledge_a_gap(
+    language, query, kind, fact, answer, policy,
+):
+    """Exercise the rendered request and the reply contract. The model reply here is scripted."""
+    from shared.chromie_contracts.core_interpretation import CognitiveResponsibilityProposal
+    from shared.chromie_contracts.plan import SocialCommunicationNeed
+
+    entries = [] if fact is None else [{
+        "kind": kind, "text": fact, "subject_refs": ["self:chromie"],
+        "disclosure_scope": "shared_with_audience", "audience_refs": ["person:dad"],
+    }]
+    need = SocialCommunicationNeed(need_id="reply", owner="runtime", kind="answer",
+                                    reference_id="t1", source_responsibility_refs=["r1"])
+    current = request(
+        trigger="interpretation", language=language, source_refs=["t1"], goal_ids=[],
+        source_turn={"turn_id": "t1", "original_text": query}, communication_needs=[need],
+        responsibilities=[CognitiveResponsibilityProposal(local_ref="r1", outcome=query, confidence=1.0)],
+        context={"session_memory": {"active_memory": {"entries": entries}}},
+    )
+    raw = response(function="respond", text=answer, addressed_need_ids=["reply"],
+                   source_goal_ids=[], source_responsibility_refs=["r1"])
+    raw.update(message_count="one", need_outcomes={"reply": "covered"})
+    model = Model(raw)
+    result = asyncio.run(SocialCognitionResolver(model, Catalog(), disclosure=policy).resolve(current))
+    [(prompt, options)] = model.calls
+    assert options["prompt_family"] == "social_cognition.primary"
+    assert query in prompt
+    if fact:
+        assert (fact in prompt) == (policy == "full")
+    assert ("kind=choice" in prompt) == (kind == "choice" and policy == "full")
+    if language == "zh":
+        assert "只有进度、没有选择记录" in prompt
+        assert "没有数量依据不能答零" in prompt
+    else:
+        assert "Even a count of zero needs evidence" in prompt
+        assert "If the requested fact is missing" in prompt
+    assert result.need_outcomes == {"reply": "covered"}
+    assert [act.text for act in result.activities] == [answer]
+    assert not result.personal_fact.stated and not result.self_memory_candidates
+
+
 @pytest.mark.parametrize("trigger", ["interpretation", "work_state"])
 @pytest.mark.parametrize("same_snapshot", [False, True])
 def test_social_projection_keeps_one_exact_memory_mirror_and_preserves_distinct_facts(trigger, same_snapshot):
