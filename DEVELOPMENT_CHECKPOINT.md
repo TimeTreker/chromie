@@ -83,12 +83,17 @@ survives a change in personal direction. Fresh managers, a spawned process
 and scripted recipients exercise continuity and disclosure. The offline
 [handover checks](tests/test_personal_mind_handover.py) follow the existing
 Social Cognition path to the serialized Basalt request and intercept HTTP
-before transmission. In a separate [local comparison](HANDOFF.md#current-snapshot),
-Gemma → Qwen → Gemma received the expected public or private projection
-in 24 observations. The first communication proposal stopped the scripted
-silence check. The remaining 23 were run separately. No choice changed.
-The scene did not require using a choice. Autonomous choice and production
-retention remain unverified.
+before transmission. The [direct questions](HANDOFF.md#current-snapshot)
+then tested whether two local recipients could use a supplied choice.
+Both recovered three sketches in private. Gemma reported both continuing
+and paused. Qwen received the pause but described indecision. Neither
+model reliably preserved uncertainty after withdrawal or when a guest
+could not see the progress record. The wrong claims appeared in the raw
+Social Cognition reply and reached proposed speech. The comparison
+resumed after 25 of 48 responses and made no duplicate requests.
+Stage 1 remains open. Autonomous choice and production retention remain
+unimplemented.
+
 The [local audience regressions](HANDOFF.md#current-snapshot) now pass for
 both writers. Short-lived interests inherit the intersection of grants on
 selected Memory. Reflection lessons are restricted to the original speaker.
@@ -107,10 +112,10 @@ depending on its support. The drawing promise stays open in either case.
 The [approval proposal](ROADMAP.md#approval-proposal) separates
 the choice authority, admission through Activation, retention, trusted
 writes, Charter review, delivery priority and qualification scope.
-Next distinguish correct recall from ignoring the choice. Use an authorized
-question about the book with a separately permitted audience and an opaque
-source ID. Review any further inference under scope H. The active Issue
-is unchanged. Personal time,
+Next compare missing evidence with explicit zero and a recorded pause
+with no known choice across topics. Preserve audience limits, established
+positive cases and the original failures. Review any further inference
+under scope H. The active Issue is unchanged. Personal time,
 artifact storage and personal responsibilities each need later review.
 
 Keep Goal-driven single-authority ownership, the 28 role budgets and the

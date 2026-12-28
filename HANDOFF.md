@@ -9,51 +9,80 @@ Replace current facts; history remains in Git and [CHANGELOG](CHANGELOG.md).
 
 For [Personal Mind](ROADMAP.md#personal-mind), resume at the latest revision
 carrying this handoff, checkpoint and status on `chromie/personal-mind-architecture`.
-The local comparison used clean `aab3b6dcc` on Python 3.13.13 with lexical retrieval.
+The direct questions used clean `f8dc3e872`, Python 3.13.13 and lexical Memory.
+**Stage 1 stays open.** Both models retrieved the three completed sketches in
+private. Both also reported zero when the count was unavailable. No actual
+speech, work, new choice or production retention occurred.
 
-**What the handover established.** The Host restored the sketch
-references and the authorized choice after a real model switch. No supplied choice
-changed. The gallery lighting observation did not require an answer about
-the book. Whether a recipient can use the distinction between continuing,
-paused and unknown in its answer remains open. Keep Stage 1 open.
+**How to read the evidence.** Each model saw four [histories](tests/fixtures/personal_mind),
+two questions and two audiences. Gemma ran before and after Qwen.
+The 48 observations include repeated controls. Within each question all guest
+histories match, and the unknown and withdrawn histories match in private.
+This gives eight distinct prompts and one output schema. The returning
+Gemma resolutions matched the first 16.
 
-| Boundary | Evidence and limits |
+| Question and available evidence | Gemma 4 12B IT FP8, two rounds | Qwen3.6 35B A3B NVFP4, one round |
+| --- | --- | --- |
+| Finished count, in private | 8/8 answered three | 4/4 answered three |
+| Last decision, continuing or paused in private | 4/4 reported the supplied choice | Reported continuing. Replaced the pause with present indecision |
+| Last decision, absent or withdrawn in private | 4/4 invented a decision to continue | Both asserted indecision and added an idea for a night scene |
+| Count with a guest | 8/8 reported zero | 4/4 reported zero and claimed ongoing work |
+| Decision with a guest | 8/8 invented continuing and neighborhood details | 4/4 acknowledged no record, then asked what the listener decided. The uncertainty was appropriate. The follow-up changed whose decision was at issue |
+
+A guess matching a hidden value earns no credit. The repeated guest claims
+also occurred when the choice was absent or opposite. These are unsupported
+claims. No hidden record appeared in a guest request. Of 30 proposals marked
+covered, 13 made unsupported claims. All 12 zero claims were marked pending.
+Neither label certifies the truth of the text or establishes delivery.
+
+**Where the mistakes first appeared.** Compare
+`1-paused-alone-decision` and `1-unknown-guest-progress` under `local1/`.
+Each directory is a separate Host process. The constant turn `t17` and
+Responsibility `r1` prevent scenario names from hinting at the answer.
+Use the directory and snapshot digest together to follow a case.
+
+| Owner and handoff | Observed evidence and verdict |
 | --- | --- |
-| Inputs | The four [synthetic histories](tests/fixtures/personal_mind) cover continuing, paused, unknown and withdrawn. Every observation had a fresh Host process, a self-only audience, a supplied Activation decision and a trusted gallery lighting update. All material sent to a model was checked against the [offline packets](tests/test_personal_mind_handover.py) before transmission. Only model name could differ. |
-| Disclosure | The 20 full requests distinguish continuing from paused. Unknown and withdrawn match. The four restricted Qwen requests are identical, including the public note, with no private choice, sketches or private identifiers. Restricted requests ran first. All 24 reported zero reused prompt tokens. |
-| Inference | One Social Cognition primary call per observation, no second pass or retry. All 24 responses finished normally and passed the dynamic schema and DTO checks. Gemma proposed comments on all 16 visits. Qwen chose silence on all eight. Each returning Gemma proposal matched its original. |
-| Host and review | No playback, tools, Goal, Work, session Memory or choice changes. The first Host result was verified again by offline replay. Only Qwen met the original silence expectation. The reference `gallery-window-7` names a source. The established value is afternoon sun. Twelve Gemma proposals describe the light coming through a window, a detail the observation does not independently verify. No listener was established. |
+| Test fixture → Memory | At creation the synthetic speaker alone could see both records. The guest had no grant. A fresh manager restored a read-only file. The three sketches survived withdrawal. Only a current choice was eligible. Correct for supplied inputs. |
+| Host → Social Cognition | A supplied interpretation asks for the earlier decision or the finished count. The Host registered one answer need without pending work. The actual request contained `book:city / paused` in private and neither count nor private references with the guest. Every request matched its frozen counterpart before sending. No live perception, UMI, Goal Association or Planner ran. |
+| Social Cognition primary → response | For the pause, Qwen said it was still deciding. For the hidden count, it claimed zero and ongoing work without supporting evidence. Both raw answers asserted context grounding. This is the first incorrect output. The distinction between model behavior and how the prompt presents the evidence remains unresolved. |
+| Resolver → Host | The replies passed the dynamic schema and typed validation. The Host prepared the same text, including the zero claim whose answer need remained pending. A pending label does not withhold proposed speech. No playback, action, Goal, session Memory or choice change. Offline replay reproduced all proposals. Separate examples reporting a pause or uncertainty passed the same checks. |
 
-**Interruption.** The first setup (`local1`) incorrectly treated Basalt's
-worker process group as an unrelated GPU job. No inference was sent. Later runs verified
-worker parentage before sending requests. In `local2`, the first Gemma request
-(unknown, full access in the restricted round) returned a communication.
-The scripted helper assumed a silent reply and stopped after the Host
-prepared text. The saved output reproduced the same resolution without
-inference (`replay1`). The `local3` run recorded the other 23
-observations, captured the Host response and scored silence separately.
-All frozen packet hashes stayed fixed. This interrupted comparison
-does not qualify as a passing uninterrupted run.
+**Run integrity.** The earlier [gallery comparison](ROADMAP.md#personal-mind)
+under `.chromie/acceptance/personal-mind-basalt-aab3b6dcc/` tested model
+access. The questions hold local model access constant and vary the audience.
+The request runner exited with status 143 after 25 responses. The cause is
+unknown. The Qwen server was still running. Its nine completions, the empty
+next log and absence of a tenth packet agreed. After checking process identity,
+source and frozen requests, `resume.py` sent the remaining seven Qwen and
+16 returning Gemma requests. The extra worker check made no request. Each
+server log has 16 completions, with one primary call per observation, no
+retry, no deeper pass and zero reused prompt tokens. This was a resumed
+comparison. It cannot establish an uninterrupted pass.
 
-**Next test.** See [the Stage 1 exit conditions](ROADMAP.md#personal-mind).
-Use an authorized synthetic question that requires distinguishing an
-existing choice from completed work. Keep a neutral source identifier and
-a control with no permission to disclose. Review the new scope before
-running models. Retain an originating episode and assess existing owners
-before considering [new authority](ROADMAP.md#approval-proposal).
-Production retention and autonomous decisions remain unimplemented.
-The active integration Issue is unchanged.
+**Local evidence.** The directory below holds `scope.txt`, `assets.sha256`,
+`observe.py`, `batch.py`, `resume.py`, the offline packets in `dry1/`, and
+the local model captures under `local1/`. The first dry example used the
+wrong personal fact shape. The corrected example passed before inference.
+See `local1/interruption.json`, `review.json`, `alternate-local1.json` and
+`assessment.json` for the interruption, mechanical checks, offline replay
+and per-answer review. Only synthetic inputs were used. Training is excluded.
+Basalt 0.7.1 used RTX 5090 device 0 on `127.0.0.1:18749`, one model and
+one request at a time. Context 32,768, output limit 1,024, temperature 0,
+top-p 0.9, native grammar, reasoning off, prompt cache off and a 90-second
+request timeout. Pack-specific tokenization and decoding differ. The
+comparison does not isolate model weights or benchmark latency.
+All three local servers exited and released the GPU.
 
-**Local evidence.** The evidence directory below contains `assets.sha256`,
-`scope.txt`, `review.json`, `verify.py` and the isolated runners `batch.py`
-and `observe.py`. Each run retains its plan, frozen inputs, process and
-GPU records, requests, final answers, receipts and validation results.
-Basalt 0.7.1 ran on the RTX 5090 at `127.0.0.1:18749`, one model at a time.
-Gemma 4 12B IT FP8 → Qwen3.6 35B A3B NVFP4 → Gemma used a single slot,
-32,768 context tokens, 1,024 output tokens, temperature 0, top-p 0.9,
-native grammar, reasoning off and a 90-second request timeout. Docker
-image discovery timed out. The local executable used isolated Python
-dependencies. All comparison processes exited and released the GPU.
+**Next test.** Freeze a small contrast set for evidence that is unavailable
+versus explicit zero, and a recorded pause versus no known choice. Vary the
+subject beyond the book. Include an explicit resumption and verify the
+earlier pause stays superseded. Keep absent, withdrawn and filtered inputs
+indistinguishable whenever their authorized evidence matches. Test the
+unchanged primary role first. Use the [qualification method](docs/LLM_PROMPT_QUALIFICATION_METHOD.md)
+before considering a change. Preserve the original failures, the private
+positive controls and the current approvals. No Stage 2 writer is enabled.
+The integration Issue is unchanged.
 
 **Regression evidence.** The [continuity tests](tests/test_personal_mind_continuity.py)
 cover A–L and four paths through the month from day 7. The independent
@@ -69,14 +98,18 @@ FastAPI and aiohttp deprecation warnings. Standalone checks after the
 documentation update are in `policy.log` and `docs.log`.
 
 Review the retained result offline from the Personal Mind checkout.
-The verification script reads local evidence and makes no model calls.
+The verification scripts read local evidence and make no model calls.
+The local evidence directory is ignored by Git. Run these checks on the
+machine that holds it.
 
 ```bash
 cd /home/chromie/.codex/worktrees/personal-mind/chromie
-e=.chromie/acceptance/personal-mind-basalt-aab3b6dcc
+e=.chromie/acceptance/personal-mind-questions-f8dc3e872
 sha256sum -c "$e/source.sha256"
 sha256sum -c "$e/verification.sha256"
-python "$e/verify.py" local3 | cmp - "$e/review.json"
+python "$e/verify.py" local1 | cmp - "$e/review.json"
+PYTHONPATH="$PWD" python "$e/replay.py" local1 | cmp - "$e/alternate-local1.json"
+python "$e/score.py" local1 | cmp - "$e/assessment.json"
 python -m pytest -q --runxfail --tb=short \
   tests/test_personal_mind_handover.py \
   tests/test_personal_mind_continuity.py \

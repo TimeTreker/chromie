@@ -5,6 +5,9 @@ remains available in Git history.
 
 ## Unreleased
 
+- Compare direct questions about a saved choice and completed work across
+  two local models. Both treated a hidden count as zero. Stage 1 stays open.
+
 - Record local Gemma and Qwen handovers with synthetic personal choices.
   Separate what each model received from whether its response used the choice.
 
