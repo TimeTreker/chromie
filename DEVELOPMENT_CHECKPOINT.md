@@ -145,21 +145,22 @@ A temporary interest expiring as designed does not establish a lost
 choice. Retain a real episode before introducing Personal Deliberation.
 The two-subject review set has had no deliberation calls.
 
-Stage 2.1 remains open after three controlled comparisons on `d6611b6cc`.
-Keep the existing proposal and answer owners. A single amended record
-still failed the street question when the convention was implicit.
-Stating it explicitly worked on both retained snapshots. Five of eight
-new connected exercises passed every step. Correct final marks can
-coexist with a false explanation or a lesson containing task history.
+Stage 2.1 remains open after 118 isolated model calls on `047e80b87`.
+Separate provider fields kept all twelve useful lessons free of task
+history. The same ten cases without lessons still produced writes with
+either representation. With no provider text, Reflection copied the
+request on all six distinct inputs. An empty proposal passed the same
+schema and Host path in the scripted controls. Preserve the provider
+evidence, disclosure and withdrawal. Keep selectivity with Reflection.
 
-Reflection proposed Memory on all ten inputs containing only status
-or assignment history. The strongest trial prevented seven of those
-writes but copied a full provider report during a connected exercise.
-The experimental check stopped before dispatch. All trial edits were
-removed. Next isolate how the provider presents status and practice
-evidence. Keep the source, the authority to propose a lesson and the
-audience and withdrawal rules intact. Score explanations and retention
-separately from answer coverage. No new retention or authority is granted.
+Both marks were right on 40/40 supported questions. Only 25 explanations
+also passed. Explicit rules and revisions passed 16/16. Examples mixed
+with a refuted conjecture passed 1/8. All eight withdrawal controls passed.
+Next test whether the primary Reflection proposal can abstain when the
+episode adds no knowledge. Separately test whether Social Cognition can
+explain the same evidence without turning an inferred pattern into a fact.
+Keep counterexamples and the linked exercises as regression cases. No
+additional model reviewer, choice authority or retention is approved.
 
 Keep Goal-driven single-authority ownership, the 28 role budgets and the
 owner-approved memory lifecycle. Preserve the current interpretation of

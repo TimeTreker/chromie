@@ -5,6 +5,9 @@ remains available in Git history.
 
 ## Unreleased
 
+- Record 118 Stage 2.1 observations. Separate provider fields preserved useful
+  lessons but left unwanted writes. Forty correct pairs had 25 sound explanations.
+
 - Record the Stage 2.1 comparisons of corrections, transfer and selective
   learning. Retain the previous runtime after a trial copied a task report.
 
