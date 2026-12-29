@@ -5,6 +5,9 @@ remains available in Git history.
 
 ## Unreleased
 
+- Record the Stage 2.1 comparisons of corrections, transfer and selective
+  learning. Retain the previous runtime after a trial copied a task report.
+
 - Require explicit Reflection actions and lesson proposals, count distinct
   accepted memories per Goal and clarify how to answer an unknown convention.
   The Stage 2.1 exercise still exposes unnecessary memories and a missed correction.

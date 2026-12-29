@@ -145,16 +145,21 @@ A temporary interest expiring as designed does not establish a lost
 choice. Retain a real episode before introducing Personal Deliberation.
 The two-subject review set has had no deliberation calls.
 
-Stage 2.1 connects practice feedback to a later answer within one manager.
-Reflection must make its proposal or abstention explicit. The Host counts
-distinct accepted memories per Goal. Social Cognition answered all twelve
-supplied controls correctly, including four with missing or withdrawn
-rules. With lessons from actual Reflection, seven of eight answers passed.
-The model reused a retired street mark despite receiving the correction.
-Reflection also proposed memories on both history-only controls.
-Next isolate overlapping records and implicit rules on matched questions.
-Test abstention separately. Preserve source restrictions and the existing
-semantic owners. No second pass judges or rewrites an answer.
+Stage 2.1 remains open after three controlled comparisons on `d6611b6cc`.
+Keep the existing proposal and answer owners. A single amended record
+still failed the street question when the convention was implicit.
+Stating it explicitly worked on both retained snapshots. Five of eight
+new connected exercises passed every step. Correct final marks can
+coexist with a false explanation or a lesson containing task history.
+
+Reflection proposed Memory on all ten inputs containing only status
+or assignment history. The strongest trial prevented seven of those
+writes but copied a full provider report during a connected exercise.
+The experimental check stopped before dispatch. All trial edits were
+removed. Next isolate how the provider presents status and practice
+evidence. Keep the source, the authority to propose a lesson and the
+audience and withdrawal rules intact. Score explanations and retention
+separately from answer coverage. No new retention or authority is granted.
 
 Keep Goal-driven single-authority ownership, the 28 role budgets and the
 owner-approved memory lifecycle. Preserve the current interpretation of

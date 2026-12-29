@@ -10,8 +10,7 @@ Replace current facts; history remains in Git and [CHANGELOG](CHANGELOG.md).
 For [Personal Mind](ROADMAP.md#personal-mind), use
 `chromie/personal-mind-architecture` in the checkout below. Resume at
 the latest commit containing this snapshot, STATUS and the checkpoint.
-The local model runs used `e447682a1` plus the five files in
-`connected/source.diff`. The [owner decision](ROADMAP.md#approval-proposal)
+The [owner decision](ROADMAP.md#approval-proposal)
 covers isolated work. Life Context and personal choices remain fixtures.
 The earlier Stage 1 evidence for 168 linked and 102 standalone answers
 is recorded in `268606944` and
@@ -27,62 +26,73 @@ chose, the permission to retain it and what reached her at the next
 opportunity. Check existing owners for retrieval and permission failures.
 No Personal Deliberation ran. Production retention awaits C and F2.
 
-**2.1 · Partial transfer from exercise feedback.** The new evidence
-directory below contains the report, frozen inputs, per-case decisions
-in `assessment.json`, the requests, results and Host traces. Local
-Gemma 4 12B IT FP8 used Basalt 0.7.1 on RTX 5090, loopback port
-18749, native grammar, 32,768 context tokens, 1,024 output tokens,
-temperature 0 and top-p 0.9. One serial primary call per observation
-and condition, no semantic retries or second model. The worker exited.
-All 30 final calls passed the mechanical checks. The content failures
-below keep this comparison open.
+**2.1 · Three offline comparisons.** Resume from the pushed code at
+`d6611b6cc` and the evidence directory below. See `REPORT.md`,
+`aggregate.json`, the individual `*-review.json` files and `verify.log`.
+The previous comparison in
+`/mnt/DATA/chromie-acceptance/personal-mind-2.1-e447682a1.6Q6nu5o7`
+supplied 26 replay inputs. Each new packet and decoded primary response
+matched its reference. The three experimental Reflection instructions
+were removed. The runtime is unchanged.
 
-| Boundary | Observed input, output and assessment |
+Gemma 4 12B IT FP8 ran on RTX 5090 with Basalt 0.7.1 on loopback port
+18749. Native grammar, 32,768 context tokens, 1,024 output limit,
+temperature 0, top-p 0.9, one serial primary per input and condition.
+No repair, semantic retry or judge. The worker exited. The 182 completed
+generations include the diagnostics and the eight calls before a stopped
+trial. They are separate from the scripted preflights.
+
+| Comparison on the pushed code | Observed result |
 | --- | --- |
-| Host execution → [Reflection](agent/app/reflection.py) | A synthetic failure on the first Goal supplied verified feedback. The other result succeeded independently. Host bound the first Goal's evidence to the slow opportunity. The prior six matched results contained only summaries. Optional lists silently became empty. Both lists are now required and explicit abstention remains valid. |
-| [Reflection → Memory](docs/MEMORY_EXTRACTION.md) | In `lesson/` all four inputs with practice preserved both associations and any revision. Both history-only controls still proposed an unwarranted experience. All six were expiring task entries. Guest, mixed and unknown audiences could not recall them. Withdrawal removed the dependent entries. |
-| Store → Host accounting | `lists/0-c14` returned identical text at two confidence levels. Memory merged it. The Host counted two successful calls. `explicit/0-c14` now counts one accepted ID per Goal for that result. The regression retains three proposals and reports two distinct entries. |
-| Supplied knowledge → [Social Cognition](agent/app/social_cognition.py) | The prior model deferred twice and guessed twice on missing rules. Repeating the bounded request and distinguishing an unknown convention from pending work yielded 12/12 correct answers in `answers/`, including 4/4 absent or withdrawn. Those four produce two distinct packets. No lesson acquisition is tested here. |
-| Connected exercise → actual Memory → answer | One manager per subject, two real Reflection proposals in each. The Host awaited asynchronous closure. Fresh interpreted questions used only the stored lessons for the marks. The cloud sequence went from uncertainty to FIM/REZ, then TAS/REZ, then uncertainty on withdrawal. The street sequence went from uncertainty to 燕/舟, failed the correction and returned to uncertainty on withdrawal. |
-| Street correction → primary response → Host | `connected/r-c24` retired 燕 for a single exit in favor of 枫. The earlier two-exit example used 舟. `connected/s-c24/packet.json` contains both records and asks about south alone and east plus west. The first wrong output is the raw answer assigning 燕 twice and marking r1 covered. The resolver and Host preserved it. An offline replay accepted the scripted 枫/舟 answer too. See `counterfactual.json`. |
+| Correction on matched questions | Both street snapshots gave wrong marks after a correction to examples, with either one complete amended record or both records (0/4). With the original convention stated explicitly, all four passed. The cloud correction passed 8/8. All four initial answers and 12 supplied controls passed. No record was deleted from storage. |
+| Two new subjects in both languages | Tile pairs and pier readings gave 12/12 correct answers with explicit rules, 11/12 with examples and 8/8 with missing or withdrawn support. All eight reversals passed. The English tile answer declined an unfamiliar pair. |
+| Selectivity on 22 Reflection inputs | Status alone or with assignment history caused 10/10 unnecessary writes. All twelve useful inputs preserved the marks. One also copied the task history. Memory applied the speaker, expiry and source limits to the primary proposals. |
+| Eight connected exercises | One manager per exercise. Real asynchronous Host closure and local Reflection supplied the lessons. Five exercises passed every step. Two Mandarin lessons also retained assignment history. In a third exercise the answer in `connected/tile-zh-examples-s2` gave both marks correctly but invented a circle exception contradicted by the examples. All eight withdrawals removed dependent lessons. |
 
-Seven of eight connected answers met the content criteria. All eight
-reported coverage. The active failure is applying an amendment across
-overlapping examples. The two observed wrong answers differ despite the same question,
-lessons and instructions. Only timestamps, IDs and outcome fingerprints
-differ in the saved requests. See `comparison.json`. The cause is unknown.
-The examples alone can support several generalizations, but the retired label is
-explicitly excluded. Prefer acknowledged uncertainty to an unsupported
-answer. Next compare one complete amended record with two overlapping
-records, and examples with an explicit rule, holding the marks and
-question fixed. Separately test abstention on bare task history. Keep
-positive controls and test fresh subjects before claiming generalization.
+**Why the trial stopped.** On the original six inputs the first two
+variations each dropped a useful lesson. The third passed all six. On
+the full 22, it retained twelve clean lessons and avoided seven unwanted
+writes. Three assignment histories remained. The connected run stopped
+at observation nine of 48. It cannot qualify the change.
 
-The development runs included two invalid Reflection outputs and a
-blocked outgoing packet containing an entire status-bearing update.
-They stopped separately and remain in the report. These are synthetic
-exercises with supplied interpretation, Goal setup, provider results and
-result planning. No live UMI, playback, physical action, training or deployment.
+| Boundary in the second episode | Input, result and assessment |
+| --- | --- |
+| Provider fixture → Host | A failed pier check included a verified rule, status and assignment history. The other result succeeded. `transfer/tide-en-rule-r1/source.json` links the failed first Goal to its validated evidence. |
+| Reflection → Memory | The first wrong output is the primary proposal in `answer.json` in that directory. It copied the entire message. The Host accepted one speaker-bound expiring entry. Clean and empty alternatives fit the same schema and DTO in `boundary.json`. |
+| Memory → next answer request | `transfer/tide-en-rule-s1/source.json` includes the entry. Offline rendering found the complete message in three places. The experiment guard rejected the outgoing packet before dispatch. The trace has zero requests and zero output events. No Social Cognition answer or speech followed. This guard exists only in the experiment. |
+
+Next compare mixed provider text with separately supplied status and
+practice evidence on identical synthetic opportunities. Keep Reflection
+responsible for deciding what is worth learning. Preserve original
+evidence, disclosure and withdrawal. Check the explanation against each
+example in addition to checking the final labels. An explicit rule needs
+a source. The examples alone may admit several interpretations.
+
+The exercises used supplied interpretation, Goal setup, provider results
+and result planning. No live UMI, playback, physical action, training
+or deployment ran.
 
 **Checks and resume.** The focused suite passed 613 tests with five skips.
-Level A passed 45/45. As before, `ability.log` records an auxiliary Activity
+Level A passed 45/45. As before, `baseline-ability.log` records an auxiliary Activity
 `canonical_plan_resolution` KeyError and a deliberate invalid UMI rejection.
 The local suite passed 177 benchmarks, 4,842 main tests, 1,202 subtests
 and 20 legacy Agent tests with six skips and three deprecation warnings.
-See `focused.log`, `local.log`, `policy.log` and `docs.log`.
+See `focused.log`, `baseline-local.log`, `policy.log` and `docs.log`.
 Keep new evidence and caches under `/mnt/DATA`. Use a short temporary
 path for Unix sockets. The following checks require no inference.
 
 ```bash
 cd /home/chromie/.codex/worktrees/personal-mind/chromie
-e=/mnt/DATA/chromie-acceptance/personal-mind-2.1-e447682a1.6Q6nu5o7
+e=/mnt/DATA/chromie-acceptance/personal-mind-2.1-d6611b6cc.Wh7RokpX
 d=$(mktemp -d /mnt/DATA/pm.XXXXXXXX)
 export TMPDIR="$d" TMP="$d" TEMP="$d" PYTHONDONTWRITEBYTECODE=1
 export PYTEST_ADDOPTS="-o cache_dir=$d/pytest" XDG_CACHE_HOME="$d/cache"
 export MYPY_CACHE_DIR="$d/mypy" RUFF_CACHE_DIR="$d/ruff"
 sha256sum -c "$e/source.sha256"
 (cd "$e" && sha256sum --quiet -c verification.sha256)
-python "$e/verify.py" --score
+python "$e/verify.py" baseline connected decide pairs remain validation transfer
+python "$e/aggregate.py" | cmp - "$e/aggregate.json"
+PYTHONPATH="$PWD" python "$e/diagnose.py" | cmp - "$e/boundary.json"
 python -m pytest -q --tb=short \
   tests/test_future_cognition_admission.py tests/test_cognitive_activation.py \
   tests/test_situational_cognition.py tests/test_self_directed_context.py \
