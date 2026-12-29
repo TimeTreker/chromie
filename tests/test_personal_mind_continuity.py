@@ -1,4 +1,6 @@
-"""Stage 1. Only tests supply decisions, retention grants and the temporary file.
+"""Personal Mind continuity and learning controls.
+
+Only tests supply decisions, retention grants and the temporary file.
 
 Exercise real Memory projection, conversation boundaries, disclosure and prompt
 builders. There is no production Life Context writer or autonomous choice here.
@@ -392,6 +394,109 @@ async def test_l_observations_cannot_supply_or_override_a_decision(tmp_path, pri
     assert path.read_bytes() == before
     assert not state.active_goal_snapshots()
     _check_across_restart(path, prior)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("direction", [None, "continue", "dropped"])
+@pytest.mark.parametrize("withdraw", ["never", "before_commit", "after_commit"])
+async def test_practice_can_inform_a_later_question_without_choosing_a_project(
+    tmp_path, direction, withdraw,
+):
+    """A scripted, evidence-bound lesson and an independent test choice have separate lifetimes."""
+    import asyncio
+
+    from agent.app.reflection import ReflectionResolver
+    from tests.model_fakes import FakeOllama
+    from tests.test_derived_memory_audience import OWNER, _change
+    from tests.test_reflection_host_handoff import episode
+
+    path = tmp_path / "sketches.json"
+    choice = replace(START, direction=direction) if direction else None
+    assert _save(path, choice)
+    original = path.read_bytes()
+    host, sid, response, execution = episode()[:4]
+    state = host.conversation_state
+    _restore(path, state)
+    state.speaker_person_refs = [OWNER]
+    state.record_personal_fact(sid=sid, key="exercise", text="My exercise uses a private street legend.")
+    observation = "Exercise feedback: an alley with one exit takes label Jet. Two exits take label Iris."
+    execution.results[0].output = {"user_summary": observation}
+    lesson = "In this exercise mark a single exit Jet, two exits Iris."
+    model = FakeOllama({
+        "actions": ["propose_memory"],
+        "memory_candidates": [{"scope": "session", "kind": "experience", "text": lesson}],
+    })
+    withdrawals = []
+
+    async def reflect(_session, *, request, **kwargs):
+        [feedback] = [
+            row for row in request.context["execution_outcome_bundle"]["evidence"]
+            if row["request_id"] == "request-first"
+        ]
+        assert feedback["evidence_id"] in request.opportunity.evidence_refs
+        assert feedback["status"] == "failed" and feedback["observation"]["schema_validated"]
+        result = await ReflectionResolver(model).resolve(request)
+        if withdraw == "before_commit":
+            withdrawals.append(_change(state, key="exercise"))
+        return result
+
+    host.agent_client.resolve_reflection = reflect
+    await host._close_cognitive_execution(
+        response=response, execution=execution, session_id=sid, generation=4, provider_status=None,
+    )
+    await asyncio.gather(*host.active_cognitive_runtime_tasks)
+    assert model.calls == 1 and observation in model.prompt
+    assert lesson not in model.prompt
+    assert not state.durable_memory_enabled and not state.task_store_enabled
+
+    def recall(audience):
+        return state.activated_memory_context(
+            activation_texts=["An alley has only a north exit. Which label applies?"], audience_refs=audience,
+        )["summary"]
+
+    assert lesson not in recall([GUEST])
+    assert lesson not in recall([OWNER, GUEST])
+    assert lesson not in recall([])
+    if withdraw == "before_commit":
+        assert len(withdrawals) == 1 and withdrawals[0]
+        assert "reflection_state_results" not in response.metadata
+    else:
+        [applied] = response.metadata["reflection_state_results"]
+        assert applied["memory_promoted"] == 1
+        assert lesson in recall([OWNER])
+        [entry] = [item for item in state._memory_store.entries() if item.text == lesson]
+        assert entry.persistence_policy == "ephemeral" and entry.expires_ms is not None
+        assert not _save(path, entry)
+        if withdraw == "after_commit":
+            assert _change(state, key="exercise")
+    assert (lesson in recall([OWNER])) == (withdraw == "never")
+    expected = _expected(choice)
+    assert _choices(state, "sketch") == expected
+    assert path.read_bytes() == original
+    state.start_new_conversation(reason="explicit_new_session")
+    assert lesson not in recall([OWNER])
+    assert _revisit(path) == expected
+
+
+@pytest.mark.asyncio
+async def test_successful_practice_alone_does_not_trigger_reflection():
+    from tests.test_reflection_host_handoff import episode
+
+    host, sid, response, execution, started, release, *_ = episode()
+    release.set()
+    host.active_cognitive_runtime_tasks = set()
+    execution.status = "completed"
+    execution.results[0] = execution.results[0].model_copy(update={
+        "status": "completed", "reason_code": "",
+        "output": {"user_summary": "Exercise feedback: mark one exit Jet, two exits Iris."},
+    })
+    await host._close_cognitive_execution(
+        response=response, execution=execution, session_id=sid, generation=4, provider_status=None,
+    )
+    assert response.metadata["execution_outcome_bundle"]["aggregate_status"] == "completed"
+    assert response.metadata["cognitive_opportunities"] == []
+    assert not started.is_set() and not host.active_cognitive_runtime_tasks
+    assert not host.conversation_state._memory_store.entries()
 
 
 @pytest.mark.asyncio

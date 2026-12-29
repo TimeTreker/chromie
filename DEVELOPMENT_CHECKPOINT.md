@@ -132,12 +132,24 @@ depending on its support. The drawing promise stays open in either case.
 The [approval proposal](ROADMAP.md#approval-proposal) separates
 the choice authority, admission through Activation, retention, trusted
 writes, Charter review, delivery priority and qualification scope.
-Next review the Stage 1 evidence and an originating episode. Stage 2
-needs owner approval for A, B and F, delivery clearance under G and a
-defined scope under H. Cross-session writes additionally require C, D,
-E and the corresponding Charter review. The active Issue is unchanged.
-Personal time, artifact storage and personal responsibilities each need
-later review.
+The owner granted a branch-specific exception for isolated Stage 2
+admission review and offline controls on `chromie/personal-mind-architecture`
+(G and H, milestones 2.0–2.2). The existing delivery priority remains in
+force for integration. A, B and F1 are conditional on [Charter admission](docs/PROJECT_CHARTER.md#deferred-cognition-admission).
+D and E specify a future design. C and F2 await review after 2.2.
+No deployment, UMI change, production retention, independent scheduling
+or physical execution is included.
+
+[Current evidence](HANDOFF.md#current-snapshot) leaves admission open.
+The search did not identify a qualifying real episode. A temporary
+interest can influence a later private prompt within the conversation.
+Its expected expiry does not establish a lost decision. In synthetic
+controls the model used eight supplied lessons correctly. Four missing
+lessons exposed two acknowledgments and two invented answers.
+Reflection proposed no lessons in either set of four practice inputs.
+First investigate acquisition and uncertainty in their existing owners.
+Record a real episode before introducing Personal Deliberation. The
+two-subject review set has had no deliberation calls.
 
 Keep Goal-driven single-authority ownership, the 28 role budgets and the
 owner-approved memory lifecycle. Preserve the current interpretation of

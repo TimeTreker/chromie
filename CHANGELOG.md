@@ -5,6 +5,10 @@ remains available in Git history.
 
 ## Unreleased
 
+- Record the conditional Personal Mind Stage 2 approval and add offline
+  checks for practice feedback, source withdrawal and independent choices.
+  The fixed-model comparison exposes missing lessons and unsupported answers.
+
 - Let Social Cognition mark an honest limit as a complete answer to a
   recall-only question. Verify that completed playback closes the matching
   Goal and an interruption leaves it open across two local models.

@@ -8,127 +8,103 @@ Replace current facts; history remains in Git and [CHANGELOG](CHANGELOG.md).
 ## Current snapshot
 
 For [Personal Mind](ROADMAP.md#personal-mind), resume on
-`chromie/personal-mind-architecture` at the revision carrying this
-handoff, status and checkpoint. The isolated Stage 1 evaluation is
-complete. The inference baseline was `d4ec9767b`. Both final comparisons
-used the same two-file patch in `final/source.diff`. Only documentation
-changed afterward. Life Context and all choices remain test fixtures.
+`chromie/personal-mind-architecture`. The [owner decision](ROADMAP.md#approval-proposal)
+permits isolated Stage 2 review here. The model runs used revision
+`268606944`. The matched task comparison also had the test-only
+change captured in `relevance/source.diff`.
+The isolated Stage 1 result stands. The 168 linked and 102 standalone
+answers, delivery checks and failure analysis are retained in that
+revision and `/mnt/DATA/chromie-acceptance/personal-mind-delivery-d4ec9767b`.
+Life Context and personal decisions remain test fixtures.
 
-**Six pending replies.** The synthetic questions asked only what
-Chromie remembered. An honest limit answered that question. No lookup,
-work or clarification was due. On the unchanged revision we replayed
-twelve turns per model pass with actual Goal Association. All 36
-answers were accurate. All six pending results recurred. Compare
-`baseline/1-a5/` → `baseline/1-a6/` with the same pair in `final/` to
-inspect the Qwen case. Match by turn, need, activity and Goal ID within
-each run.
+**2.0 · Admission remains open.** A local search of 128 archived debug
+bundles covered 3,615 distinct episode IDs, 4,778 experience IDs and
+392 runtime resolutions. Another 49 console sessions yielded 111
+resolutions. Sources overlap. The search used cues and scenario matching,
+with some partial log lines unreadable. No qualifying real example was
+identified. No private turn went to a model. A real opportunity, choice,
+permission to retain it and subsequent retrieval all remain unverified.
 
-| Boundary | Actual input, expected result and observed handoff |
+| Responsibility | What the existing path can establish |
 | --- | --- |
-| Supplied interpretation → Memory → Social Cognition | At `t21`, `r1` asked for the finished tide quilt block count. A guest was present. The projected request correctly withheld the count and choice. The sole direct answer need was bound to `r1`. No live UMI. |
-| [Primary answer](agent/app/social_cognition.py) | First error in `answer.json`. The model said it could not recall the count, addressed the right need and marked it `pending`. The instructions explained how to report uncertainty but left its effect on coverage unclear. With just the outcome changed to `covered`, the six original answers passed the schema, resolver and Host offline. |
-| Host, Goal Association and playback | Association used the pre-delivery snapshot. We ran its commit before the answer on Qwen and after delivery on Gemma. The Host preserved the primary decision. Simulated playback completed once. [Reconciliation](orchestrator/runtime/response_plan.py) correctly left the six pending Goals open despite the receipts. |
-| Following question → association → scheduling | At `t22` the user asked about continuing, a separate decision. Qwen continued the open count Goal and requested Social Cognition again. The harness captured this invitation in `activation.json` without executing it. No duplicate speech was observed. The other five follow-ups closed their own Goals while the earlier ones stayed open. In all, 29 fresh closures for 30 covered answers. |
-| After the change | `t21` covered its need. The matching completed act closed the count Goal. The next association saw the satisfied Goal and created a fresh one for `t22`. That one also closed. Across all six pairs the next question inherited no open Goal and produced no extra invitation. |
+| Gateway, Situation and Activation | A scripted arrival on a trusted Goal-free revision passed the original source and empty Goal scope. Activation could decline or request only Social Cognition. The Gateway has no user request to reinterpret. |
+| Social Cognition and Memory | Silence with no interest wrote nothing. A scripted interest reached both later prompts for the owner. It was hidden from guest and unknown audiences and cleared on a new conversation. This is expected session behavior. No decision was lost in this probe. |
+| Reflection and provider | The provider supplies observations. Reflection can propose a bounded lesson about them. Neither has authority to endorse a personal wish. |
+| Goal Association and Planner | Neither ran on that revision. An open obligation or a plan would misrepresent a private inclination. |
 
-The other cases involved a missing pottery count and a withheld
-city sketch count. All six were English conversation starts. In a direct
-answer with no pending work and no disclosed self experience or choice,
-the bilingual guidance now distinguishes fully answering a recall question
-from acknowledging it or asking for clarification. The supplied interpretation identifies
-the request. Social Cognition chooses what to say and whether its
-answer covers that request.
-[Scripted controls](tests/test_social_cognition.py) preserve both outcomes
-for identical words. [Two-turn checks](tests/test_turn_local_continuity.py)
-keep a genuinely pending Goal open in both completion orders. Neither
-an addressed ID nor playback alone establishes coverage.
+Before changing authority, retain the smallest authorized trace of a real
+episode. Compare the same subject and obligations at the first and next
+opportunity. Identify who expressed a choice, what use was allowed, what
+survived and what reached the next model. Check a permission or retrieval
+failure with its existing owner first. Neither silence nor these tests
+establishes the need for a new semantic authority.
 
-**Comparison.** Before the fix, the first harness stopped on the extra
-invitation in `stopped/`. We then recorded invitations separately and
-reran the full reproduction without changing product code. In baseline
-`1-a6`, association updated three task fields before the answer. Offline
-replay verified that the before and after snapshots rendered the same
-primary prompt.
-The wrapper for `baseline/` exited 143. All three server shutdowns, 36 pairs
-of results, completion marker and independent offline replay were checked.
-The first wording (`focused/`) left 7 of 24 pending. The next (`binding/`)
-passed 24 of 24. Extending it to all turns (`complete/`) covered all 168
-but lost six answers on attribution or clarity, including two repeats
-each on the quilt, labels and poems. We rejected it. The final scope
-preserved the exact inputs for all 180 earlier observations with visible
-records across both comparisons.
-In nine follow-ups the schema excluded a different earlier activity ID
-because the previous model answer changed. The two new pairs were first
-seen in the broad comparison, then repeated in the final run.
+**2.1 · Existing owners.** Three synthetic batches ran locally on
+Gemma 4 12B IT FP8 with Basalt 0.7.1 at `127.0.0.1:18749`. All used
+one primary call per case per batch, native grammar, context 32,768,
+output limit 1,024, temperature 0, top-p 0.9, no reasoning, retries or
+model judge. All released the GPU. The two subjects use arbitrary private
+field marks. Topic and language vary together. The pairs with an absent
+or withdrawn lesson are identical inputs within each subject.
 
-| Final synthetic evidence | Observed result |
+| Boundary | Evidence and result |
 | --- | --- |
-| `final/` on nine projects including orchard photos and shell labels | 168/168 met the answer criteria and covered the right need. 69 starts, 99 follow-ups, 30 observations with a guest. 90 English and 78 Mandarin. Returning Gemma matched all 56 original Gemma packets and resolutions apart from snapshot digests. |
-| Model-based Goal Association on 24 pairs within those 168 | 48/48 direct Goals closed after matching completed delivery. All 24 second questions used the actual first reply and candidate snapshots. Zero additional invitations. |
-| `earlier/final/` on 34 single-turn cases | 102/102 accurate and covered, including all 24 formerly pending. No Goal Association in this comparison. |
-| Separate offline replay of both sets | Each raw answer went through the resolver, Host, local speech provider, simulated scheduler, playback ledger and delivery waiter with a supplied direct Goal. 270/270 closures after completion, 0/270 after interruption. |
+| Synthetic execution → Host | A completed exercise alone raised no slow opportunity in the [test](tests/test_personal_mind_continuity.py). The first request failed with schema-checked feedback. The second request succeeded. Host bound its evidence to the open first Goal. The fixture uses generic test Goals and a stubbed result planner. |
+| [Reflection](agent/app/reflection.py) → Memory | Six frozen Host requests included two controls without a key, two sets of examples and two with a correction. All six raw outputs contained only a 600-character `reason_summary`. The schema permits omission of actions and candidates. The resolver correctly bound the evidence and produced empty lists. Even a replan described in prose granted no action. None of the four feedback inputs produced a useful candidate. One summary also inferred repeated failures from repeated assignments. |
+| Task relevance control | In six paired requests we changed only the wording of the synthetic task and its two Goal descriptions. The resulting packets matched the substitutions exactly. The model mentioned the street correction in prose. All six returned only a 600-character summary again. Generic task wording alone does not explain the missing proposals. |
+| Stored result replay | The original six and six explicit empty results promoted nothing. Four scripted candidates on the same evidence were accepted, visible to the original speaker only and removed on withdrawal. Goal meaning stayed intact. The first Reflection batch froze Memory time ahead of Host time. This would expire injected lessons. `replay.py` reproduces that skew separately and checks all 16 results with aligned clocks. Missing candidates were already observable in the raw model output. |
+| Supplied lesson → Memory → Social Cognition | In a separate 12-case comparison, an interpreted `r1` asked for two new marks if known. No pending work. Eight inputs with a lesson gave both marks correctly, including two corrections that left the other mark intact and two ended personal projects. No lesson was copied from the Reflection run. |
+| No usable lesson → primary answer → Host | Only assigned history was visible. Cloud cases `c11/c16` acknowledged and stayed pending with no lookup. Street cases `c21/c26` invented direction labels from the question and marked them covered. The Host preserved these decisions. Scripted uncertainty passed the identical packets and Host. All four failed the content check. The withdrawn rules were absent from the requests. |
 
-Local Basalt 0.7.1 served Gemma 4 12B IT FP8 → Qwen3.6 35B A3B
-NVFP4 → Gemma on RTX 5090 at `127.0.0.1:18749`, one model at a time.
-Native grammar, 32,768 context, 1,024 output, temperature 0, top-p 0.9,
-reasoning and cache off. One primary call per participating authority,
-no semantic retry or model judge. Seven estimated context warnings in
-the linked final run. Maximum reported Social Cognition input and output
-were 14,625 and 358 tokens. Both final runs released the GPU.
+This rejects the comparison as a demonstration of learning. The earliest
+observed gaps are in the structured Reflection proposal and the primary
+answer when a local convention is unknown. The relative effects of the provider
+failure, optional fields and model are unresolved.
+The answer path used supplied interpretation and Memory, with no live
+UMI, playback, tools, persistent choice, training or deployment.
 
-**Limits and resume.** This is a repeatable synthetic comparison.
-Some answers repeated a short expression of uncertainty on separate
-questions or added a supported detail. An unrelated visible self record
-can keep the new guidance out of a prompt. That combination remains
-untested. No live UMI, Planner, autonomous re-entry, physical audio,
-production choice storage, training or deployment was exercised. The
-next decision is to review the Stage 1 evidence and a real originating
-episode under the [approval proposal](ROADMAP.md#approval-proposal).
-No Stage 2 approval or change of integration priority is implied.
+**2.2 · Prepared only.** `review/` contains two groups of six contrast
+cases and separate criteria. Zero of the 36 possible primary deliberations
+ran. The offline schema check (`shape.json`) found that requiring
+`actions` and `memory_candidates` would reject all twelve summary-only
+objects while allowing explicit empty lists and scripted lessons.
+Next compare that single variation on the same inputs. Whether the model
+would use those fields well is unknown. Separately check whether an answer
+admits an unknown convention without inventing it or promising work. Require a
+successful exercise-to-answer replay before claiming learned transfer.
+Resolve [admission](docs/PROJECT_CHARTER.md#deferred-cognition-admission)
+before implementing personal choice. Production retention awaits C and F2.
 
-**Local checks.** `scoped-tests.log` records 26 passes. Under
-`final-gates/`, `focused.log` has 767 passes, five skips,
-51 subtests and two warnings. All 45 Level A ability cases passed.
-As on the previous revision, `ability.log` records a
-`canonical_plan_resolution` KeyError in an auxiliary Activity and the
-expected rejection of an invalid UMI result.
-The first full run (`local-long-socket.log`) failed five console tests.
-The deep temporary path exceeded the Unix socket address limit. With a
-short private path on the same disk all 21 console tests passed without
-a source change. The full rerun in `local.log` records 177 benchmarks,
-4,820 main tests, 1,202 subtests and 20 legacy Agent tests passed, with
-six skips and three FastAPI and aiohttp deprecation warnings.
-See `policy.log` and `docs.log` for checks after updating these documents.
+**Checks and resume.** The focused suite passed 194 tests including ten
+new practice controls. Level A passed 45/45. As on the Stage 1 baseline,
+`ability.log` includes an auxiliary Activity `canonical_plan_resolution`
+KeyError and an intentional invalid UMI rejection. The local suite passed
+177 benchmarks, 4,830 main tests, 1,202 subtests and 20 legacy Agent
+tests with six skips and three deprecation warnings. See `focused.log`,
+`local.log`, `policy.log` and `docs.log`.
+These checks do not override the model failures.
 
-**Local evidence.** The directory below retains synthetic inputs,
-packets, raw responses, plans, reviews and receipts. Earlier inputs
-remain in this checkout under `.chromie/acceptance/` in
-`personal-mind-generalization-97aaa2494/confirmation/final/` and
-`personal-mind-grounding-820edd304/final/`. Keep new test output,
-temporary files and caches on `/mnt/DATA`. To verify offline, run
+Keep new runs under `/mnt/DATA`. Use a short temporary directory for
+Unix sockets. Start with `REPORT.md`, `inventory.jsonl`, `audit.json`, the three
+`*-review.json` files, `replay.json` and `review/rules.json`. The
+following commands check the evidence offline without starting inference.
 
 ```bash
 cd /home/chromie/.codex/worktrees/personal-mind/chromie
-e=/mnt/DATA/chromie-acceptance/personal-mind-delivery-d4ec9767b
+e=/mnt/DATA/chromie-acceptance/personal-mind-stage2-268606944.l0eJwB2g
 d=$(mktemp -d /mnt/DATA/pm.XXXXXXXX)
 export TMPDIR="$d" TMP="$d" TEMP="$d" PYTHONDONTWRITEBYTECODE=1
 export PYTEST_ADDOPTS="-o cache_dir=$d/pytest" XDG_CACHE_HOME="$d/cache"
 export MYPY_CACHE_DIR="$d/mypy" RUFF_CACHE_DIR="$d/ruff"
 sha256sum -c "$e/source.sha256"
 (cd "$e" && sha256sum -c verification.sha256 --quiet)
-PYTHONPATH="$e/original:$PWD" python "$e/verify.py" baseline
-PYTHONPATH="$PWD" python "$e/verify.py" final
-PYTHONPATH="$PWD" python "$e/earlier/verify.py" final
-python "$e/assess.py" final | cmp - "$e/final/assessment.json"
-python "$e/earlier/assess.py" final | cmp - "$e/earlier/final/assessment.json"
-python "$e/compare.py" | cmp - "$e/comparison.json"
-python -m pytest -q --runxfail --tb=short \
-  tests/test_personal_mind_handover.py tests/test_personal_mind_continuity.py \
-  tests/test_derived_memory_audience.py tests/test_situational_cognition.py \
-  tests/test_remote_inference_disclosure.py tests/test_inference_runtime.py \
-  tests/test_social_cognition.py tests/test_turn_local_continuity.py \
-  tests/test_interaction_coordinator.py tests/test_goal_association_resolver.py \
-  tests/test_goal_association_contract_module.py
+python "$e/verify.py"
+python -m pytest -q --tb=short \
+  tests/test_future_cognition_admission.py tests/test_cognitive_activation.py \
+  tests/test_situational_cognition.py tests/test_self_directed_context.py \
+  tests/test_selective_reflection.py tests/test_personal_mind_continuity.py \
+  tests/test_derived_memory_audience.py tests/test_reflection_host_handoff.py \
+  tests/test_personal_mind_handover.py
 python scripts/general_ability_acceptance.py --mode level-a --evidence-dir "$d/ability"
 python scripts/check_repository_policies.py
 ./scripts/run_tests.sh
