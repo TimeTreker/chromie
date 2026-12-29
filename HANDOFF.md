@@ -7,103 +7,88 @@ Replace current facts; history remains in Git and [CHANGELOG](CHANGELOG.md).
 
 ## Current snapshot
 
-For [Personal Mind](ROADMAP.md#personal-mind), resume on
-`chromie/personal-mind-architecture`. The [owner decision](ROADMAP.md#approval-proposal)
-permits isolated Stage 2 review here. The model runs used revision
-`268606944`. The matched task comparison also had the test-only
-change captured in `relevance/source.diff`.
-The isolated Stage 1 result stands. The 168 linked and 102 standalone
-answers, delivery checks and failure analysis are retained in that
-revision and `/mnt/DATA/chromie-acceptance/personal-mind-delivery-d4ec9767b`.
-Life Context and personal decisions remain test fixtures.
+For [Personal Mind](ROADMAP.md#personal-mind), use
+`chromie/personal-mind-architecture` in the checkout below. Resume at
+the latest commit containing this snapshot, STATUS and the checkpoint.
+The local model runs used `e447682a1` plus the five files in
+`connected/source.diff`. The [owner decision](ROADMAP.md#approval-proposal)
+covers isolated work. Life Context and personal choices remain fixtures.
+The earlier Stage 1 evidence for 168 linked and 102 standalone answers
+is recorded in `268606944` and
+`/mnt/DATA/chromie-acceptance/personal-mind-delivery-d4ec9767b`.
 
-**2.0 · Admission remains open.** A local search of 128 archived debug
-bundles covered 3,615 distinct episode IDs, 4,778 experience IDs and
-392 runtime resolutions. Another 49 console sessions yielded 111
-resolutions. Sources overlap. The search used cues and scenario matching,
-with some partial log lines unreadable. No qualifying real example was
-identified. No private turn went to a model. A real opportunity, choice,
-permission to retain it and subsequent retrieval all remain unverified.
+**2.0 · Admission remains open.** The earlier archive search found no
+qualifying real episode. Expected expiry of a temporary interest does
+not establish a lost choice. See `REPORT.md`, `inventory.jsonl`,
+`audit.json` and the prepared 2.2 review in
+`/mnt/DATA/chromie-acceptance/personal-mind-stage2-268606944.l0eJwB2g`.
+Before adding a choice authority, trace a real opportunity, what Chromie
+chose, the permission to retain it and what reached her at the next
+opportunity. Check existing owners for retrieval and permission failures.
+No Personal Deliberation ran. Production retention awaits C and F2.
 
-| Responsibility | What the existing path can establish |
+**2.1 · Partial transfer from exercise feedback.** The new evidence
+directory below contains the report, frozen inputs, per-case decisions
+in `assessment.json`, the requests, results and Host traces. Local
+Gemma 4 12B IT FP8 used Basalt 0.7.1 on RTX 5090, loopback port
+18749, native grammar, 32,768 context tokens, 1,024 output tokens,
+temperature 0 and top-p 0.9. One serial primary call per observation
+and condition, no semantic retries or second model. The worker exited.
+All 30 final calls passed the mechanical checks. The content failures
+below keep this comparison open.
+
+| Boundary | Observed input, output and assessment |
 | --- | --- |
-| Gateway, Situation and Activation | A scripted arrival on a trusted Goal-free revision passed the original source and empty Goal scope. Activation could decline or request only Social Cognition. The Gateway has no user request to reinterpret. |
-| Social Cognition and Memory | Silence with no interest wrote nothing. A scripted interest reached both later prompts for the owner. It was hidden from guest and unknown audiences and cleared on a new conversation. This is expected session behavior. No decision was lost in this probe. |
-| Reflection and provider | The provider supplies observations. Reflection can propose a bounded lesson about them. Neither has authority to endorse a personal wish. |
-| Goal Association and Planner | Neither ran on that revision. An open obligation or a plan would misrepresent a private inclination. |
+| Host execution → [Reflection](agent/app/reflection.py) | A synthetic failure on the first Goal supplied verified feedback. The other result succeeded independently. Host bound the first Goal's evidence to the slow opportunity. The prior six matched results contained only summaries. Optional lists silently became empty. Both lists are now required and explicit abstention remains valid. |
+| [Reflection → Memory](docs/MEMORY_EXTRACTION.md) | In `lesson/` all four inputs with practice preserved both associations and any revision. Both history-only controls still proposed an unwarranted experience. All six were expiring task entries. Guest, mixed and unknown audiences could not recall them. Withdrawal removed the dependent entries. |
+| Store → Host accounting | `lists/0-c14` returned identical text at two confidence levels. Memory merged it. The Host counted two successful calls. `explicit/0-c14` now counts one accepted ID per Goal for that result. The regression retains three proposals and reports two distinct entries. |
+| Supplied knowledge → [Social Cognition](agent/app/social_cognition.py) | The prior model deferred twice and guessed twice on missing rules. Repeating the bounded request and distinguishing an unknown convention from pending work yielded 12/12 correct answers in `answers/`, including 4/4 absent or withdrawn. Those four produce two distinct packets. No lesson acquisition is tested here. |
+| Connected exercise → actual Memory → answer | One manager per subject, two real Reflection proposals in each. The Host awaited asynchronous closure. Fresh interpreted questions used only the stored lessons for the marks. The cloud sequence went from uncertainty to FIM/REZ, then TAS/REZ, then uncertainty on withdrawal. The street sequence went from uncertainty to 燕/舟, failed the correction and returned to uncertainty on withdrawal. |
+| Street correction → primary response → Host | `connected/r-c24` retired 燕 for a single exit in favor of 枫. The earlier two-exit example used 舟. `connected/s-c24/packet.json` contains both records and asks about south alone and east plus west. The first wrong output is the raw answer assigning 燕 twice and marking r1 covered. The resolver and Host preserved it. An offline replay accepted the scripted 枫/舟 answer too. See `counterfactual.json`. |
 
-Before changing authority, retain the smallest authorized trace of a real
-episode. Compare the same subject and obligations at the first and next
-opportunity. Identify who expressed a choice, what use was allowed, what
-survived and what reached the next model. Check a permission or retrieval
-failure with its existing owner first. Neither silence nor these tests
-establishes the need for a new semantic authority.
+Seven of eight connected answers met the content criteria. All eight
+reported coverage. The active failure is applying an amendment across
+overlapping examples. The two observed wrong answers differ despite the same question,
+lessons and instructions. Only timestamps, IDs and outcome fingerprints
+differ in the saved requests. See `comparison.json`. The cause is unknown.
+The examples alone can support several generalizations, but the retired label is
+explicitly excluded. Prefer acknowledged uncertainty to an unsupported
+answer. Next compare one complete amended record with two overlapping
+records, and examples with an explicit rule, holding the marks and
+question fixed. Separately test abstention on bare task history. Keep
+positive controls and test fresh subjects before claiming generalization.
 
-**2.1 · Existing owners.** Three synthetic batches ran locally on
-Gemma 4 12B IT FP8 with Basalt 0.7.1 at `127.0.0.1:18749`. All used
-one primary call per case per batch, native grammar, context 32,768,
-output limit 1,024, temperature 0, top-p 0.9, no reasoning, retries or
-model judge. All released the GPU. The two subjects use arbitrary private
-field marks. Topic and language vary together. The pairs with an absent
-or withdrawn lesson are identical inputs within each subject.
+The development runs included two invalid Reflection outputs and a
+blocked outgoing packet containing an entire status-bearing update.
+They stopped separately and remain in the report. These are synthetic
+exercises with supplied interpretation, Goal setup, provider results and
+result planning. No live UMI, playback, physical action, training or deployment.
 
-| Boundary | Evidence and result |
-| --- | --- |
-| Synthetic execution → Host | A completed exercise alone raised no slow opportunity in the [test](tests/test_personal_mind_continuity.py). The first request failed with schema-checked feedback. The second request succeeded. Host bound its evidence to the open first Goal. The fixture uses generic test Goals and a stubbed result planner. |
-| [Reflection](agent/app/reflection.py) → Memory | Six frozen Host requests included two controls without a key, two sets of examples and two with a correction. All six raw outputs contained only a 600-character `reason_summary`. The schema permits omission of actions and candidates. The resolver correctly bound the evidence and produced empty lists. Even a replan described in prose granted no action. None of the four feedback inputs produced a useful candidate. One summary also inferred repeated failures from repeated assignments. |
-| Task relevance control | In six paired requests we changed only the wording of the synthetic task and its two Goal descriptions. The resulting packets matched the substitutions exactly. The model mentioned the street correction in prose. All six returned only a 600-character summary again. Generic task wording alone does not explain the missing proposals. |
-| Stored result replay | The original six and six explicit empty results promoted nothing. Four scripted candidates on the same evidence were accepted, visible to the original speaker only and removed on withdrawal. Goal meaning stayed intact. The first Reflection batch froze Memory time ahead of Host time. This would expire injected lessons. `replay.py` reproduces that skew separately and checks all 16 results with aligned clocks. Missing candidates were already observable in the raw model output. |
-| Supplied lesson → Memory → Social Cognition | In a separate 12-case comparison, an interpreted `r1` asked for two new marks if known. No pending work. Eight inputs with a lesson gave both marks correctly, including two corrections that left the other mark intact and two ended personal projects. No lesson was copied from the Reflection run. |
-| No usable lesson → primary answer → Host | Only assigned history was visible. Cloud cases `c11/c16` acknowledged and stayed pending with no lookup. Street cases `c21/c26` invented direction labels from the question and marked them covered. The Host preserved these decisions. Scripted uncertainty passed the identical packets and Host. All four failed the content check. The withdrawn rules were absent from the requests. |
-
-This rejects the comparison as a demonstration of learning. The earliest
-observed gaps are in the structured Reflection proposal and the primary
-answer when a local convention is unknown. The relative effects of the provider
-failure, optional fields and model are unresolved.
-The answer path used supplied interpretation and Memory, with no live
-UMI, playback, tools, persistent choice, training or deployment.
-
-**2.2 · Prepared only.** `review/` contains two groups of six contrast
-cases and separate criteria. Zero of the 36 possible primary deliberations
-ran. The offline schema check (`shape.json`) found that requiring
-`actions` and `memory_candidates` would reject all twelve summary-only
-objects while allowing explicit empty lists and scripted lessons.
-Next compare that single variation on the same inputs. Whether the model
-would use those fields well is unknown. Separately check whether an answer
-admits an unknown convention without inventing it or promising work. Require a
-successful exercise-to-answer replay before claiming learned transfer.
-Resolve [admission](docs/PROJECT_CHARTER.md#deferred-cognition-admission)
-before implementing personal choice. Production retention awaits C and F2.
-
-**Checks and resume.** The focused suite passed 194 tests including ten
-new practice controls. Level A passed 45/45. As on the Stage 1 baseline,
-`ability.log` includes an auxiliary Activity `canonical_plan_resolution`
-KeyError and an intentional invalid UMI rejection. The local suite passed
-177 benchmarks, 4,830 main tests, 1,202 subtests and 20 legacy Agent
-tests with six skips and three deprecation warnings. See `focused.log`,
-`local.log`, `policy.log` and `docs.log`.
-These checks do not override the model failures.
-
-Keep new runs under `/mnt/DATA`. Use a short temporary directory for
-Unix sockets. Start with `REPORT.md`, `inventory.jsonl`, `audit.json`, the three
-`*-review.json` files, `replay.json` and `review/rules.json`. The
-following commands check the evidence offline without starting inference.
+**Checks and resume.** The focused suite passed 613 tests with five skips.
+Level A passed 45/45. As before, `ability.log` records an auxiliary Activity
+`canonical_plan_resolution` KeyError and a deliberate invalid UMI rejection.
+The local suite passed 177 benchmarks, 4,842 main tests, 1,202 subtests
+and 20 legacy Agent tests with six skips and three deprecation warnings.
+See `focused.log`, `local.log`, `policy.log` and `docs.log`.
+Keep new evidence and caches under `/mnt/DATA`. Use a short temporary
+path for Unix sockets. The following checks require no inference.
 
 ```bash
 cd /home/chromie/.codex/worktrees/personal-mind/chromie
-e=/mnt/DATA/chromie-acceptance/personal-mind-stage2-268606944.l0eJwB2g
+e=/mnt/DATA/chromie-acceptance/personal-mind-2.1-e447682a1.6Q6nu5o7
 d=$(mktemp -d /mnt/DATA/pm.XXXXXXXX)
 export TMPDIR="$d" TMP="$d" TEMP="$d" PYTHONDONTWRITEBYTECODE=1
 export PYTEST_ADDOPTS="-o cache_dir=$d/pytest" XDG_CACHE_HOME="$d/cache"
 export MYPY_CACHE_DIR="$d/mypy" RUFF_CACHE_DIR="$d/ruff"
 sha256sum -c "$e/source.sha256"
-(cd "$e" && sha256sum -c verification.sha256 --quiet)
-python "$e/verify.py"
+(cd "$e" && sha256sum --quiet -c verification.sha256)
+python "$e/verify.py" --score
 python -m pytest -q --tb=short \
   tests/test_future_cognition_admission.py tests/test_cognitive_activation.py \
   tests/test_situational_cognition.py tests/test_self_directed_context.py \
   tests/test_selective_reflection.py tests/test_personal_mind_continuity.py \
   tests/test_derived_memory_audience.py tests/test_reflection_host_handoff.py \
+  tests/test_social_cognition.py tests/test_turn_local_continuity.py \
   tests/test_personal_mind_handover.py
 python scripts/general_ability_acceptance.py --mode level-a --evidence-dir "$d/ability"
 python scripts/check_repository_policies.py

@@ -248,6 +248,28 @@ def test_reflection_cannot_reopen_completed_outcome() -> None:
     assert context["semantic_goal"]["responsibility_status"] == "satisfied"
 
 
+def test_reflection_counts_distinct_accepted_memories_per_goal():
+    manager, context = _terminal_reflection_context()
+    lesson = "A narrow handle needs a different grip."
+    distinct = "The object moved during the approach."
+    result = ReflectionResolution(
+        opportunity_id="opportunity-terminal-memory",
+        goal_ids=["goal-arm-complete"],
+        evidence_refs=["outcome-complete", "evidence-complete"],
+        actions=["propose_memory"],
+        memory_candidates=[
+            {"text": lesson, "confidence": 0.8},
+            {"text": lesson, "confidence": 0.95},
+            {"text": distinct},
+        ],
+    )
+    [applied] = manager.apply_reflection_resolution(result, sid="sid-complete")
+    assert [e.text for e in manager._memory_store.entries()] == [lesson, distinct]
+    assert applied["memory_promoted"] == 2
+    [record] = context["metadata"]["reflection_history"]
+    assert record["memory_candidates"] == 3 and record["memory_promoted"] == 2
+
+
 def test_terminal_history_can_propose_local_memory_without_reopening_goal() -> None:
     manager, context = _terminal_reflection_context()
     resolution = ReflectionResolution(
@@ -393,6 +415,30 @@ def test_reflection_memory_default_max_ttl_never_exceeds_fifteen_minutes() -> No
     )
 
 
+@pytest.mark.parametrize("missing", ["actions", "memory_candidates", "both"])
+def test_reflection_cannot_substitute_a_summary_for_a_structured_decision(missing):
+    from pydantic import ValidationError
+
+    opportunity = CognitiveOpportunity.create(
+        trigger="execution_outcome", goal_ids=["goal-arm"], evidence_refs=["outcome-1"],
+        reason_codes=["grasp_failed"], recommended_cognition="slow",
+    )
+    request = request_for(opportunity)
+    raw = {"actions": [], "memory_candidates": [], "reason_summary": "No change warranted."}
+    if missing == "both":
+        raw = {"reason_summary": "I propose a new plan and a lesson."}
+    else:
+        raw.pop(missing)
+    model = FakeOllama(raw)
+    with pytest.raises(ValidationError) as exc:
+        asyncio.run(ReflectionResolver(model).resolve(request))
+    expected = {"actions", "memory_candidates"} if missing == "both" else {missing}
+    assert {error["loc"][0] for error in exc.value.errors()} == expected
+    assert model.calls == 1
+    [(_, kwargs)] = model.prompts
+    assert set(kwargs["response_format"]["required"]) == {"actions", "memory_candidates"}
+
+
 def test_reflection_prompt_surfaces_terminal_history_and_forbids_global_shortcuts() -> None:
     opportunity = CognitiveOpportunity.create(
         trigger="execution_outcome",
@@ -401,13 +447,14 @@ def test_reflection_prompt_surfaces_terminal_history_and_forbids_global_shortcut
         reason_codes=["late_reflection"],
         recommended_cognition="slow",
     )
-    ollama = FakeOllama({"actions": []})
+    ollama = FakeOllama({"actions": [], "memory_candidates": []})
     request = request_for(opportunity)
     request.context["recent_goal_snapshots"] = [
         {"goal_id": "goal-old", "responsibility_status": "satisfied"}
     ]
 
-    asyncio.run(ReflectionResolver(ollama).resolve(request))
+    result = asyncio.run(ReflectionResolver(ollama).resolve(request))
+    assert not result.actions and not result.memory_candidates and ollama.calls == 1
 
     prompt = ollama.prompt
     assert "Recent terminal Goal projections JSON" in prompt

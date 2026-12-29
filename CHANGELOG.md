@@ -5,6 +5,10 @@ remains available in Git history.
 
 ## Unreleased
 
+- Require explicit Reflection actions and lesson proposals, count distinct
+  accepted memories per Goal and clarify how to answer an unknown convention.
+  The Stage 2.1 exercise still exposes unnecessary memories and a missed correction.
+
 - Record the conditional Personal Mind Stage 2 approval and add offline
   checks for practice feedback, source withdrawal and independent choices.
   The fixed-model comparison exposes missing lessons and unsupported answers.

@@ -25,12 +25,9 @@ class ReflectionModelOutput(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    actions: list[ReflectionAction] = Field(default_factory=list, max_length=4)
+    actions: list[ReflectionAction] = Field(max_length=4)
     correction_text: str = Field(default="", max_length=600)
-    memory_candidates: list[ReflectionMemoryCandidate] = Field(
-        default_factory=list,
-        max_length=4,
-    )
+    memory_candidates: list[ReflectionMemoryCandidate] = Field(max_length=4)
     reason_summary: str = Field(default="", max_length=600)
 
     @field_validator("correction_text", "reason_summary", mode="before")
@@ -158,6 +155,16 @@ class ReflectionResolver:
             f"Active Goal projections JSON:\n{self._bounded(context.get('active_goal_snapshots') or [], 6000)}\n\n"
             f"Recent terminal Goal projections JSON:\n{self._bounded(context.get('recent_goal_snapshots') or [], 6000)}\n\n"
             f"Current Situation projection JSON:\n{self._bounded(context.get('situation') or {}, 4000)}\n\n"
+            "A provider failure and a usable observation can coexist. A count of requests is never "
+            "a count of failed attempts. If a local convention is demonstrated, return actions "
+            "[\"propose_memory\"] and one session experience. Its text should be a continuous quote "
+            "in the source language, starting with the setting of the examples and ending after the "
+            "latest revision. Keep every example with all of its conditions, even if a later correction "
+            "changes one result. Exclude status and request history. Never retain a bare event log. "
+            "Only use correction_text with correct_user. Omit reason_summary.\n"
+            "请区分经历与学到的知识。仅有任务次数和成败时不提议记忆，memory_candidates 必须是 []。"
+            "确有规则可学时，只保留一条，原样摘录整组示例，若有后续修正则附在示例之后。"
+            "不要遗漏仍然有效的示例，也不要保留受托经过或执行状态。\n"
             "Return only the exact ReflectionModelOutput JSON. Goal IDs and evidence references "
             "are not model fields; trusted runtime binds them after validation."
         )

@@ -108,6 +108,19 @@ or speaker during planning or Reflection discards the pending lesson.
 The Host also rechecks [source withdrawal](#short-lived-self-context)
 before dispatch and before applying the result. The
 [existing expiry limit](#implementation-plan) still applies.
+
+The [primary Reflection result](../agent/app/reflection.py) must include
+`actions` and `memory_candidates`. Explicit empty lists allow abstention.
+A summary alone cannot request a write. Practice feedback can support a
+local lesson with its examples and amendments. Assignment counts or provider
+status alone do not teach a convention. Reflection owns that distinction.
+The [Host](../orchestrator/runtime/goal_outcome_state.py) records the raw
+candidate count and counts distinct accepted Memory IDs in `memory_promoted`
+per Goal for the result. An accepted ID can already exist. For a direct
+question without pending work, Social Cognition can use the disclosed
+examples or acknowledge that a needed private rule is unknown. It owns
+the answer and the effect of a correction on the examples.
+
 Durable preference and experience-fed memory still need consent, deletion, retention,
 and review rules before broad use.
 

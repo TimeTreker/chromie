@@ -141,15 +141,20 @@ No deployment, UMI change, production retention, independent scheduling
 or physical execution is included.
 
 [Current evidence](HANDOFF.md#current-snapshot) leaves admission open.
-The search did not identify a qualifying real episode. A temporary
-interest can influence a later private prompt within the conversation.
-Its expected expiry does not establish a lost decision. In synthetic
-controls the model used eight supplied lessons correctly. Four missing
-lessons exposed two acknowledgments and two invented answers.
-Reflection proposed no lessons in either set of four practice inputs.
-First investigate acquisition and uncertainty in their existing owners.
-Record a real episode before introducing Personal Deliberation. The
-two-subject review set has had no deliberation calls.
+A temporary interest expiring as designed does not establish a lost
+choice. Retain a real episode before introducing Personal Deliberation.
+The two-subject review set has had no deliberation calls.
+
+Stage 2.1 connects practice feedback to a later answer within one manager.
+Reflection must make its proposal or abstention explicit. The Host counts
+distinct accepted memories per Goal. Social Cognition answered all twelve
+supplied controls correctly, including four with missing or withdrawn
+rules. With lessons from actual Reflection, seven of eight answers passed.
+The model reused a retired street mark despite receiving the correction.
+Reflection also proposed memories on both history-only controls.
+Next isolate overlapping records and implicit rules on matched questions.
+Test abstention separately. Preserve source restrictions and the existing
+semantic owners. No second pass judges or rewrites an answer.
 
 Keep Goal-driven single-authority ownership, the 28 role budgets and the
 owner-approved memory lifecycle. Preserve the current interpretation of

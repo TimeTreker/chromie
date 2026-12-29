@@ -1399,7 +1399,7 @@ def apply_reflection_resolution(
             }
 
         applied_actions: list[str] = []
-        promoted = 0
+        promoted_ids: set[str] = set()
         if "propose_memory" in reflected.actions:
             for candidate in reflected.memory_candidates:
                 entry = MemoryEntry(
@@ -1420,10 +1420,13 @@ def apply_reflection_resolution(
                     ),
                     persistence_policy="ephemeral",
                 )
-                if state._memory_store.add_derived(entry, support) is not None:
-                    promoted += 1
-            if promoted:
+                # Two proposals can resolve to the same supported memory.
+                stored = state._memory_store.add_derived(entry, support)
+                if stored is not None and stored.id:
+                    promoted_ids.add(stored.id)
+            if promoted_ids:
                 applied_actions.append("propose_memory")
+        promoted = len(promoted_ids)
 
         history.append({
             "opportunity_id": reflected.opportunity_id,

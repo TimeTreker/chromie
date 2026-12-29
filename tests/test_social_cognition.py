@@ -3733,6 +3733,32 @@ def test_direct_recall_coverage_is_the_primary_decision(function, text, outcome)
     assert result.activities[0].addressed_need_ids == ["answer"]
 
 
+@pytest.mark.parametrize("language", ["en", "zh"])
+def test_practice_comparison_uses_complete_disclosed_experiences_only(language):
+    from agent.app.social_cognition import _personal_recall_notice
+    from shared.chromie_contracts.plan import SocialCommunicationNeed
+
+    examples = {"kind": "experience", "subject_refs": ["self:chromie"], "text": "Pairs use J. Singles use T."}
+    amendment = {**examples, "text": "Revision: pairs now use K."}
+    unrelated = {**examples, "subject_refs": ["person:dad"], "text": "Private session note."}
+    entries = [amendment, unrelated, examples]
+    current = request(
+        trigger="interpretation", language=language, goal_ids=[],
+        communication_needs=[SocialCommunicationNeed(
+            need_id="answer", owner="runtime", kind="answer", reference_id="t2", source_responsibility_refs=["r1"],
+        )],
+        context={"session_memory": {"active_memory": {"entries": entries}}},
+    )
+    notice = _personal_recall_notice(current)
+    assert examples["text"] in notice and amendment["text"] in notice
+    assert unrelated["text"] not in notice
+    assert ("应用学过的约定" if language == "zh" else "applying a learned convention") in notice
+
+    # Do not highlight an uncorrected example when the pair cannot fit.
+    amendment["text"] += " More detail." * 60
+    assert examples["text"] not in _personal_recall_notice(current)
+
+
 def test_linked_recall_excerpt_keeps_complete_self_records_only():
     from agent.app.social_cognition import _personal_recall_notice
     from shared.chromie_contracts.plan import SocialCommunicationNeed
@@ -3776,6 +3802,9 @@ def test_linked_recall_excerpt_keeps_complete_self_records_only():
     ("zh", "你上次对拼画作了什么决定？", "choice", "mosaic / paused", "我决定暂停。", "full"),
     ("en", "What did you decide about the mosaic?", "choice", "mosaic / paused",
      "I can't recall my decision.", "public_only"),
+    ("en", "Which label did we agree on?", None, None, "I don't know our label.", "full"),
+    ("zh", "我们约好用哪个标记？", None, None, "我记不清我们的约定了。", "full"),
+    ("en", "We use Z for two dots. What do two dots get?", None, None, "Z.", "full"),
 ])
 def test_direct_recall_can_answer_from_the_specific_fact_or_acknowledge_a_gap(
     language, query, kind, fact, answer, policy, linked,
@@ -3814,6 +3843,10 @@ def test_direct_recall_can_answer_from_the_specific_fact_or_acknowledge_a_gap(
     assert ("kind=choice" in prompt) == (kind == "choice" and policy == "full")
     accounting = "在 need_outcomes 里标为 covered" if language == "zh" else "For recall alone"
     assert (accounting in prompt) == (fact is None or policy != "full")
+    guidance = "核对其余资料" if language == "zh" else "look for the rule itself"
+    assert (guidance in prompt) == (fact is None or policy != "full")
+    if guidance in prompt:
+        assert query in prompt.split("Required output contract JSON:")[-1]
     has_prior = "I decided to keep going." in prompt
     if policy == "full":
         assert has_prior == linked
