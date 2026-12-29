@@ -3702,6 +3702,37 @@ def test_current_turn_output_guard_keeps_direct_chat_compact() -> None:
     assert "not a checklist of facts to volunteer" in guard
 
 
+@pytest.mark.parametrize(("function", "text", "outcome"), [
+    ("respond", "I can't recall how many I finished.", "covered"),
+    ("respond", "I can't recall how many I finished.", "pending"),
+    ("ask", "Which collection do you mean?", "pending"),
+])
+def test_direct_recall_coverage_is_the_primary_decision(function, text, outcome):
+    """The resolver must never upgrade a pending act, even with identical wording and bindings."""
+    from shared.chromie_contracts.core_interpretation import CognitiveResponsibilityProposal
+    from shared.chromie_contracts.plan import SocialCommunicationNeed
+
+    query = "How many did you finish?"
+    current = request(
+        trigger="interpretation", goal_ids=[], context={}, language="en", source_refs=["t1"],
+        source_turn={"turn_id": "t1", "original_text": query},
+        responsibilities=[CognitiveResponsibilityProposal(local_ref="r1", outcome=query, confidence=1)],
+        communication_needs=[SocialCommunicationNeed(
+            need_id="answer", owner="runtime", kind="answer", reference_id="t1", source_responsibility_refs=["r1"],
+        )],
+    )
+    raw = response(function=function, text=text, addressed_need_ids=["answer"],
+                   source_goal_ids=[], source_responsibility_refs=["r1"])
+    raw.update(message_count="one", need_outcomes={"answer": outcome})
+    model = Model(raw)
+    result = asyncio.run(SocialCognitionResolver(model, Catalog()).resolve(current))
+    [(prompt, options)] = model.calls
+    assert options["prompt_family"] == "social_cognition.primary"
+    assert "set its need_outcomes value to covered" in prompt and "leaves the answer pending" in prompt
+    assert result.need_outcomes == {"answer": outcome}
+    assert result.activities[0].addressed_need_ids == ["answer"]
+
+
 def test_linked_recall_excerpt_keeps_complete_self_records_only():
     from agent.app.social_cognition import _personal_recall_notice
     from shared.chromie_contracts.plan import SocialCommunicationNeed
@@ -3740,6 +3771,7 @@ def test_linked_recall_excerpt_keeps_complete_self_records_only():
     ("en", "What did you decide about the mosaic?", "experience", "Two tiles finished.",
      "I can't recall my decision.", "full"),
     ("en", "What did you decide about the mosaic?", "choice", "mosaic / paused", "I decided to pause it.", "full"),
+    ("zh", "你上次对拼画作了什么决定？", None, None, "我记不清上次的决定了。", "full"),
     ("zh", "你上次对拼画作了什么决定？", "experience", "Two tiles finished.", "我记不清上次的决定了。", "full"),
     ("zh", "你上次对拼画作了什么决定？", "choice", "mosaic / paused", "我决定暂停。", "full"),
     ("en", "What did you decide about the mosaic?", "choice", "mosaic / paused",
@@ -3780,6 +3812,8 @@ def test_direct_recall_can_answer_from_the_specific_fact_or_acknowledge_a_gap(
     if fact:
         assert (fact in prompt) == (policy == "full")
     assert ("kind=choice" in prompt) == (kind == "choice" and policy == "full")
+    accounting = "在 need_outcomes 里标为 covered" if language == "zh" else "For recall alone"
+    assert (accounting in prompt) == (fact is None or policy != "full")
     has_prior = "I decided to keep going." in prompt
     if policy == "full":
         assert has_prior == linked

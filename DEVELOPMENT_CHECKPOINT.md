@@ -96,15 +96,23 @@ The first linked comparison met 59 of 72 answer requirements. Older
 delivered speech displaced current decisions in ten cases. For linked
 direct recall, [Social Cognition](agent/app/social_cognition.py) now
 quotes a bounded copy of already disclosed self records with the
-interpreted question. It reads each fact independently. The final
-52 turns across three model passes met all 156 answer requirements,
-including 36 observations on two held-back projects. Six answers about
-missing counts remained pending. On [offline replay](HANDOFF.md#current-snapshot),
-only covered answers with simulated completion closed their direct Goals.
-Interrupting playback never closed one. The two-turn tests exercise both
-orders of delivery and Goal Association. They provide no evidence about
-later autonomous re-entry. Stage 1 remains open on that distinction.
-Personal choices remain confined to tests.
+interpreted question. It reads each fact independently. The next comparison
+met all 156 answer requirements. Six accurate answers remained pending.
+Each left an open count Goal. On one follow-up, Goal Association continued
+that Goal for a different question and requested more speech.
+
+For recall alone, truthfully reporting the limit of memory can fulfill
+the need. If no self experience or choice is visible after disclosure,
+the primary instructions now distinguish that answer from a receipt or
+a clarification. Social Cognition owns coverage. The Host still requires
+the matching need, responsibility and completed delivery. Pending work
+keeps its existing rules. [The final comparison](HANDOFF.md#current-snapshot)
+met both content and coverage criteria for all 168 answers across the
+linked conversations and all 102 single-turn answers. In 48 turns with model-based Goal Association,
+all 48 fresh direct Goals closed after simulated completion. The 24
+follow-ups inherited no open Goal and requested no extra speech. No
+interrupted replay closed a Goal. This closes the isolated Stage 1
+evaluation. Personal choices remain confined to tests.
 
 The [local audience regressions](HANDOFF.md#current-snapshot) now pass for
 both writers. Short-lived interests inherit the intersection of grants on
@@ -124,10 +132,12 @@ depending on its support. The drawing promise stays open in either case.
 The [approval proposal](ROADMAP.md#approval-proposal) separates
 the choice authority, admission through Activation, retention, trusted
 writes, Charter review, delivery priority and qualification scope.
-Next use new topics and linked turns. Check the pending replies against
-simulated delivery and subsequent communication needs. Review any
-further inference under scope H. The active Issue is unchanged. Personal time,
-artifact storage and personal responsibilities each need later review.
+Next review the Stage 1 evidence and an originating episode. Stage 2
+needs owner approval for A, B and F, delivery clearance under G and a
+defined scope under H. Cross-session writes additionally require C, D,
+E and the corresponding Charter review. The active Issue is unchanged.
+Personal time, artifact storage and personal responsibilities each need
+later review.
 
 Keep Goal-driven single-authority ownership, the 28 role budgets and the
 owner-approved memory lifecycle. Preserve the current interpretation of

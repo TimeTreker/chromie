@@ -2190,6 +2190,14 @@ def _personal_recall_notice(request: SocialCognitionRequest) -> str:
     has_choice = isinstance(entries, list) and any(
         isinstance(row, dict) and row.get("kind") == "choice" for row in entries
     )
+    # With no visible self records, clarify how to account for a recall limit.
+    # Only the primary can decide whether this is the entire answer.
+    records = [
+        {"kind": row["kind"], "text": row["text"]}
+        for row in (entries if isinstance(entries, list) else [])
+        if isinstance(row, dict) and row.get("subject_refs") == ["self:chromie"]
+        and row.get("kind") in ("choice", "experience") and isinstance(row.get("text"), str)
+    ]
     if request.language.casefold().startswith("zh"):
         notice = (
             "\n回忆时用对方的称呼，只回答问到的那一项。问上次怎么决定，先找当时的选择记录。"
@@ -2198,6 +2206,12 @@ def _personal_recall_notice(request: SocialCognitionRequest) -> str:
             "问完成数量，有记录就只答数量，包括明确的零。没有记录就只说记不清完成数量。"
             "没有数量依据不能答零。无论完成多少，都不要推测是否开始、正在做什么或今后的打算。"
         )
+        if not records:
+            notice += (
+                "只问回忆时，需要回答的是你记得什么。只确认收到或仍需澄清时，回答才是 pending。"
+                "明确说记不清所问的事实就已经完整回答了。把这项需要的 ID 放入 addressed_need_ids，"
+                "在 need_outcomes 里标为 covered。"
+            )
         if has_choice:
             notice += (
                 "\n记忆中标为 kind=choice 的条目本身就是当时作出的决定。即使只记了简短状态，"
@@ -2212,6 +2226,12 @@ def _personal_recall_notice(request: SocialCognitionRequest) -> str:
             "When asked how many, give only the recorded count. Even a count of zero needs evidence. "
             "If the requested fact is missing, simply say you don't remember. Never guess whether work began."
         )
+        if not records:
+            notice += (
+                " For recall alone, the need is to report what you remember. A receipt or a request for "
+                "clarification leaves the answer pending. An explicit 'I don't remember' fully answers a "
+                "memory question. Include its need ID in addressed_need_ids and set its need_outcomes value to covered."
+            )
         if has_choice:
             notice += (
                 "\nA Memory entry marked kind=choice records the decision itself, even in shorthand. "
@@ -2222,12 +2242,6 @@ def _personal_recall_notice(request: SocialCognitionRequest) -> str:
     if isinstance(interaction, dict) and interaction.get("prior_delivered_speech"):
         # Repeat only whole, already disclosed self records. Never choose a topic
         # or an answer here. The full snapshot remains available for attribution.
-        records = [
-            {"kind": row["kind"], "text": row["text"]}
-            for row in (entries if isinstance(entries, list) else [])
-            if isinstance(row, dict) and row.get("subject_refs") == ["self:chromie"]
-            and row.get("kind") in ("choice", "experience") and isinstance(row.get("text"), str)
-        ]
         quoted = json.dumps({"asked": [r.outcome for r in request.responsibilities], "records": records},
                             ensure_ascii=False)
         if len(quoted) <= 640:

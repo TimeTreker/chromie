@@ -5,6 +5,10 @@ remains available in Git history.
 
 ## Unreleased
 
+- Let Social Cognition mark an honest limit as a complete answer to a
+  recall-only question. Verify that completed playback closes the matching
+  Goal and an interruption leaves it open across two local models.
+
 - Ground follow-up answers in the current authorized record when
   earlier speech differs. Test pending and covered replies across
   simulated delivery and a second question.
