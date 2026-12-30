@@ -3759,6 +3759,181 @@ def test_practice_comparison_uses_complete_disclosed_experiences_only(language):
     assert examples["text"] not in _personal_recall_notice(current)
 
 
+def _practice_question(sid="source-a", start=2000):
+    from shared.chromie_contracts.core_interpretation import CognitiveResponsibilityProposal
+    from shared.chromie_contracts.plan import SocialCommunicationNeed
+
+    lesson = {
+        "id": "memory1", "scope": "task", "kind": "experience", "text": "The 09:15 reading was five.",
+        "persistence_policy": "ephemeral", "subject_refs": ["self:chromie"], "source_turn_ids": ["turn-a"],
+        "source_sids": [sid], "created_ms": start, "updated_ms": start + 1, "expires_ms": start + 900000,
+        "audience_refs": ["person:dad"], "disclosure_scope": "shared_with_audience",
+    }
+    fact = dict(lesson, id="memory2", kind="fact", relation="self_fact", scope="session",
+                subject_refs=["person:dad"], source_turn_ids=[], text="My reading is private.",
+                created_ms=start - 50, updated_ms=start - 49, expires_ms=None)
+    receipt = {
+        "source": "trusted_execution_outcome", "status": "completed", "evidence_id": "past",
+        "recorded_ms": start - 30, "data": {"recorded_ms": 300, "reading": 5}, "request_args": {},
+    }
+    query = "What was the reading at 09:15?"
+    return request(
+        trigger="interpretation", language="en", goal_ids=[], source_refs=["t1"],
+        source_turn={"turn_id": "t1", "original_text": query},
+        communication_needs=[SocialCommunicationNeed(
+            need_id="reply", owner="runtime", kind="answer", reference_id="t1", source_responsibility_refs=["r1"],
+        )],
+        responsibilities=[CognitiveResponsibilityProposal(local_ref="r1", outcome=query, confidence=1.0)],
+        context={"clock": {"recorded_ms": 500}, "session_memory": {
+            "active_memory": {"entries": [lesson, fact]}, "extracted_memory": copy.deepcopy([lesson, fact]),
+            "recent_tool_evidence": [receipt],
+        }},
+    )
+
+
+def _practice_context(current):
+    from agent.app.social_cognition import social_cognition_prompt
+
+    prompt = social_cognition_prompt(current, [], num_ctx=8192)
+    return json.loads(prompt.split("Trusted interaction snapshot:\n", 1)[1])["request"]["context"]
+
+
+def test_social_practice_answer_ignores_storage_noise_and_binds_each_original_snapshot():
+    raw = response(function="respond", text="Five.", addressed_need_ids=["reply"],
+                   source_goal_ids=[], source_responsibility_refs=["r1"])
+    raw.update(message_count="one", need_outcomes={"reply": "covered"})
+    model = Model(raw)
+    resolver = SocialCognitionResolver(model, Catalog())
+    digests = set()
+    for sid in ("private-a", "private-b"):
+        for start in (2000, 4000):
+            current = _practice_question(sid, start)
+            before = current.model_dump(mode="json")
+            result = asyncio.run(resolver.resolve(current))
+            assert current.model_dump(mode="json") == before
+            assert result.snapshot_digest == current.snapshot_digest()
+            digests.add(result.snapshot_digest)
+    assert len(digests) == len(model.calls) == 4
+    assert all(call == model.calls[0] for call in model.calls)
+    prompt = model.calls[0][0]
+    assert "private-a" not in prompt and "private-b" not in prompt
+    assert "turn-a" in prompt and "The 09:15 reading was five." in prompt and "person:dad" in prompt
+    remote = Model(raw)
+    asyncio.run(SocialCognitionResolver(remote, Catalog(), disclosure="public_only").resolve(current))
+    assert "The 09:15 reading" not in remote.calls[0][0] and "My reading is private." not in remote.calls[0][0]
+
+
+def test_social_practice_projection_preserves_unrelated_rows_and_observation_times():
+    current = _practice_question()
+    memory = current.context["session_memory"]
+    entries = memory["active_memory"]["entries"]
+    # Distinct mirrors exercise both paths even after repeated-subtree compaction.
+    for row in memory["extracted_memory"]:
+        row["confidence"] = 0.8
+    lesson, fact = entries
+    unrelated = [
+        dict(fact, id="other", source_sids=["source-b"]),
+        dict(fact, id="mixed", source_sids=["source-a", "source-b"]),
+        dict(fact, id="retained", persistence_policy="durable"),
+        dict(lesson, id="choice", kind="choice"),
+        dict(lesson, id="unbound", source_turn_ids=[]),
+        dict(lesson, id="malformed", source_sids=["source-a", None]),
+    ]
+    entries.extend(unrelated)
+    [receipt] = memory["recent_tool_evidence"]
+    current.context["recent_tool_evidence"] = [
+        dict(receipt, evidence_id="another"), dict(receipt, evidence_id="failed", status="failed"),
+        dict(receipt, evidence_id="external", source="provider"),
+        dict(receipt, evidence_id="retrievable", request_args={"recorded_ms": 405}),
+    ]
+    context = _practice_context(current)
+    assert context["clock"] == {"recorded_ms": 500}
+    projected = context["session_memory"]
+    assert projected["active_memory"]["entries"][2:] == unrelated
+    for rows in (projected["active_memory"]["entries"], projected["extracted_memory"]):
+        assert [r["id"] for r in rows[:2]] == ["memory1", "memory2"]
+        for row, original in zip(rows[:2], (lesson, fact)):
+            for key, value in original.items():
+                if key in ("created_ms", "updated_ms", "expires_ms", "source_sids"):
+                    assert key not in row
+                else:
+                    assert row[key] == value
+    assert context["recent_tool_evidence"][1:] == current.context["recent_tool_evidence"][1:]
+    for view in (projected, context):
+        first = view["recent_tool_evidence"][0]
+        assert "recorded_ms" not in first and first["data"] == receipt["data"]
+
+
+def test_social_practice_preserves_source_groups_and_recording_order_across_relevance_ranks():
+    current = _practice_question()
+    memory = current.context["session_memory"]
+    entries = memory["active_memory"]["entries"]
+    entries.insert(0, dict(entries[0], id="revision", kind="calibration", text="The corrected reading was six.",
+                           source_sids=["source-b"], source_turn_ids=["turn-b"], created_ms=2200, updated_ms=2200))
+    view = _practice_context(current)["session_memory"]
+    revision, original, fact = view["active_memory"]["entries"]
+    [receipt] = view["recent_tool_evidence"]
+    assert revision["source_turn_ids"] == ["turn-b"] and original["source_turn_ids"] == ["turn-a"]
+    assert fact["source_group"] == original["source_group"] != revision["source_group"]
+    assert fact["created_order"] < fact["updated_order"] < receipt["recorded_order"] < original["created_order"]
+    assert original["created_order"] < original["updated_order"] < revision["created_order"] == revision["updated_order"]
+
+    # A real change in chronology must remain visible even with the same activation order.
+    entries[0].update(created_ms=1500, updated_ms=1500)
+    earlier = _practice_context(current)["session_memory"]["active_memory"]["entries"]
+    assert earlier[0]["created_order"] < earlier[2]["created_order"]
+
+
+def test_social_experience_excerpt_has_recording_order_only_for_attributed_lessons():
+    from agent.app.social_cognition import _personal_recall_notice
+
+    current = _practice_question()
+    entries = current.context["session_memory"]["active_memory"]["entries"]
+    first = entries[0]
+    revision = dict(first, id="revision", text="The reading was corrected to six.", source_turn_ids=["turn-b"],
+                    source_sids=["source-b"], created_ms=3000, updated_ms=3001)
+    entries.insert(0, revision)
+    before = current.snapshot_digest()
+    notice = _personal_recall_notice(current)
+    assert '"source_turn_ids": ["turn-a"]' in notice and notice.index(first["text"]) < notice.index(revision["text"])
+    assert current.snapshot_digest() == before
+    assert _practice_context(current)["session_memory"]["active_memory"]["entries"][0]["id"] == "revision"
+    for change in ({"source_sids": ["source-a", "source-b"]}, {"kind": "choice"}, {"created_ms": None}):
+        entries[0] = dict(revision, **change)
+        notice = _personal_recall_notice(current)
+        assert "source_turn_ids" not in notice
+        if change.get("kind") == "choice":
+            # No prior delivery, so the existing choice policy supplies no excerpt.
+            assert first["text"] not in notice and revision["text"] not in notice
+        else:
+            assert notice.index(revision["text"]) < notice.index(first["text"])
+
+
+@pytest.mark.parametrize("binding", ["pending", "goal", "evidence", "work", "planner", "unattributed", "cited"])
+def test_social_practice_projection_leaves_other_sources_intact(binding):
+    current = _practice_question()
+    memory = current.context["session_memory"]
+    if binding == "pending":
+        current.context["work_decision_pending"] = True
+    elif binding == "goal":
+        current = current.model_copy(update={"goal_ids": ["g1"]})
+    elif binding == "evidence":
+        current = current.model_copy(update={"evidence_refs": ["past"]})
+    elif binding == "work":
+        current = current.model_copy(update={"trigger": "work_state"})
+    elif binding == "planner":
+        [need] = current.communication_needs
+        current = current.model_copy(update={"communication_needs": [need.model_copy(update={"owner": "planner"})]})
+    elif binding == "unattributed":
+        memory["active_memory"]["entries"][0]["source_turn_ids"] = []
+    else:
+        current = current.model_copy(update={"source_refs": ["t1", "past"]})
+    projected = _practice_context(current)["session_memory"]
+    assert projected["recent_tool_evidence"] == memory["recent_tool_evidence"]
+    if binding != "cited":
+        assert projected["active_memory"] == memory["active_memory"]
+
+
 def test_linked_recall_excerpt_keeps_complete_self_records_only():
     from agent.app.social_cognition import _personal_recall_notice
     from shared.chromie_contracts.plan import SocialCommunicationNeed

@@ -5,6 +5,9 @@ remains available in Git history.
 
 ## Unreleased
 
+- Preserve source turns and recording order in Social Cognition’s direct
+  answers. Recover all eight linked exercises in offline checks.
+
 - Keep numerical findings while skipping three Mandarin assignment histories.
   Reproduce changes in two linked answers when session metadata varies.
 

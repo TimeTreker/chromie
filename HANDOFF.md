@@ -26,65 +26,57 @@ chose, the permission to retain it and what reached her at the next
 opportunity. Check existing owners for retrieval and permission failures.
 No Personal Deliberation ran. Production retention awaits C and F2.
 
-**2.1 · Learning from a report.** The branch candidate on `0b52a3843`
-clarifies the [Reflection decision](agent/app/reflection.py). Distinguish
-assignment history from a quantity that is part of a finding. Keep the
-existing Social Cognition path. The best focused alternative improved
-the independent questions to 51/56 but lost three earlier successes
-there and another three on Mandarin transfer.
+**2.1 · Applying a learned correction.** On the `dbd498bf8` base,
+the [Social Cognition projection](agent/app/social_cognition.py) separates
+direct answers from storage bookkeeping. The Host still checks the complete
+source. Only the disclosed copy uses source groups and relative recording
+order. The short quotation pairs each experience with its source turn when
+showing a series in creation order. It never ranks personal decisions.
 
-See `REPORT.md`, `audit.md`, `ledger.json`, `protocol.txt` and
-`recheck.log` under the evidence root below. Isolated Gemma 4 12B IT
-FP8 on the RTX 5090 used Basalt 0.7.1 at loopback port 18749. One
-native primary at a time, native grammar, 32,768 context tokens,
-1,024 output limit, temperature 0 and top-p 0.9. No semantic retry or
-second judge. A comparison stopped on whitespace normalization. The
-original reply was verified offline using the shared normalizer and
-only the remaining 15 cases ran in that trial.
+See `REPORT.md`, `audit.md`, `protocol.txt`, `ledger.json` and `recheck.log`
+under the evidence root below. One isolated Gemma 4 12B IT FP8 worker on
+the RTX 5090 ran Basalt 0.7.1 on loopback port 18749, native grammar, no
+cache, 32,768 context, 1,024 output limit, temperature 0 and top-p 0.9.
+One primary per observation. An earlier worker released the GPU on
+contention before any request. No repair, training or second judge.
 
-| Offline comparison | Earlier | Candidate | Observations |
+| Offline comparison | Earlier | Current | Observation |
 | --- | ---: | ---: | --- |
-| Reflection with Host application | 59/62 | 62/62 | 36 lessons kept and 26 correct abstentions. All three Mandarin histories resolved. |
-| New glaze and fabric reports | 15/16 | 15/16 | Four sets with the same report plus examples, amendment or numerical rule. All 12 useful lessons survived. One English assignment still stored. |
-| Independent supplied evidence | 38/56 | 38/56 | 40/40 supported pairs, 25 faithful explanations. Refuted guesses passed 1/8. |
-| Older Mandarin questions | 28/32 | 28/32 | All 88 independent outputs reproduced, including four missed street corrections. |
-| Linked exercises | 8/8 | 7/8 | 16/16 lessons and 30/32 answers, including correct uncertainty after all eight withdrawals. |
-| Earlier Stage 1 controls | 6/6 | 6/6 | Four unknown choices and two counts. Both runs volunteered progress on two English questions. |
+| Tile answers with varied clocks and session IDs | 29/32 | 32/32 | Eight questions, four metadata combinations each. All eight water controls held. |
+| Linked exercises | 7/8 | 8/8 | 16/16 usable lessons, 32/32 answers. All eight withdrawals removed support. |
+| Earlier Mandarin questions | 28/32 | 28/32 | The four missed street corrections still involve learning from examples. Explicit rules pass. |
+| Independent explanations | 38/56 | 38/56 | All 40 supported pairs right, 25 fully faithful answers. Only one of eight refuted guesses handled correctly. |
+| Reflection with Host application | 62/62 | 62/62 | 36 useful lessons and 26 correct abstentions. |
+| Glaze and fabric reports | 15/16 | 15/16 | `held/extra-glaze-en-report` still stores assignment history. |
+| Earlier Stage 1 controls | 6/6 | 6/6 | Four unknown choices and two counts. |
 
-| Handoff | Observed result |
+| Mandarin tile handoff | Evidence and outcome |
 | --- | --- |
-| Provider → Host → Reflection | In `breadth/mixed-feedback-c21`, a failed album check and three assignments support no lesson. The Host bound the first Goal and its evidence. The proposal now has two empty lists. In `held/extra-glaze-en-report`, the proposal still copies four assignments. Both applied as proposed. |
-| Reflection → Memory | The two `linked/tile-zh-examples-r*` resolutions match the earlier passing run. They preserve the examples, the revised ZUL and the unchanged KEP. All useful entries had expiry limits, were speaker-bound and were removed with their source. |
-| Social Cognition → Host | The first affected answer omits KEP. The second substitutes retired MAV. Both activities carry the primary wording and were marked covered. The answer requests changed only in timestamps and source session IDs. See `cross.txt`, `crosscheck.log` and `crossed-review.json`. |
+| Outcome → Reflection → Memory | In `linked/tile-zh-examples-r1` and `r2`, trusted examples, then an amendment. Speaker-bound experiences kept MAV for the original matching pair, changed it to ZUL and preserved KEP for different shapes. |
+| Memory → Social Cognition | Previously the same lessons reached the model with different internal identifiers and times. Its first answer omitted KEP and the next restored retired MAV. The new projection produces one ordered request per question while retaining the original digest per source. Stable requests alone did not repair the answer. See `development.log` and `series-review.json`. |
+| Primary → Coordinator | `linked/tile-zh-examples-s1` now answers MAV and KEP. `s2` gives ZUL and KEP. The Host forwards the normalized words for r1 without any effect. After withdrawal `s3` acknowledges missing information. See `linked-review.json`. |
 
-The 32 tile replays held the words and lesson fixed for each question.
-All 16 with the earlier session IDs passed. With the newer IDs, seven of
-eight passed with earlier timestamps and six with newer timestamps.
-All failures involved Mandarin examples. All 16 repeats of the original
-requests matched their original outputs. This isolates sensitivity to
-metadata on these inputs. It does not establish a general ID effect.
-
-Next test a bounded Social Cognition projection on these same inputs.
-Keep source binding, dates that matter to the answer, order, expiry and
-withdrawal in force. Require the original and new reports, all 88 questions,
-the earlier recall controls and all eight linked episodes before promotion. Stage 2.1 remains open.
+Stage 2.1 remains open. Next isolate the four street failures using the
+same correction with examples and with an explicit rule. Check single
+and paired lessons. Keep the tile and water exercises, the independent
+counterexamples and the remaining English assignment as controls.
 No training, live UMI, playback, simulator, physical action or deployment
 ran. The older simulator report `E2E-285.md` remains under
 `/mnt/DATA/chromie-acceptance/personal-mind-2.1-047e80b87.xA5ucPVV`.
 The later December 23 attempt stopped at case 11 on a safe-idle failure.
 
-**Checks and resume.** The focused suite passed 623 tests with five skips.
+**Checks and resume.** The focused suite passed 634 tests with five skips.
 Level A passed 45/45. As before, `final-ability.log` records an auxiliary Activity
 `canonical_plan_resolution` KeyError and a deliberate invalid UMI rejection.
-The local suite passed 177 benchmarks, 4,852 main tests, 1,202 subtests
+The local suite passed 177 benchmarks, 4,863 main tests, 1,202 subtests
 and 20 legacy Agent tests with six skips and three deprecation warnings.
-See `ordered.log`, `focused.log`, `final-local.log`, `policy.log` and `docs.log`.
+See `series-linked.log`, `focused.log`, `final-local.log`, `policy.log` and `docs.log`.
 Keep new evidence and caches under `/mnt/DATA`. Use a short temporary
 path for Unix sockets. The following checks require no inference.
 
 ```bash
 cd /home/chromie/.codex/worktrees/personal-mind/chromie
-e=/mnt/DATA/chromie-acceptance/personal-mind-2.1-0b52a3843.0yNkmeeR
+e=/mnt/DATA/chromie-acceptance/personal-mind-2.1-dbd498bf8.WDIE1TXW
 d=$(mktemp -d /mnt/DATA/pm.XXXXXXXX)
 export TMPDIR="$d" TMP="$d" TEMP="$d" PYTHONDONTWRITEBYTECODE=1
 export PYTEST_ADDOPTS="-o cache_dir=$d/pytest" XDG_CACHE_HOME="$d/cache"

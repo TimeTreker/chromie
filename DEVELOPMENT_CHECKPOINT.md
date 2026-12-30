@@ -145,26 +145,28 @@ A temporary interest expiring as designed does not establish a lost
 choice. Retain a real episode before introducing Personal Deliberation.
 The two-subject review set has had no deliberation calls.
 
-Stage 2.1 remains open. The branch candidate on `0b52a3843` clarifies
-how [Reflection](agent/app/reflection.py) distinguishes assignments from
-numerical conditions in actual findings. The primary still owns the
-proposal. The Host owns source binding, disclosure, expiry and withdrawal.
-No new authority, model call, durable retention or deployment.
+Stage 2.1 remains open. The [Social Cognition change](agent/app/social_cognition.py)
+on `dbd498bf8` addresses a reproduced sensitivity to bookkeeping timestamps
+and session IDs in direct answers. On the disclosed model copy, preserve
+source grouping and relative recording order. Quote multiple attributed
+experiences in creation order with their original turn references. Keep
+the activation ranking intact. The Host still binds the full snapshot,
+checks disclosure, enforces expiry and removes withdrawn support.
+No change to the semantic authority, call count or durable retention.
 
-The [offline comparison](HANDOFF.md#current-snapshot) improved from
-59/62 to 62/62 with all 36 useful lessons preserved. New subjects held at
-15/16. One English assignment history still became an entry. No tested
-Social Cognition change preserved the earlier correct answers. The retained
-path repeated all 88 answers and their limitations. Linked use fell from
-8/8 to 7/8 despite 16 valid lessons. Two Mandarin tile answers failed
-with the same learned content and different timestamps and session IDs.
+In the [offline comparison](HANDOFF.md#current-snapshot), changing only the
+administrative fields now yields identical requests for each of eight
+tile questions. The 32 replays improved from 29 to 32 correct. All eight
+water controls passed. With real Host state under fixtures, linked use
+recovered from 7/8 to 8/8. All 16 lessons and 32 answers passed. Source
+grouping and chronology alone left an error. The short quotation with
+turn references was also needed in the tested series.
 
-Next isolate which administrative fields Social Cognition needs for
-direct answers. Compare fixed inputs with varied metadata before another
-prompt change. Preserve the complete authoritative snapshot for Host
-checks, provenance, meaningful time, ordering and disclosure. Recheck
-counterexamples, independent corrections, the new task histories and every
-linked exercise. The current result does not qualify the stage.
+Next compare examples and explicit rules for the four remaining Mandarin
+street corrections. Independent answers held at 28/32 and 38/56, with
+only one fully correct response to eight refuted guesses. Reflection
+held at 62/62 and 15/16. An English assignment history still produced an
+entry. Require all controls before qualification.
 
 Keep Goal-driven single-authority ownership, the 28 role budgets and the
 owner-approved memory lifecycle. Preserve the current interpretation of

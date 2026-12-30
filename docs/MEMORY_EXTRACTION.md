@@ -139,9 +139,26 @@ candidate count and counts distinct accepted Memory IDs in `memory_promoted`
 per Goal for the result. An accepted ID can already exist. For a direct
 question without pending work, Social Cognition can use the disclosed
 examples or acknowledge that a needed private rule is unknown. It owns
-the answer and the effect of a correction on the examples. The same
-tile lessons led to different answers when bookkeeping timestamps and
-source session IDs varied in the [isolated replay](../HANDOFF.md#current-snapshot).
+the answer and the effect of a correction on the examples.
+
+For a direct Runtime answer without bound Goals, pending Work or cited
+Evidence, the [Social Cognition prompt](../agent/app/social_cognition.py)
+uses a copy made after disclosure. A visible ephemeral self experience
+or calibration with one source session and attributed turns permits a
+narrow projection. For these entries and ephemeral personal facts with
+the same single source, replace session handles with local group numbers,
+express creation and update times as relative positions and omit expiry
+from the model view. Include the arrival order of unbound completed Host
+receipts with empty arguments. Keep provider data, dates in the content,
+source turns, audience and consent. Equal times keep equal positions.
+The [Host](../orchestrator/runtime/memory.py) retains the original fields
+for source binding, expiry and withdrawal.
+
+Activation still orders entries by relevance. When every visible self
+record in the bounded quotation is an attributed experience with a
+creation time, quote multiple records oldest first with their turn
+references. Recording order alone confers no priority. Choices retain
+their existing presentation. See the [isolated comparison](../HANDOFF.md#current-snapshot).
 
 Durable preference and experience-fed memory still need consent, deletion, retention,
 and review rules before broad use.

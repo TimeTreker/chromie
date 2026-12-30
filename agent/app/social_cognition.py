@@ -2178,6 +2178,28 @@ def _social_output_notice(request: SocialCognitionRequest, *, counted: bool, dee
     return output_notice + _personal_recall_notice(request) + _withdrawal_reply_notice(request)
 
 
+def _direct_memory_answer(request: SocialCognitionRequest) -> bool:
+    return (request.trigger == "interpretation" and not request.goal_ids and not request.evidence_refs
+            and not request.context.get("work_decision_pending") and bool(request.communication_needs)
+            and all(n.owner == "runtime" and n.kind == "answer" and not n.source_goal_ids
+                    for n in request.communication_needs))
+
+
+def _single_session_source(row: dict[str, Any]) -> str:
+    ids = row.get("source_sids")
+    if (row.get("persistence_policy") == "ephemeral" and row.get("scope") in ("task", "session")
+            and isinstance(ids, list) and len(ids) == 1 and isinstance(ids[0], str) and ids[0].strip()):
+        return ids[0]
+    return ""
+
+
+def _attributed_lesson(row: dict[str, Any]) -> bool:
+    turns = row.get("source_turn_ids")
+    return (row.get("kind") in ("experience", "calibration") and row.get("subject_refs") == ["self:chromie"]
+            and isinstance(turns, list) and bool(turns) and all(isinstance(t, str) and t.strip() for t in turns)
+            and bool(_single_session_source(row)))
+
+
 def _personal_recall_notice(request: SocialCognitionRequest) -> str:
     """Explain the supplied records at the point of answering, after disclosure."""
     if (request.trigger != "interpretation" or pending_work_responsibility_refs(request)
@@ -2192,12 +2214,21 @@ def _personal_recall_notice(request: SocialCognitionRequest) -> str:
     )
     # With no visible self records, clarify how to account for a recall limit.
     # Only the primary can decide whether this is the entire answer.
-    records = [
-        {"kind": row["kind"], "text": row["text"]}
-        for row in (entries if isinstance(entries, list) else [])
+    visible = [
+        row for row in (entries if isinstance(entries, list) else [])
         if isinstance(row, dict) and row.get("subject_refs") == ["self:chromie"]
         and row.get("kind") in ("choice", "experience") and isinstance(row.get("text"), str)
     ]
+    # The fuller snapshot keeps activation order. Quote a series of attributed
+    # experiences in recording order, without deciding which lesson applies.
+    if (len(visible) > 1 and _direct_memory_answer(request)
+            and all(_attributed_lesson(row) and isinstance(row.get("created_ms"), (int, float))
+                    for row in visible)):
+        visible.sort(key=lambda row: row["created_ms"])
+        records = [{"source_turn_ids": row["source_turn_ids"], "kind": row["kind"], "text": row["text"]}
+                   for row in visible]
+    else:
+        records = [{"kind": row["kind"], "text": row["text"]} for row in visible]
     interaction = request.context.get("interaction_context")
     prior = isinstance(interaction, dict) and interaction.get("prior_delivered_speech")
     if request.language.casefold().startswith("zh"):
@@ -2404,6 +2435,55 @@ def _cited_user_statements(request: SocialCognitionRequest) -> dict[str, str]:
     return {sid: next(iter(texts)) for sid, texts in by_id.items() if len(texts) == 1}
 
 
+def _project_experience_sources(request: SocialCognitionRequest, context: dict[str, Any]) -> None:
+    """Separate storage bookkeeping from a direct answer on the disclosed copy."""
+    if not _direct_memory_answer(request):
+        return
+
+    def rows(value: Any) -> list[dict[str, Any]]:
+        return [r for r in value if isinstance(r, dict)] if isinstance(value, list) else []
+
+    # Active and extracted views can be mirrored, independent or de-duplicated.
+    session = context.get("session_memory")
+    views = [context, session] if isinstance(session, dict) else [context]
+    active = []
+    extracted = []
+    for view in views:
+        memory = view.get("active_memory")
+        if isinstance(memory, dict):
+            active.extend(rows(memory.get("entries")))
+        extracted.extend(rows(view.get("extracted_memory")))
+    sources = {_single_session_source(row) for row in active if _attributed_lesson(row)}
+    if not sources:
+        return
+    entries = [
+        row for row in active + extracted if _single_session_source(row) in sources
+        and (_attributed_lesson(row) or (row.get("kind") == "fact" and row.get("relation") == "self_fact"))
+    ]
+    # Only the Host arrival time of an unbound, non-retrievable receipt.
+    # Provider dates, arguments and timing on cited evidence stay verbatim.
+    receipts = [
+        row for view in views for row in rows(view.get("recent_tool_evidence"))
+        if row.get("source") == "trusted_execution_outcome" and row.get("status") == "completed"
+        and row.get("request_args") == {} and isinstance(row.get("evidence_id"), str)
+        and row["evidence_id"].strip() and row["evidence_id"] not in request.source_refs
+    ]
+    # Activation is ranked by relevance. Preserve relative storage order
+    # (including ties) and common sources without serializing wall clocks.
+    groups: dict[str, int] = {}
+    for row in entries:
+        sid = row.pop("source_sids")[0]
+        row["source_group"] = groups.setdefault(sid, len(groups) + 1)
+        row.pop("expires_ms", None)
+    events = [(row, key) for row in entries for key in ("created_ms", "updated_ms")]
+    events.extend((row, "recorded_ms") for row in receipts)
+    times = sorted({row[key] for row, key in events if isinstance(row.get(key), (int, float))})
+    order = {instant: i for i, instant in enumerate(times, start=1)}
+    for row, key in events:
+        if isinstance(row.get(key), (int, float)):
+            row[key.removesuffix("_ms") + "_order"] = order[row.pop(key)]
+
+
 def social_cognition_prompt(
     request: SocialCognitionRequest, candidates: list[dict[str, Any]], *, num_ctx: int,
 ) -> str:
@@ -2414,6 +2494,7 @@ def social_cognition_prompt(
         trigger=request.trigger,
         goal_ids=list(request.goal_ids),
     )
+    _project_experience_sources(request, payload["context"])
     # Empty external Needs are not a social fact and previously became a false
     # silence cue in native inference. Non-empty Needs remain complete.
     if not payload.get("communication_needs"):
