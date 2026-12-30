@@ -3658,6 +3658,45 @@ coverage and unresolved planning needs. It contains no wording, presentation fra
 or optional decoration. It begins with `ability_needs`; one need-first library search
 may precede the complete decision, and it cannot repair a completed Plan.
 
+#### Decision order within one streaming Planner invocation
+
+The order in which Planner receives evidence and the order in which it
+serializes a decision serve different purposes. Preserve the Charter's
+need-first output. Give Planner the following inputs in decision order.
+
+1. Establish scope from the immutable turn, assigned outcomes and delivered
+   conversation. The same short reply can accept a concrete proposal,
+   decline it or answer a question. An unsolved problem can leave the
+   choice of remedy open. A person can also ask for an outcome and leave
+   the choice of means to Chromie. Planner may choose within that scope.
+   Seeing a feasible option alone supplies no such discretion. An offer
+   awaiting a reply leaves its proposed effect on hold. A later withdrawal
+   removes the basis for new Work. Formal confirmation rules still apply.
+2. Determine what ordinary expression can deliver, what requires a new
+   observation and what changes the world. A supplied fact can ground an
+   answer. A new read retains its outstanding question. A requested report
+   about an effect needs that effect's Evidence. It consumes no additional
+   external ability. The same outcome can require both action and a report.
+   Truthfully reporting a failed attempt can fulfill the report while the
+   requested effect remains unmet. Optional acknowledgements remain with SC.
+3. Match only external needs against supplied contracts. The initial
+   assignment, history, source and delivery rules are independent of which
+   contracts are loaded. A single library expansion can change the means
+   available to Planner. It must retain the accepted need texts in order.
+4. Bind each Activity to its Responsibilities and declare the required
+   timing or predecessor IDs before filling provider arguments or the
+   communication rationale. Runtime still checks scheduling, resources
+   and authorization. Actual reporting waits for trusted results.
+
+These are parts of one decision. The Host neither classifies the request
+nor creates a second writable interpretation. Re-entry uses the existing
+bounded Goal and Evidence scope. Mechanical tests can verify input order,
+retained fields and valid dependency shapes. Native tests must separately
+judge the choice, timing, execution, playback and final Goal state.
+Hold the scene and tools constant and vary who chooses the remedy, whether
+the offer was heard and which question the reply answered. Then vary the
+execution result while keeping the requested report fixed.
+
 The separate SC transaction carries exact words, truth stage, Evidence refs,
 delivery phase and optional expression bound to its immutable act. Terminal
 Evidence may re-enter Planner for Work and SC for interaction. Host retains exact

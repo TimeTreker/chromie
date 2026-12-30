@@ -110,6 +110,31 @@ class ConfirmationDialogueTests(unittest.TestCase):
         self.assertEqual(resolution.fingerprint, pending.fingerprint)
         self.assertEqual(replay.decision, "not_confirmation")
 
+    def test_approval_does_not_dispatch_the_delivered_question_again(self) -> None:
+        dialogue = ConfirmationDialogue(clock=lambda: 100.0)
+        original = _response()
+        prompt = original.metadata["confirmation_prompt"]
+        proposal = InteractionResponse.model_validate({
+            **original.model_dump(), "speech": [
+                {"id": "ask", "text": prompt, "metadata": {"runtime_confirmation_required": True}},
+                {"id": "after", "text": "Goodbye.", "timing": "after_capabilities"},
+            ],
+        })
+        pending = dialogue.begin(
+            proposal, confirmed_request_ids={"nod-1"}, origin_session_id="s1", conversation_id="c1",
+        )
+        self.assertTrue(dialogue.record_prompt_delivery(
+            confirmation_id=pending.confirmation_id, session_id="s1", prompt=prompt,
+        ))
+        result = dialogue.resolve("confirm", expected_confirmation_id=pending.confirmation_id)
+        self.assertEqual(result.decision, "approved")
+        self.assertEqual(result.fingerprint, pending.fingerprint)
+        self.assertIsNotNone(result.response)
+        self.assertEqual(result.response.capabilities, original.capabilities)
+        self.assertEqual([s.id for s in result.response.speech], ["after"])
+        self.assertEqual([s.id for s in pending.response.speech], ["ask", "after"])
+        self.assertEqual(len(proposal.speech), 2)
+
     def test_typed_meaning_without_pending_confirmation_is_not_confirmation(self) -> None:
         dialogue = ConfirmationDialogue(clock=lambda: 100.0)
 

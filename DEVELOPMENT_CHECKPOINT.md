@@ -9,7 +9,13 @@ The current focus remains Goal-driven single-authority architecture.
 
 ## Pluggable inference runtime
 
-This branch includes the evaluated runtime from `1d1788def`. The RTX 5090 working startup profile routes every cognitive role and warmup to one two-slot Basalt 0.7.1 service running Gemma 4 12B FP8. The startup cherry-pick preserves this branch’s role prompt and response Schema. The frozen semantic and citation adjudication passed 23/23 in each of two rounds at 2.638 s and 2.639 s median, with 9/16 context controls passed. The explicit outcome Qwen candidate passed 21/23 and 12/16 respectively. Retain the historical prompt, packets and receipts with that result. The main-based isolated startup completed a real Basalt warmup. Seven paired simulator cases measured whole-turn latency on the shared RTX 5090. Cognitive qualification and physical voice evidence remain open. The [five runtime issues](ROADMAP.md#pluggable-inference-runtime) remain independent of the everyday delivery line.
+The RTX 5090 profile uses Gemma 4 12B FP8 with the [pinned assistant](docs/CONFIGURATION.md),
+two slots on Basalt 0.7.1 and `--spec 7`. The original [paired diagnostic](HANDOFF.md#native-model-and-simulator-preflight)
+stopped at an undeclared action in case 7. The revised run with drafting
+completed the first seven, including the three-second walk with one report.
+A paired speedup across all 285 cases remains unmeasured. The [inference
+issues](ROADMAP.md#pluggable-inference-runtime) stay separate.
+
 For Basalt's bounded positional literal arrays, the adapter expresses each permitted
 length as a closed tuple. The role schema remains the validation authority.
 Two frozen Planner replays and the focused joke-before-wave simulator turn passed.
@@ -30,13 +36,10 @@ and SC selects the message count for one completed result even when it
 has several receipts. The dedicated pair and strict cohort both completed
 the three-second gaze and two blinks concurrently without waving.
 
-The 285-case diagnostic used the same frozen inputs, two slots on each
-side, unchanged weights and isolated scene resets. Agent `52ab186c6012`
-completed 21 focused cases followed by an independent 285. Strict results
-were 15/21 and 195/285 against 17/21 and 211/285 on `149a361c79b6`.
-There were 20 hard failures. No interrupted cases contributed to either run.
-
-See the [handoff](HANDOFF.md#current-snapshot).
+The [285-case diagnostic](HANDOFF.md#native-model-and-simulator-preflight)
+recorded the automatic checks and separate review of every case, including
+automatic successes. The owner authorized simulator-only continuation for
+diagnosis. This leaves the normal qualification stop intact.
 
 Reusing identical slot choices
 in the Planner cut native timing-contract construction from 25.33 to 1.29 seconds
@@ -104,12 +107,20 @@ from possible offers. Its ordered dependencies and alternatives have
 tighter constraints. The Basalt adapter shares repeated definitions after
 tuple lowering. No additional model decision or training was introduced.
 
-SC and the Host preserved the current name, two habitual preferences
-and a dated withdrawal without the withdrawn value in both simulator
-runs. The 40 fresh requests had the right speaker record. The separate
-consecutive correction probe predates this revision. The first reply
-in 271 overpromised. In 274 value review was missing in both runs and
-only the focused answer recommended an adult.
+An answered offer stays in dialogue without displacing a new explicit
+request. Association distinguishes prior cancelled Work from a new request.
+The Host no longer replays a consumed question. It supplies the closed
+denial to SC without forwarding held Work. SC still chooses the message
+count and words. An execution receipt supports only the effect it proves.
+The voice harness checks the order and generation of interrupted playback
+and correlates separate motion cancellation with the authorized session,
+request and subsequent simulator status.
+
+The simulator diagnostic recorded 210 strict passes in 285 cases with 13
+hard failures. The first occurred at case 48. The subsequent voice change
+to the denial message count applied to none of the 842 captured SC calls.
+Keep these source identities distinct. Virtual microphone passed 7/7 automatically. The verifier still rejects the locally modified provider. Synthetic passed 5/6 attempted before an interpretation error blocked the story for the stop case. A separate synthetic run passed stop and follow-up (2/2). The [handoff](HANDOFF.md#current-snapshot)
+retains evidence paths and limitations.
 
 Soridormi preserves zero forward velocity and declares integer repetition
 counts. Its live catalog supplies preconditions, limits and resource facts
@@ -179,10 +190,11 @@ Follow the [evidence](HANDOFF.md#retained-evidence),
 - Pure action demonstrations are functional tests and remain in Smoke; artificial
   compound/ordering probes remain functional Core. Daily scenes need plausible life
   or communication motivation. Do not remove failed cases to raise reported quality.
-- The earlier keep-going diagnostic waives no hard gate. The new aggregate
-  stops on hard integrity failures. Next general repairs
-  follow STATUS in existing owners; global cardinality/meaning/lifecycle changes require
-  an explicit concrete amendment. The owner capped this comparison at eight optimization iterations.
+- The owner approved a separate all-case simulator diagnostic with
+  `--keep-going`. Every integrity failure remains blocking. Stop qualification
+  before the next case. Keep general repairs in existing owners and obtain
+  explicit authorization for global cardinality, meaning or lifecycle changes.
+  The owner capped the earlier comparison at eight optimization iterations.
 
 - 2026-10-26: personality and social expression are one configurable character style; the factory Chromie is
   lively and cute (`lively_cute`, `lively` preset). SC orchestrates Soridormi skills, never motions (2026-10-25).
@@ -256,40 +268,24 @@ Follow the [evidence](HANDOFF.md#retained-evidence),
 
 ## Next work
 
-Ordered next work and blockers: [STATUS — Current open work](docs/STATUS.md#current-open-work).
+Follow [current open work](docs/STATUS.md#current-open-work) and the
+[interaction loop](ROADMAP.md#architecture-review-order). The owner approved
+continued implementation inside the existing authorities. Review the
+encounter from [Chromie's perspective](docs/GOAL_DRIVEN_COGNITIVE_ARCHITECTURE.md#1-purpose).
+Use the admitted exchange and her outstanding commitments before matching
+tools. Keep the existing Planner fields. A mandatory classification
+before lookup would add another semantic commitment without independent
+evidence that the person was understood. UMI supplies
+natural-language outcomes. Planner still emits `ability_needs` first and
+authors Work once. SC owns expression. The Host binds formal approval to a
+delivered question and a subsequent reply. It joins execution and verified
+playback in either arrival order without repeating Work.
 
-The owner approved the [continuous loop order](ROADMAP.md#architecture-review-order).
-The first repair covers formal spoken confirmation. Host previously allowed
-a pending question into GA before delivery was proven. It now requires a
-matching, fully played question followed by an admitted reply in the same
-conversation. The original expiry and single-use request binding survive
-asynchronous delivery and GA resolution. See [local evidence](HANDOFF.md#current-snapshot).
-
-The [Planner replay](HANDOFF.md#planner-decision-verification) reproduces two
-independent directions of error. Both UMI outcomes were intact. The initial
-Work decision widened an open request in 57 and omitted a selected effect
-in 36. Neither used formal confirmation. Keep UMI and the Planner wire
-contract unchanged. The streaming Planner now reads the exchange beside
-the assigned outcomes, independently of which facts it can cite. Do not
-infer authorization from literal word overlap. The discarded item check
-also rejected direct and contextual requests. Both historical errors are still structurally
-admissible. A source reference or scene observation alone cannot establish
-that the user chose an effect.
-
-The [interaction loop](ROADMAP.md#architecture-review-order) now joins
-delivery and execution for both direct SC reporting and a separate
-evidence-bound Planner answer. The Host preserves source identity and
-checks qualification regardless of arrival order. The streaming grammar
-excludes an unmet ability on exact Work when the branch cannot carry a
-separate limitation. This protects consistency only. The prompt experiment
-was withdrawn. UMI, semantic authority and authorization remain unchanged.
-
-On the [retained source](HANDOFF.md#native-result-on-the-retained-source),
-the local gates and 6,000 offline workflows passed. Both native runs
-closed the weather Goal. Two of seven focused cases passed review.
-Planner still misclassified ordinary speech in 7 and started delivery
-before a choice in 36 and 57. The fresh aggregate stopped at 11 with
-active gaze turning during a silence control. Six cases passed review.
-The later idle sample cannot replace the failed one. Preserve this
-blocker and verify attention teardown independently of Planner decisions.
-No qualified cohort, physical audio, hardware evidence or release.
+The [prior aggregate](HANDOFF.md#native-result-on-the-retained-source)
+stopped on active gaze turning after a protective interruption. The new
+diagnostic observed silence, inactive attention and safe idle in case 11.
+Preserve that control. Review environmental prerequisites for conditional
+work, harmful promises and referent retirement without a valid target.
+The Host cannot supply missing meaning or invent permission for an effect.
+Use the [retained evidence and resume commands](HANDOFF.md#resume-and-verify).
+No qualified cohort, physical audio proof, hardware evidence or release.

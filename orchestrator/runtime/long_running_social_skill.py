@@ -58,6 +58,10 @@ class LongRunningSocialSkill:
         self._wall_clock = wall_clock
         self._lock = asyncio.Lock()
         self._tasks: set[asyncio.Task[None]] = set()
+        # Host-local identity for decisions sent to SC but not yet returned.
+        # Never put this token in model context or a persisted snapshot.
+        self._offer_revision = object()
+        self._closed = False
         self._available: bool | None = None
         self._offer: dict[str, Any] = {}
         self._catalog_checked_at: float | None = None
@@ -94,7 +98,10 @@ class LongRunningSocialSkill:
     ) -> None:
         """Carry out a decision without delaying the response that carried it."""
 
-        self._spawn(self.apply(decision, context=context, session_id=session_id, turn_id=turn_id))
+        if self._closed:
+            return
+        self._spawn(self.apply(decision, context=context, session_id=session_id, turn_id=turn_id,
+                               offer=self._offer_revision))
 
     async def settle(self) -> None:
         """Wait for decisions and stops already scheduled."""
@@ -104,8 +111,10 @@ class LongRunningSocialSkill:
 
     async def shutdown(self) -> None:
         """Release this Host's attention after any outstanding start completes."""
+        self._closed = True
         await self.settle()
         async with self._lock:
+            self._available = False
             if self._run is None or self.invoker is None:
                 return
             # The provider's stop operation applies to its current run. A
@@ -121,17 +130,32 @@ class LongRunningSocialSkill:
     def schedule_stop(self, reason: str) -> None:
         """Queued behind any decision still being carried out, so a start in flight is stopped too."""
 
+        # Invalidate even when no provider run exists yet. A late inference
+        # can otherwise open the very run this control was meant to end.
+        self._revoke_offers()
         self._spawn(self.stop(reason))
+
+    def _revoke_offers(self) -> None:
+        self._offer_revision = object()
 
     async def apply(
         self, decision: LongRunningSocialSkillDecision, *, context: dict[str, Any], session_id: str,
-        turn_id: str = "",
+        turn_id: str = "", offer: object | None = None,
     ) -> None:
         """One Social Cognition decision; a stale or unsupported one does not run."""
 
+        if offer is None:
+            if self._closed:
+                return
+            offer = self._offer_revision
         async with self._lock:
+            if offer is not self._offer_revision:
+                logger.info("social_skill_queued_decision_revoked session_id=%s", session_id)
+                return
             self._session_id = session_id or self._session_id
             error = social_skill_decision_error(decision, {**context, **self.context()})
+            if (self._run or {}).get("stop_pending") and decision.action != "stop":
+                error = "attention_stop_pending"
             if error or self.invoker is None:
                 self._record("social_skill_not_run", "not_run", turn_id=turn_id,
                              reason=error or "soridormi_unavailable", target_ref=decision.target_ref)
@@ -184,6 +208,7 @@ class LongRunningSocialSkill:
     async def stop(self, reason: str, *, turn_id: str = "") -> None:
         """The Host's deterministic ends: a reflex, a new conversation, conversation idle."""
 
+        self._revoke_offers()
         async with self._lock:
             if self._run is not None:
                 await self._stop(reason, turn_id=turn_id)
@@ -191,7 +216,7 @@ class LongRunningSocialSkill:
     async def sync(self, *, last_activity_s: float | None, conversation_id: str | None) -> None:
         """Mechanical upkeep from the ambient perception loop: catalog, status and idle."""
 
-        if self.invoker is None or self._lock.locked():
+        if self._closed or self.invoker is None or self._lock.locked():
             return  # a decision or stop is being carried out; never stall the ambient loop behind it
         now = self._clock()
         async with self._lock:
@@ -204,9 +229,13 @@ class LongRunningSocialSkill:
                 return
             if conversation_id is not None and conversation_id != self._conversation_id:
                 previous, self._conversation_id = self._conversation_id, conversation_id
-                if previous is not None and self._run is not None:
-                    await self._stop("new_conversation")
+                if previous is not None:
+                    self._revoke_offers()
+                    if self._run is not None:
+                        await self._stop("new_conversation")
             if self._run is None:
+                if last_activity_s is not None and self._wall_clock() - last_activity_s >= self.idle_timeout_s:
+                    self._revoke_offers()
                 return
             if now - self._status_checked_at >= STATUS_INTERVAL_S:
                 self._status_checked_at = now
@@ -296,7 +325,10 @@ class LongRunningSocialSkill:
                 "soridormi.attention.stop", {"reason": reason},
                 context=ToolInvocationContext(allow_safety_controls=True),
             )
-            if outcome.status != "success" and self._run is not None:
+            if self._run is not None and (
+                outcome.status != "success" or not isinstance(outcome.output, dict)
+                or outcome.output.get("active") is not False
+            ):
                 # Keep the run so the next upkeep pass retries; never record an end that did not happen.
                 logger.warning("long_running_social_skill_stop_failed reason=%s error=%s", reason, outcome.error)
                 self._run["stop_pending"] = reason
@@ -307,6 +339,7 @@ class LongRunningSocialSkill:
         run = self._run
         if run is None:
             return
+        self._revoke_offers()
         self._run = None
         self._last_end = {"target_ref": run["target_ref"], "reason": reason}
         self._record("social_skill_ended", "ended", turn_id=turn_id, attention_id=run["attention_id"],
@@ -345,20 +378,28 @@ def social_skill_of(runtime: Any) -> LongRunningSocialSkill | None:
     return skill if isinstance(skill, LongRunningSocialSkill) else None
 
 
-def with_social_skill_context(runtime: Any, context: dict[str, Any]) -> dict[str, Any]:
-    """The Social Cognition context with the skill's offer and state, when the Host has one."""
-
+def with_social_skill_context(
+    runtime: Any, context: dict[str, Any],
+) -> tuple[dict[str, Any], object | None]:
+    """Capture permission for this SC call separately from the model-visible state."""
     skill = social_skill_of(runtime)
-    return {**context, **skill.context()} if skill is not None else dict(context)
+    if skill is None:
+        return context, None
+    return {**context, **skill.context()}, skill._offer_revision
 
 
 def apply_social_skill_decision(
     runtime: Any, result: SocialCognitionOutput, *, request: SocialCognitionRequest, session_id: str,
+    offer: object | None,
 ) -> None:
     skill = social_skill_of(runtime)
-    if skill is not None and result.social_skill is not None:
-        skill.schedule(result.social_skill, context=request.context, session_id=session_id,
-                       turn_id=str(request.source_turn.get("turn_id") or ""))
+    if skill is None or result.social_skill is None:
+        return
+    if offer is None or offer is not skill._offer_revision:
+        logger.info("social_skill_offer_revoked session_id=%s", session_id)
+        return
+    skill.schedule(result.social_skill, context=request.context, session_id=session_id,
+                   turn_id=str(request.source_turn.get("turn_id") or ""))
 
 
 async def sync_social_skill(host: Any) -> None:

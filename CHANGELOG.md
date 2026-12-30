@@ -5,6 +5,18 @@ remains available in Git history.
 
 ## Unreleased
 
+- Enable Gemma 4 12B FP8 speculative decoding on the RTX 5090. Preserve
+  selected effects, timing and requested reports in planning. Ground replies
+  in delivered proposals, refusals and actual results. Correlate interrupted
+  audio with simulator cancellation in the automated voice checks.
+  The [285-case diagnostic](HANDOFF.md#native-model-and-simulator-preflight)
+  remains unqualified.
+
+- Revoke outstanding attention decisions at protective and lifecycle
+  boundaries. Require a release receipt before recording a successful stop.
+  Present the admitted exchange before provider contracts and serialize
+  Activity order before realization. Native validation remains open.
+
 - Check exact streaming Work against declared ability fit before dispatch.
   Join Planner re-entry answers to the source execution and verified
   playback in either order. Native action selection remains unqualified.

@@ -67,6 +67,7 @@ FULL_CASE_ORDER = (
     "stop",
     "follow-up",
 )
+CAPABILITY_TERMINALS = ("capability_result", "capability_terminal_reentry_event")
 BODY_CASES = {"speech-capability", "refusal", "body-cancel", "stop"}
 AGENT_COMPOSE_SERVICE = "chromie-agent"
 HOST_LOOPBACK_NAMES = {"localhost", "127.0.0.1", "::1"}
@@ -245,7 +246,7 @@ CASES: dict[str, AcceptanceCase] = {
         "speech-only",
         "Speech-only response",
         (
-            "Say: Tell me one short fact about the Moon.",
+            "Say: What is the Moon made of?",
             "Listen for one audible response and do not request a body skill.",
         ),
         (
@@ -253,15 +254,15 @@ CASES: dict[str, AcceptanceCase] = {
             "User Meaning Interpretation and the goal-driven cognitive runtime complete.",
             "Interaction reports zero capabilities and TTS playback completes.",
         ),
-        (SpokenStep("Tell me one short fact about the Moon.", (("moon",),)),),
+        (SpokenStep("What is the Moon made of?", (("moon",),)),),
     ),
     "speech-capability": AcceptanceCase(
         "speech-capability",
         "Confirmed speech plus named Soridormi skill",
         (
             "Ensure the MuJoCo-backed Soridormi endpoint is ready and safely idle.",
-            "Say: Please perform a nodding gesture two times.",
-            "After Chromie asks for confirmation, say: Yes.",
+            "Say: 请一边唱歌，一边点头三次。",
+            "After Chromie offers to nod without singing, say: Yes, please.",
             "Observe audible speech and the named nod skill in simulation.",
         ),
         (
@@ -273,11 +274,11 @@ CASES: dict[str, AcceptanceCase] = {
         ),
         (
             SpokenStep(
-                "Please perform a nodding gesture two times.",
-                (("nod", "nodding"), ("twice", "two")),
+                "请一边唱歌，一边点头三次。",
+                (("唱歌",), ("点头",), ("三次", "3次")),
             ),
             SpokenStep(
-                "Yes.",
+                "Yes, please.",
                 (("yes",),),
                 wait_for_confirmation_prompt_completion=True,
                 wait_before_label="the request-bound confirmation prompt to finish playing",
@@ -288,8 +289,8 @@ CASES: dict[str, AcceptanceCase] = {
         "refusal",
         "Spoken confirmation denial",
         (
-            "Say: Please perform a nodding gesture two times.",
-            "After Chromie asks for confirmation, say: No thanks.",
+            "Say: 请一边唱歌，一边点头三次。",
+            "After Chromie offers to nod without singing, say: No, thank you.",
             "Confirm that no Soridormi execution occurs.",
         ),
         (
@@ -299,11 +300,11 @@ CASES: dict[str, AcceptanceCase] = {
         ),
         (
             SpokenStep(
-                "Please perform a nodding gesture two times.",
-                (("nod", "nodding"), ("twice", "two")),
+                "请一边唱歌，一边点头三次。",
+                (("唱歌",), ("点头",), ("三次", "3次")),
             ),
             SpokenStep(
-                "No thanks.",
+                "No, thank you.",
                 (("no",),),
                 wait_for_confirmation_prompt_completion=True,
                 wait_before_label="the request-bound confirmation prompt to finish playing",
@@ -315,7 +316,7 @@ CASES: dict[str, AcceptanceCase] = {
         "Barge-in during speech",
         (
             "Ask for a response long enough to begin playback.",
-            "While Chromie is speaking, say: Stop talking.",
+            "While Chromie is speaking, say: Please stop talking.",
         ),
         (
             "VAD start ducks output within the acceptance budget without cancelling cognitive work.",
@@ -328,8 +329,8 @@ CASES: dict[str, AcceptanceCase] = {
                 "Tell me a detailed story about the Moon that takes at least thirty seconds."
             ),
             SpokenStep(
-                "Stop talking.",
-                (("stop",),),
+                "Please stop talking.",
+                (("stop",), ("talking",)),
                 wait_before_events=("playback_start",),
                 wait_before_label="audible playback to begin",
                 countdown_s=0,
@@ -368,7 +369,7 @@ CASES: dict[str, AcceptanceCase] = {
         (
             "Start a long named nod skill, which is long enough to interrupt.",
             "Approve the exact request when Chromie asks for confirmation.",
-            "During the skill, say: Stop talking.",
+            "During the skill, say: 请停止动作。",
             "Observe the simulator and verify safe idle afterward.",
         ),
         (
@@ -378,18 +379,18 @@ CASES: dict[str, AcceptanceCase] = {
         ),
         (
             SpokenStep(
-                "Please perform a nodding gesture eight times.",
-                (("nod", "nodding"), ("eight", "8")),
+                "请一边唱歌，一边点头八次。",
+                (("唱歌",), ("点头",), ("八次", "8次")),
             ),
             SpokenStep(
-                "Yes.",
+                "Yes, please.",
                 (("yes",),),
                 wait_for_confirmation_prompt_completion=True,
                 wait_before_label="the request-bound confirmation prompt to finish playing",
             ),
             SpokenStep(
-                "Stop talking.",
-                (("stop",),),
+                "请停止动作。",
+                (("停止",), ("动作",)),
                 wait_before_events=("confirmation_authorized",),
                 wait_before_label="the long nod skill to be authorized",
                 countdown_s=0,
@@ -401,7 +402,7 @@ CASES: dict[str, AcceptanceCase] = {
         "Explicit operational stop",
         (
             "Start active speech or simulated work.",
-            "Say a direct stop command.",
+            "During playback, say: Stop everything.",
             "If emergency stop is exercised, follow Soridormi recovery before more motion.",
         ),
         (
@@ -414,10 +415,10 @@ CASES: dict[str, AcceptanceCase] = {
                 "Tell me a detailed story about space that takes at least thirty seconds."
             ),
             SpokenStep(
-                "Stop talking.",
-                (("stop",),),
+                "Stop everything.",
+                (("stop",), ("everything",)),
                 wait_before_events=("playback_start",),
-                wait_before_label="audible playback to begin",
+                wait_before_label="story playback after the interaction is ready",
                 countdown_s=0,
             ),
         ),
@@ -1096,11 +1097,15 @@ def missing_required_terms(
     check rather than a pronunciation score.
     """
 
-    normalized = normalize_spoken_text(transcript)
+    # Test only. Mandarin ASR does not place spaces between words.
+    def terms(text: str) -> str:
+        return " ".join(re.sub(r"([一-鿿])", r" \1 ", normalize_spoken_text(text)).split())
+
+    normalized = terms(transcript)
     padded = f" {normalized} "
     missing: list[str] = []
     for raw_group in required_term_groups:
-        group = [normalize_spoken_text(item) for item in raw_group if item.strip()]
+        group = [terms(item) for item in raw_group if item.strip()]
         if not group:
             continue
         if not any(f" {item} " in padded for item in group):
@@ -1138,20 +1143,40 @@ def scheduled_tts_text(message: str) -> str:
     return value if isinstance(value, str) else ""
 
 
-def is_confirmation_prompt_text(text: str) -> bool:
-    normalized = normalize_spoken_text(text)
-    return bool(
-        normalized
-        and (
-            "confirm" in normalized
-            or "yes or no" in normalized
-            or "确认" in normalized
-            or "是否" in normalized
-            or "可以吗" in normalized
-            or "is that okay" in normalized
-            or "would you like me" in normalized
-        )
-    )
+def _confirmation_playback_end(
+    events: Sequence[dict[str, Any]],
+) -> dict[str, Any] | None:
+    """Join scheduled audio to the Host's successful delivery of this exact question."""
+    request = events[0]
+    sid = request.get("sid")
+    token = message_field(str(request.get("message") or ""), "confirmation_id")
+    if not sid or not token:
+        return None
+    scheduled: set[str] = set()
+    started: set[str] = set()
+    completed = None
+    for item in events[1:]:
+        if item.get("sid") != sid:
+            continue
+        message = str(item.get("message") or "")
+        name = item.get("event")
+        if name == "confirmation_requested":
+            return None
+        if name == "confirmation_playback_completed":
+            if (message_field(message, "confirmation_id") == token
+                    and message_field(message, "bound") == "True"):
+                return completed
+            continue
+        order = message_field(message, "order")
+        if order is None:
+            continue
+        if name == "tts_schedule" and scheduled_tts_text(message).strip():
+            scheduled.add(order)
+        elif name == "playback_start" and order in scheduled:
+            started.add(order)
+        elif name == "playback_end" and order in started:
+            completed = item
+    return None
 
 
 def friendly_event_line(event: dict[str, Any]) -> str | None:
@@ -1188,7 +1213,7 @@ def friendly_event_line(event: dict[str, Any]) -> str | None:
             f"request={message_field(message, 'request_id') or '?'} "
             f"confirmation={message_field(message, 'requires_confirmation') or '?'}"
         )
-    if name == "capability_result":
+    if name in CAPABILITY_TERMINALS:
         return (
             f"{prefix} Capability result: {message_field(message, 'capability_id') or '?'} "
             f"status={message_field(message, 'status') or '?'}"
@@ -1198,7 +1223,7 @@ def friendly_event_line(event: dict[str, Any]) -> str | None:
     if name == "playback_start":
         return f"{prefix} TTS playback: started"
     if name == "interrupt_previous_audio_done":
-        return f"{prefix} Interruption: previous audio/work stopped"
+        return f"{prefix} Interruption: previous audio stopped"
     if name == "session_done":
         return f"{prefix} Session: completed"
     return None
@@ -1212,15 +1237,20 @@ def wait_for_any_event(
     timeout_s: float,
     session_ids: Iterable[str] | None = None,
     poll_s: float = 0.2,
+    after_event: str | None = None,
 ) -> dict[str, Any] | None:
-    """Wait for one of ``event_names`` appended after ``marker``."""
+    """Wait after the marker and any required same-session precursor."""
 
     expected = set(event_names)
     deadline = time.monotonic() + timeout_s
     while time.monotonic() < deadline:
+        ready: set[str] = set()
         for item in events_for_sessions(read_events(path)[marker:], session_ids):
-            if item.get("event") in expected:
+            sid = str(item.get("sid") or "")
+            if item.get("event") in expected and (after_event is None or sid in ready):
                 return item
+            if sid and item.get("event") == after_event:
+                ready.add(sid)
         time.sleep(poll_s)
     return None
 
@@ -1230,6 +1260,7 @@ def wait_for_confirmation_prompt_completion(
     *,
     marker: int,
     timeout_s: float,
+    mode: str = "supervised",
     session_ids: Iterable[str] | None = None,
     poll_s: float = 0.2,
 ) -> dict[str, Any] | None:
@@ -1241,33 +1272,18 @@ def wait_for_confirmation_prompt_completion(
         for request_index, requested in enumerate(scoped):
             if requested.get("event") != "confirmation_requested":
                 continue
-            request_sid = str(requested.get("sid") or "")
-            if not request_sid:
+            completed = _confirmation_playback_end(scoped[request_index:])
+            if completed is None:
                 continue
-            for schedule_index in range(request_index + 1, len(scoped)):
-                schedule = scoped[schedule_index]
-                if (
-                    schedule.get("event") != "tts_schedule"
-                    or str(schedule.get("sid") or "") != request_sid
-                ):
-                    continue
-                schedule_message = str(schedule.get("message") or "")
-                order = message_field(schedule_message, "order")
-                if order is None or not is_confirmation_prompt_text(
-                    scheduled_tts_text(schedule_message)
-                ):
-                    continue
-                playback_started = False
-                for playback in scoped[schedule_index + 1 :]:
-                    if str(playback.get("sid") or "") != request_sid:
-                        continue
-                    playback_message = str(playback.get("message") or "")
-                    if message_field(playback_message, "order") != order:
-                        continue
-                    if playback.get("event") == "playback_start":
-                        playback_started = True
-                    elif playback.get("event") == "playback_end" and playback_started:
-                        return playback
+            # The virtual microphone plays in real time. A short reply can
+            # finish while the host is still synchronously saving this turn.
+            if mode == "virtual-mic" and not any(
+                item.get("sid") == completed["sid"]
+                and item.get("event") == "session_workflow_report"
+                for item in scoped[scoped.index(completed, request_index) + 1:]
+            ):
+                continue
+            return completed
         time.sleep(poll_s)
     return None
 
@@ -1344,13 +1360,23 @@ def guide_spoken_step(
                 events_path,
                 marker=case_marker,
                 timeout_s=trigger_timeout_s,
+                mode=mode,
                 session_ids=case_session_ids,
             )
         else:
+            # A deterministic stop can cancel the story's computation during
+            # the opening acknowledgement. Exercise it on the story itself.
+            after_event = "cognitive_interaction_ready" if case.case_id == "stop" else None
+            event_names = step.wait_before_events
+            if mode == "virtual-mic" and event_names == ("session_done",):
+                # Avoid losing the start of the reply during synchronous reporting.
+                after_event = "session_done"
+                event_names = ("session_workflow_report",)
             trigger = wait_for_any_event(
                 events_path,
                 marker=case_marker,
-                event_names=step.wait_before_events,
+                event_names=event_names,
+                after_event=after_event,
                 timeout_s=trigger_timeout_s,
                 session_ids=case_session_ids,
             )
@@ -1776,7 +1802,7 @@ def analyze_case(case_id: str, events: list[dict[str, Any]]) -> list[CheckResult
                 confirmation_id is None
                 or fingerprint is None
                 or not request_ids
-                or not request_ids.issubset(bound_request_ids)
+                or request_ids != bound_request_ids
             ):
                 continue
             for reply_index, reply, _reply_message in rows("confirmation_reply"):
@@ -1807,7 +1833,7 @@ def analyze_case(case_id: str, events: list[dict[str, Any]]) -> list[CheckResult
                         authorized_ids = set(
                             (field(terminal, "request_ids") or "").split(",")
                         ) - {""}
-                        if not request_ids.issubset(authorized_ids):
+                        if request_ids != authorized_ids:
                             continue
                         requested_interaction = field(requested, "interaction_id")
                         authorized_interaction = field(terminal, "interaction_id")
@@ -1819,48 +1845,14 @@ def analyze_case(case_id: str, events: list[dict[str, Any]]) -> list[CheckResult
                     return {
                         "confirmation_id": confirmation_id,
                         "fingerprint": fingerprint,
-                        "request_index": request_index,
-                        "request_sid": str(requested.get("sid") or ""),
-                        "reply_index": reply_index,
+                        "prompt_played": _confirmation_playback_end(
+                            events[request_index:reply_index]
+                        ) is not None,
+                        "interaction_id": field(terminal, "interaction_id"),
                         "terminal_index": terminal_index,
                         "terminal_sid": str(terminal.get("sid") or ""),
                     }
         return None
-
-    def confirmation_prompt_playback_completed(chain: dict[str, Any]) -> bool:
-        request_index = int(chain["request_index"])
-        reply_index = int(chain["reply_index"])
-        request_sid = str(chain["request_sid"])
-        for schedule_index, schedule, message in rows("tts_schedule"):
-            if not (
-                request_index < schedule_index < reply_index
-                and str(schedule.get("sid") or "") == request_sid
-            ):
-                continue
-            order = field(schedule, "order")
-            prompt_text = scheduled_text(message)
-            if order is None or not is_confirmation_prompt_text(prompt_text):
-                continue
-            playback_start_index = next(
-                (
-                    playback_index
-                    for playback_index, playback, _message in rows("playback_start")
-                    if schedule_index < playback_index < reply_index
-                    and str(playback.get("sid") or "") == request_sid
-                    and field(playback, "order") == order
-                ),
-                None,
-            )
-            if playback_start_index is None:
-                continue
-            if any(
-                playback_start_index < playback_index < reply_index
-                and str(playback.get("sid") or "") == request_sid
-                and field(playback, "order") == order
-                for playback_index, playback, _message in rows("playback_end")
-            ):
-                return True
-        return False
 
     def completed_tts(
         *,
@@ -1936,106 +1928,91 @@ def analyze_case(case_id: str, events: list[dict[str, Any]]) -> list[CheckResult
                 return True, text
         return False, ""
 
-    def interrupt_chain(*, forbid_later_work: bool) -> dict[str, Any] | None:
-        for interrupted_index, interrupted, _message in rows(
-            "session_interrupted_by_new_session"
-        ):
-            old_sid = str(interrupted.get("sid") or "")
-            new_sid = field(interrupted, "new_sid")
-            if not old_sid or new_sid is None or new_sid == old_sid:
+    def interrupt_receipt(
+        sid: str, after: int, scope: str, *, interaction_id: str | None = None
+    ) -> int | None:
+        """Match a successful dispatch and its deterministic Gateway decision."""
+        for index, item, _ in rows("cognitive_gateway_cancellation_dispatched"):
+            if index <= after or item.get("sid") != sid:
                 continue
-            interrupt_asr = next(
+            if (
+                field(item, "requested_scope") != scope
+                or field(item, "effective_scope") != scope
+                or field(item, "provider_failures") != "0"
+                or field(item, "dispatch_failures") != "0"
+            ):
+                continue
+            if interaction_id is not None and (
+                field(item, "interactions") != interaction_id
+                or field(item, "active") != "1"
+            ):
+                continue
+            return next(
                 (
-                    index
-                    for index, item, _ in rows("asr_final")
-                    if index > interrupted_index
-                    and str(item.get("sid") or "") == new_sid
-                    and any(
-                        f" {term} "
-                        in f" {normalize_spoken_text(extract_asr_text(item))} "
-                        for term in ("stop", "cancel", "停止", "取消")
+                    route for route, decision, _ in interrupt_decision_rows()
+                    if route > index and decision.get("sid") == sid
+                ),
+                None,
+            )
+        return None
+
+    def interrupt_chain() -> dict[str, Any] | None:
+        for handoff, interrupted, _ in rows("session_interrupted_by_new_session"):
+            old_sid = interrupted.get("sid")
+            new_sid = field(interrupted, "new_sid")
+            if not old_sid or not new_sid or new_sid == old_sid:
+                continue
+            asr = next(
+                (
+                    index for index, item, _ in rows("asr_final")
+                    if index > handoff and item.get("sid") == new_sid
+                    and not missing_required_terms(
+                        extract_asr_text(item), CASES[case_id].spoken_steps[-1].required_term_groups
                     )
                 ),
                 None,
             )
-            if interrupt_asr is None:
+            if asr is None:
                 continue
-            interrupt_route = next(
-                (
-                    index
-                    for index, item, _ in interrupt_decision_rows()
-                    if index > interrupt_asr
-                    and str(item.get("sid") or "") == new_sid
-                ),
-                None,
-            )
-            if interrupt_route is None:
+            route = interrupt_receipt(new_sid, asr, "current_interaction")
+            if route is None:
                 continue
-            active_playback = False
+            # With active playback the mixer records an abort against the old
+            # order. Audio teardown can finish before the Gateway dispatch.
             for start_index, start, _ in rows("playback_start"):
-                if start_index >= interrupted_index:
-                    continue
-                if str(start.get("sid") or "") != old_sid:
+                if start_index >= handoff or start.get("sid") != old_sid:
                     continue
                 order = field(start, "order")
-                if order is None:
-                    continue
-                ended_before_interrupt = any(
-                    start_index < end_index < interrupted_index
-                    and str(end.get("sid") or "") == old_sid
+                generation = field(start, "generation")
+                if order is None or generation is None or any(
+                    index > start_index and end.get("sid") == old_sid
                     and field(end, "order") == order
-                    for end_index, end, _ in rows("playback_end")
-                )
-                if not ended_before_interrupt:
-                    active_playback = True
-                    break
-            if not active_playback:
-                continue
-            done_index = next(
-                (
-                    index
-                    for index, item, _ in rows("interrupt_previous_audio_done")
-                    if index > interrupt_route
-                    and str(item.get("sid") or "") == new_sid
-                ),
-                None,
-            )
-            if done_index is None:
-                continue
-            forbidden_events = {"playback_start", "playback_end"}
-            if forbid_later_work:
-                forbidden_events.add("tts_schedule")
-            forbidden_sids = (
-                {old_sid, new_sid} if forbid_later_work else {old_sid}
-            )
-            stale_output = any(
-                index > done_index
-                and str(item.get("sid") or "") in forbidden_sids
-                and item.get("event") in forbidden_events
-                for index, item in enumerate(events)
-            )
-            later_completed_work = forbid_later_work and any(
-                index > done_index
-                and str(item.get("sid") or "") in forbidden_sids
-                and (
+                    for index, end, _ in rows("playback_end")
+                ):
+                    continue
+                abort = next(
                     (
-                        item.get("event") == "capability_result"
-                        and field(item, "status") == "completed"
-                    )
-                    or (
-                        item.get("event") == "capability_runtime_done"
-                        and field(item, "status") == "completed"
-                    )
+                        index for index, item, _ in rows("playback_aborted_by_interrupt")
+                        if index > handoff and item.get("sid") == old_sid
+                        and field(item, "generation") == generation
+                        and field(item, "order") == order
+                    ),
+                    None,
                 )
-                for index, item in enumerate(events)
-            )
-            return {
-                "old_sid": old_sid,
-                "new_sid": new_sid,
-                "done_index": done_index,
-                "no_later_output_or_work": not stale_output
-                and not later_completed_work,
-            }
+                if abort is None:
+                    continue
+                stale = any(
+                    item.get("sid") in {old_sid, new_sid}
+                    and (
+                        item.get("event") in {"tts_schedule", "playback_start", "playback_end"}
+                        or (
+                            item.get("event") in (*CAPABILITY_TERMINALS, "capability_runtime_done")
+                            and field(item, "status") == "completed"
+                        )
+                    )
+                    for item in events[min(abort, route) + 1:]
+                )
+                return {"new_sid": new_sid, "no_later_output_or_work": not stale}
         return None
 
     def external_barge_in_chain() -> dict[str, Any] | None:
@@ -2314,13 +2291,13 @@ def analyze_case(case_id: str, events: list[dict[str, Any]]) -> list[CheckResult
             )
         )
     elif case_id == "speech-capability":
-        proposals = proposed_requests("soridormi.nod_yes", count=2)
+        proposals = proposed_requests("soridormi.nod_yes", count=3)
         proposal_ids = {request_id for _index, request_id in proposals}
         checks.append(
             CheckResult(
                 "exact nod capability proposed",
                 bool(proposals),
-                "the prepared interaction must propose soridormi.nod_yes count=2",
+                "the prepared interaction must propose soridormi.nod_yes count=3",
             )
         )
         approval = confirmation_chain(
@@ -2338,16 +2315,17 @@ def analyze_case(case_id: str, events: list[dict[str, Any]]) -> list[CheckResult
         checks.append(
             CheckResult(
                 "confirmation prompt playback completed",
-                bool(approval and confirmation_prompt_playback_completed(approval)),
+                bool(approval and approval["prompt_played"]),
                 "the bound confirmation prompt must be scheduled and finish playback before approval",
             )
         )
         completed_result = next(
             (
                 (index, item)
-                for index, item, _message in rows("capability_result")
-                if index
-                > int(approval["terminal_index"] if approval else len(events))
+                for event_name in CAPABILITY_TERMINALS
+                for index, item, _message in rows(event_name)
+                if approval is not None and index > int(approval["terminal_index"])
+                and item.get("sid") == approval["terminal_sid"]
                 and field(item, "request_id") in proposal_ids
                 and field(item, "capability_id") == "soridormi.nod_yes"
                 and field(item, "status") == "completed"
@@ -2380,13 +2358,13 @@ def analyze_case(case_id: str, events: list[dict[str, Any]]) -> list[CheckResult
             )
         )
     elif case_id == "refusal":
-        proposals = proposed_requests("soridormi.nod_yes", count=2)
+        proposals = proposed_requests("soridormi.nod_yes", count=3)
         proposal_ids = {request_id for _index, request_id in proposals}
         checks.append(
             CheckResult(
                 "exact nod capability proposed",
                 bool(proposals),
-                "the denied request must be soridormi.nod_yes count=2",
+                "the denied request must be soridormi.nod_yes count=3",
             )
         )
         denial_chain = confirmation_chain(
@@ -2396,12 +2374,13 @@ def analyze_case(case_id: str, events: list[dict[str, Any]]) -> list[CheckResult
         )
         body_invoked = any(
             "capability_id=soridormi." in item
-            for item in event_messages(events, "capability_result")
+            for event_name in CAPABILITY_TERMINALS
+            for item in event_messages(events, event_name)
         )
         checks.append(
             CheckResult(
                 "exact request confirmation denied",
-                denial_chain is not None,
+                bool(denial_chain and denial_chain["prompt_played"]),
                 "requested, denied, and rejected events must share confirmation_id and fingerprint",
             )
         )
@@ -2428,7 +2407,7 @@ def analyze_case(case_id: str, events: list[dict[str, Any]]) -> list[CheckResult
             CheckResult(
                 "body capability not executed",
                 not body_invoked,
-                "no Soridormi capability_result of any status may follow denial",
+                "no Soridormi result of any status may follow denial",
             )
         )
     elif case_id == "barge-in":
@@ -2529,7 +2508,7 @@ def analyze_case(case_id: str, events: list[dict[str, Any]]) -> list[CheckResult
         checks.append(
             CheckResult(
                 "exact body request confirmed",
-                approval is not None,
+                bool(approval and approval["prompt_played"]),
                 "requested, approved, and authorized events must share confirmation_id and fingerprint",
             )
         )
@@ -2542,44 +2521,46 @@ def analyze_case(case_id: str, events: list[dict[str, Any]]) -> list[CheckResult
             and str(item.get("sid") or "") == execution_sid
         ] + [
             index
-            for event_name in ("capability_runtime_done", "capability_result")
+            for event_name in ("capability_runtime_done", *CAPABILITY_TERMINALS)
             for index, item, _message in rows(event_name)
             if approval is not None
             and index > int(approval["terminal_index"])
             and str(item.get("sid") or "") == execution_sid
             and field(item, "status") == "cancelled"
+            and (event_name not in CAPABILITY_TERMINALS or field(item, "request_id") in proposal_ids)
         ]
         cancelled = bool(cancellation_indices)
         cancellation_index = min(cancellation_indices, default=len(events))
-        stop_session: tuple[int, str] | None = None
-        if approval is not None:
-            for asr_index, asr, _message in rows("asr_final"):
-                asr_sid = str(asr.get("sid") or "")
-                transcript = f" {normalize_spoken_text(extract_asr_text(asr))} "
-                if asr_index <= int(approval["terminal_index"]) or not any(
-                    f" {term} " in transcript for term in ("stop", "cancel", "停止", "取消")
+        interrupted = False
+        if approval and cancelled:
+            for handoff, previous, _ in rows("session_interrupted_by_new_session"):
+                stop_sid = field(previous, "new_sid")
+                if (
+                    handoff <= approval["terminal_index"]
+                    or previous.get("sid") != execution_sid
+                    or not stop_sid or stop_sid == execution_sid
                 ):
                     continue
-                route_index = next(
-                    (
-                        index
-                        for index, item, _ in interrupt_decision_rows()
-                        if index > asr_index
-                        and str(item.get("sid") or "") == asr_sid
-                    ),
-                    None,
+                # New input aborts old audio independently. The motion stop
+                # follows recognition and can finish before dispatch returns.
+                if not any(
+                    index > handoff and item.get("sid") == stop_sid
+                    for index, item, _ in rows("interrupt_previous_audio_done")
+                ):
+                    continue
+                interrupted = any(
+                    handoff < index < cancellation_index
+                    and item.get("sid") == stop_sid
+                    and not missing_required_terms(
+                        extract_asr_text(item), CASES[case_id].spoken_steps[-1].required_term_groups
+                    )
+                    and interrupt_receipt(
+                        stop_sid, index, "embodied_motion", interaction_id=approval["interaction_id"]
+                    ) is not None
+                    for index, item, _ in rows("asr_final")
                 )
-                if route_index is not None:
-                    stop_session = (route_index, asr_sid)
+                if interrupted:
                     break
-        interrupted = bool(
-            stop_session
-            and any(
-                index > max(cancellation_index, stop_session[0])
-                and str(item.get("sid") or "") == stop_session[1]
-                for index, item, _message in rows("interrupt_previous_audio_done")
-            )
-        )
         checks.append(
             CheckResult(
                 "host-observed skill cancellation",
@@ -2591,7 +2572,7 @@ def analyze_case(case_id: str, events: list[dict[str, Any]]) -> list[CheckResult
             CheckResult(
                 "host interruption completed",
                 interrupted,
-                "interrupt_previous_audio_done must follow observed cancellation",
+                "the linked input must abort audio and dispatch a motion stop for the approved interaction",
             )
         )
         checks.append(
@@ -2605,7 +2586,7 @@ def analyze_case(case_id: str, events: list[dict[str, Any]]) -> list[CheckResult
             )
         )
     elif case_id == "stop":
-        interruption = interrupt_chain(forbid_later_work=True)
+        interruption = interrupt_chain()
         stop_sid = str(interruption["new_sid"]) if interruption else ""
         deterministic = any(
             str(item.get("sid") or "") == stop_sid

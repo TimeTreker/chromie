@@ -310,7 +310,7 @@ def reentry_assignment_states(
 
 
 def _responsibility_refs_first(node: Any, *, _seen: set[int] | None = None) -> None:
-    """Each Activity names the Responsibilities it serves before its Capability and args.
+    """Bind Activity ownership and sequence before choosing how to realize it.
 
     The model then writes a shared read for every Responsibility it serves instead of
     binding it to the one whose words it was writing (live 2026-10-15: one weather read
@@ -326,7 +326,9 @@ def _responsibility_refs_first(node: Any, *, _seen: set[int] | None = None) -> N
     if isinstance(node, dict):
         properties = node.get("properties")
         if isinstance(properties, dict) and "role" in properties and "source_responsibility_refs" in properties:
-            first = ("role", "source_responsibility_refs")
+            first = tuple(name for name in (
+                "role", "source_responsibility_refs", "activity_id", "timing", "depends_on",
+            ) if name in properties)
             node["properties"] = {**{name: properties[name] for name in first},
                                   **{name: value for name, value in properties.items() if name not in first}}
         if isinstance(properties, dict) and "supporting_facts" in properties:

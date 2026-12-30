@@ -688,7 +688,9 @@ def _configure_environment(args: argparse.Namespace, evidence_dir: Path) -> None
 SOCIAL_SKILL_TURN_SETTLE_S = 30.0
 
 
-async def _settled_soridormi_status(invoker: Any, social_skill: Any) -> dict[str, Any]:
+async def _settled_soridormi_status(
+    invoker: Any, social_skill: Any, *, reflex: bool = False,
+) -> dict[str, Any]:
     """The post-turn status; Work left running still fails the safe-idle check.
 
     While the long-running social skill runs, its own body turn toward a person beyond the
@@ -696,9 +698,16 @@ async def _settled_soridormi_status(invoker: Any, social_skill: Any) -> dict[str
     (live 2026-10-29: attention started at the end of a celebrate turn and was still turning).
     """
 
+    if social_skill is not None:
+        await social_skill.settle()
     status = await _invoke_soridormi_status(invoker)
+    if reflex:
+        return status  # No grace period after a protective control.
     deadline = time.monotonic() + SOCIAL_SKILL_TURN_SETTLE_S
-    while (status.get("active_task") is not None and social_skill is not None
+    while (isinstance(task := status.get("active_task"), dict)
+           and task.get("skill_id") == "look_at_person" and task.get("purpose") == "turn_toward_gaze_target"
+           and not status.get("emergency_stop") and not status.get("fallen")
+           and social_skill is not None
            and social_skill.context().get(SOCIAL_SKILL_CONTEXT_KEY, {}).get("active") is True
            and time.monotonic() < deadline):
         await asyncio.sleep(1.0)
@@ -1200,7 +1209,7 @@ async def run_check(
             )
             try:
                 status_after_start = time.perf_counter()
-                status_after = await _invoke_soridormi_status(invoker)
+                status_after = await _settled_soridormi_status(invoker, social_skill, reflex=True)
             except Exception as exc:
                 errors.append(
                     "post-reflex Soridormi status probe failed: "
@@ -1222,6 +1231,10 @@ async def run_check(
                     )
                 errors.extend(safe_idle_errors(status_after))
 
+            attention = social_skill.context() if social_skill is not None else {}
+            unreleased = attention.get(SOCIAL_SKILL_CONTEXT_KEY, {}).get("active") is True
+            if unreleased:
+                errors.append("protective control did not release sustained attention")
             debug_summary = build_debug_summary(
                 interpretation={},
                 response=response,
@@ -1248,6 +1261,10 @@ async def run_check(
                 "debug_summary": debug_summary,
                 "errors": errors,
                 "reflex_outcome": reflex_projection,
+                "social_skill_events": list(getattr(social_skill, "events", []))[social_skill_mark:],
+                **attention,
+                **({"harness_failure": {"failure_domain": "safe_idle", "failure_stage": "status_after",
+                                        "failure_class": "attention_not_released"}} if unreleased else {}),
                 "interaction_response": response.model_dump(mode="json"),
                 "capability_contracts": capability_contracts,
                 "reflex": reflex_evidence,
@@ -1691,8 +1708,8 @@ async def run_check(
 
         # An admitted turn may fail after provisional work or another runtime
         # transition. Final state evidence must not depend on semantic success.
-        if social_skill is not None:
-            await social_skill.settle()  # decisions carried out after this turn's response
+        if args.preview_only and social_skill is not None:
+            await social_skill.settle()
         if not args.preview_only:
             try:
                 status_after_start = time.perf_counter()

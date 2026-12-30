@@ -135,7 +135,7 @@ def record_planning_metadata(
             str(metadata.get("confirmation_prompt") or "").strip().split()
         )
         context["pending_questions"] = (
-            [confirmation_prompt] if confirmation_prompt else []
+            [confirmation_prompt] if requires_confirmation and confirmation_prompt else []
         )
         planned_capabilities = metadata.get("planned_capabilities")
         if isinstance(planned_capabilities, list):

@@ -654,6 +654,7 @@ def test_prior_acknowledgement_cannot_cover_later_terminal_failure():
                  "unresolved": ["No Capability can fly to the ceiling."]}),
     ("planner", {"goal_id": "goal:1", "disposition": "refused", "coverage": "uncertain"}),
     ("runtime", {"value_declined": {"verdict": "decline", "reason": "It is not mine to take."}}),
+    ("runtime", {"confirmation_decision": "denied", "effect_execution": "not_authorized"}),
 ])
 def test_limitation_result_is_said_in_this_turn_not_left_pending(owner, facts):
     """Live 2026-10-11: two of three "cannot do" turns left the Planner limitation
@@ -783,8 +784,14 @@ async def test_nonverbal_act_has_real_anchor_and_never_fabricates_speech():
     ("nonverbal", "Hello", True, False), ("respond", "Hello", False, True),
     ("respond", "Hello", True, True), ("respond", "", True, False),
 ])
-def test_decoder_preserves_verbal_and_embodied_expression_contract(function, text, expression, valid):
-    schema = social_cognition_response_schema(request(), [{
+@pytest.mark.parametrize("muted", [False, True])
+def test_decoder_preserves_verbal_and_embodied_expression_contract(function, text, expression, valid, muted):
+    current = request()
+    if muted:
+        current.context["user_turn_envelope"] = {
+            "admission": "reflex_and_admit", "reflex": {"action": "interrupt", "should_speak": False}}
+        valid = valid and not text
+    schema = social_cognition_response_schema(current, [{
         "capability_id": "soridormi.nod", "input_schema": {"type": "object"},
     }])
     raw = response(text=text, function=function)
@@ -1033,7 +1040,7 @@ async def test_host_rejects_obsolete_state_without_delivery_or_work_mutation():
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("state", ["committed", "completed", "cancelled"])
-@pytest.mark.parametrize("path", ["optional", "required"])
+@pytest.mark.parametrize("path", ["optional", "required", "muted_work", "muted_evidence"])
 async def test_state_social_refreshes_continuity_after_previous_speech(state, path):
     from orchestrator.runtime.capability_runtime import CapabilityDefinitionRegistry, CapabilityRuntime
     from orchestrator.runtime.cognitive_runtime import CognitiveRuntimePolicy, GoalDrivenRuntimeCoordinator
@@ -1049,6 +1056,11 @@ async def test_state_social_refreshes_continuity_after_previous_speech(state, pa
                 "active_goal_snapshots": [{"goal_id": "goal:1", "work_status": "planning"}],
                 "active_task_snapshots": [{"task_id": "task:1", "status": "planning"}],
                 "user_turn_envelope": {"turn_id": "turn"}}
+    muted = path in {"muted_work", "muted_evidence"}
+    if muted:
+        original["user_turn_envelope"].update(
+            admission="reflex_and_admit", reflex={"action": "interrupt", "should_speak": False})
+    evidence = ["execution:" + state] if path == "muted_evidence" else []
     live = copy.deepcopy(original)
     requests, expression_contexts, refreshes = [], [], []
 
@@ -1087,10 +1099,13 @@ async def test_state_social_refreshes_continuity_after_previous_speech(state, pa
         communication_needs=[{"need_id": "progress", "owner": "planner", "kind": "answer", "reference_id": "plan", "source_goal_ids": ["goal:1"]}])
     work = CognitiveWorkRequest(sid="sid", text="Nod once", context=copy.deepcopy(original), history=original["history"],
         responsibilities=[{"local_ref": "r1", "outcome": "Nod once",  "confidence": 1.0}])
+    refreshed = copy.deepcopy(original)
+    if muted:
+        refreshed.pop("user_turn_envelope")
     pending = (
         coordinator.start_state_interaction(None, work_request=work, turn_id="turn", plan=plan)
         if path == "optional" else asyncio.create_task(coordinator.resolve_plan_interaction(
-            None, plan=plan, work_request=work, session_id="sid", language="en", context=copy.deepcopy(original),
+            None, plan=plan, work_request=work, session_id="sid", language="en", context=refreshed, evidence_refs=evidence,
         ))
     )
     try:
@@ -1117,7 +1132,10 @@ async def test_state_social_refreshes_continuity_after_previous_speech(state, pa
         assert "runtime_admission" not in packet.context
         assert packet.context["history"] == original["history"]
         assert packet.responsibilities == work.responsibilities
-        assert packet.source_refs == [plan.plan_id] and packet.goal_ids == plan.goal_ids
+        assert packet.source_refs == [plan.plan_id, *evidence] and packet.goal_ids == plan.goal_ids
+        if muted:
+            assert packet.context["user_turn_envelope"] == original["user_turn_envelope"]
+            assert packet.trigger == ("evidence" if evidence else "work_state")
         assert packet.context["canonical_plan_resolution"] == plan.prompt_projection()
         assert expression_contexts == [packet.context]
         assert refreshes == ["sid"]
@@ -2423,14 +2441,18 @@ def test_changed_scope_requires_asking_even_with_an_independent_answer(owner, re
     assert "specific proposed Work" in social_cognition_prompt(current, [], num_ctx=65536)
 
 
-@pytest.mark.parametrize("disposition", ["unavailable", "refused"])
-def test_single_planner_limitation_counts_only_distinct_messages(disposition):
+@pytest.mark.parametrize("owner,facts", [
+    ("planner", {"disposition": "unavailable"}),
+    ("planner", {"disposition": "refused"}),
+    ("runtime", {"confirmation_decision": "denied", "effect_execution": "not_authorized"}),
+])
+def test_single_limitation_counts_only_distinct_messages(owner, facts):
     from agent.app.social_cognition import _message_count_wire_schema
     from shared.chromie_contracts.plan import SocialCommunicationNeed
 
     need = SocialCommunicationNeed(
-        need_id="limit", owner="planner", kind="result", reference_id="plan:1",
-        source_goal_ids=["goal:1"], facts={"disposition": disposition},
+        need_id="limit", owner=owner, kind="result", reference_id="plan:1",
+        source_goal_ids=["goal:1"], facts=facts,
     )
     current = request(trigger="work_state", communication_needs=[need])
     validator = Draft202012Validator(_message_count_wire_schema(
@@ -2440,6 +2462,14 @@ def test_single_planner_limitation_counts_only_distinct_messages(disposition):
     reply.update(need_outcomes={"limit": "covered"}, message_count="one")
     validator.validate(reply)
     assert not validator.is_valid({**reply, "activities": reply["activities"] * 2})
+    if owner == "runtime":
+        # Distinct messages are still SC's choice. A duplicate cannot hide
+        # in a second act after SC has committed to a single notification.
+        second = {**reply["activities"][0], "activity_id": "other", "addressed_need_ids": [],
+                  "text": "Thanks for letting me know."}
+        pair = {**reply, "activities": [*reply["activities"], second]}
+        assert not validator.is_valid(pair)
+        validator.validate({**pair, "message_count": "several"})
 
 
 def test_limitation_binds_the_current_request_to_its_unresolved_effects_as_data():
@@ -2464,6 +2494,31 @@ def test_limitation_binds_the_current_request_to_its_unresolved_effects_as_data(
     del need.facts["step_ids"]
     notice = _social_output_notice(current, counted=True, deep=False)
     assert [json.loads(line) for line in notice.splitlines() if line.startswith("{")] == [expected]
+
+
+def test_completed_work_notice_uses_only_the_current_effect_after_a_reduced_offer():
+    from agent.app.social_cognition import _social_output_notice
+    from shared.chromie_contracts.plan import SocialCommunicationNeed
+
+    need = SocialCommunicationNeed(
+        need_id="result", owner="runtime", kind="result", reference_id="plan:1",
+        source_goal_ids=["goal:1"], facts={"status": "completed", "result_kind": "requested_work"},
+    )
+    current = request(
+        trigger="evidence", communication_needs=[need], evidence_refs=["now"],
+        source_turn={"turn_id": "source", "original_text": "Wave and dance."},
+        context={"trusted_terminal_evidence": [
+            {"evidence_id": "old", "status": "completed", "tool_id": "test.dance"},
+            {"evidence_id": "now", "status": "completed", "tool_id": "test.wave"},
+        ]},
+    )
+    notice = _social_output_notice(current, counted=True, deep=False)
+    assert '"test.wave"' in notice and "test.dance" not in notice
+    for refs in ([], ["missing"], ["now", "old"]):
+        other = current.model_copy(update={"evidence_refs": refs})
+        assert "test.wave" not in _social_output_notice(other, counted=True, deep=False)
+    current.context["trusted_terminal_evidence"][1]["status"] = "cancelled"
+    assert "test.wave" not in _social_output_notice(current, counted=True, deep=False)
 
 
 def test_evidence_answer_quotes_the_question_with_complete_current_receipts_only():
@@ -3664,6 +3719,15 @@ def test_timed_answer_notice_depends_on_an_actual_sibling_step(timing_field):
     assert _social_work_delivery_notice(current)
     assert not _social_work_delivery_notice(current.model_copy(update={"context": {}}))
     assert not _social_work_delivery_notice(current.model_copy(update={"trigger": "interpretation"}))
+
+    final = need.model_copy(update={"delivery_phase": "final"})
+    ordered = current.model_copy(update={"communication_needs": [final]})
+    notice = _social_work_delivery_notice(ordered)
+    assert ("pending until Evidence arrives" in notice) == (timing_field == "after_step_ids")
+    assert ("An independent answer" in notice) == (timing_field == "after_step_ids")
+    assert "pending until Evidence arrives" not in _social_work_delivery_notice(
+        ordered.model_copy(update={"trigger": "evidence", "evidence_refs": ["receipt"]})
+    )
 
 
 def test_current_turn_output_guard_keeps_task_acknowledgement_precommitment() -> None:

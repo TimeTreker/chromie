@@ -231,6 +231,10 @@ def build_association_prompt(
             "actual meaning and target Goal IDs. Pending proposal JSON:\n"
             + required_json({"goal_ids": confirmation["goal_ids"], "proposal": confirmation["proposal"]},
                             None, label="Pending confirmation")
+            + '\nUse relationship="confirm" only for clear, unconditional agreement to the whole proposal as offered. '
+            'An explicit refusal is "reject". A question or uncertainty is "reference". A changed condition or '
+            'partial agreement is "modify". A decision on a proposal is more specific than "continue". '
+            'Current reply (quoted JSON): ' + json.dumps(request.text, ensure_ascii=False)
         )
     elif dialogue and not confirmation and any(
         goal.get("responsibility_status", "open") == "open" for goal in candidate_goals
@@ -242,6 +246,13 @@ def build_association_prompt(
             "on an open Goal belongs in associations. Use the most specific relationship for that operation. "
             "A change needs the exact current sources. Leave unused lists empty."
         )
+        if any(goal.get("work_status") == "cancelled" for goal in candidate_goals):
+            decision_cue += (
+                "\n已取消的工作不是待办。若本轮独立提出完整请求，即使旧工作相似也按全新委托处理，"
+                "不继承、修改或替换旧工作。只有本轮确实在操作旧目标才关联它。"
+                "引用历史和取代旧目标不能是同一个 ID。For an independent request use associations=[] "
+                "and new_goals with both related_goal_ids=[] and supersedes_goal_ids=[]."
+            )
     return (
         "Compare every accepted current UMI Responsibility with the supplied retained Goal "
         "candidates. GA is association-only: for each Responsibility, either emit one exact "

@@ -95,6 +95,33 @@ def _message_field(message: str, name: str) -> str | None:
     return match.group(1) if match else None
 
 
+def _provider_modes(events: Sequence[dict[str, Any]]) -> set[str]:
+    """Include the provider's own post-status for detached Soridormi execution."""
+    modes: set[str] = set()
+    terminal_sessions: set[str] = set()
+    for item in events:
+        message = str(item.get("message") or "")
+        sid = str(item.get("sid") or "")
+        name = item.get("event")
+        if name == "capability_runtime_done":
+            mode = _message_field(message, "provider_mode")
+            if mode and mode != "not-used":
+                modes.add(mode)
+        elif name == "capability_terminal_reentry_event" and sid:
+            if (_message_field(message, "capability_id") or "").startswith("soridormi."):
+                terminal_sessions.add(sid)
+        elif name == "soridormi_post_status":
+            mode = _message_field(message, "mode")
+            if mode != "sim" or _message_field(message, "backend") != "runtime":
+                modes.add(mode if mode and mode != "sim" else "unverified")
+            elif sid in terminal_sessions:
+                modes.add(mode)
+                terminal_sessions.remove(sid)
+    if terminal_sessions:
+        modes.add("unverified")
+    return modes
+
+
 def _validate_artifact_manifest(
     evidence_dir: Path,
     *,
@@ -983,45 +1010,20 @@ def verify_bundle(
             )
 
         if case_id in {"speech-capability", "body-cancel"}:
-            case_provider_modes = {
-                match.group(1)
-                for item in case_runtime_events
-                if item.get("event") == "capability_runtime_done"
-                for match in [
-                    re.search(
-                        r"(?:^|\s)provider_mode=([^\s]+)",
-                        str(item.get("message") or ""),
-                    )
-                ]
-                if match is not None and match.group(1) != "not-used"
-            }
-            cancelled_sim_status = bool(
+            case_provider_modes = _provider_modes(case_runtime_events)
+            cancelled_sim_status = (
                 case_id == "body-cancel"
-                and any(
-                    item.get("event") == "soridormi_post_status"
-                    and "mode=sim" in str(item.get("message") or "")
-                    and "backend=runtime" in str(item.get("message") or "")
-                    for item in case_runtime_events
-                )
+                and not case_provider_modes
+                and any(item.get("event") == "soridormi_post_status" for item in case_runtime_events)
             )
             if case_provider_modes != {"sim"} and not cancelled_sim_status:
                 provenance_error(
                     f"Case {case_id} does not prove exclusive simulator provider "
                     f"execution: {sorted(case_provider_modes)!r}"
                 )
-    provider_modes = {
-        match.group(1)
-        for item in runtime_events
-        if str(item.get("sid") or "") in acceptance_session_ids
-        and item.get("event") == "capability_runtime_done"
-        for match in [
-            re.search(
-                r"(?:^|\s)provider_mode=([^\s]+)",
-                str(item.get("message") or ""),
-            )
-        ]
-        if match is not None and match.group(1) != "not-used"
-    }
+    provider_modes = _provider_modes([
+        item for item in runtime_events if str(item.get("sid") or "") in acceptance_session_ids
+    ])
     if live_voice_profile and provider_modes:
         provenance_error(
             "Current-revision live voice evidence contains executable provider work: "

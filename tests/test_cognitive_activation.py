@@ -23,6 +23,7 @@ class Model:
 
     async def generate(self, prompt, **kwargs):
         self.calls += 1
+        self.prompt = prompt
         self.kwargs = kwargs
         return self.output
 
@@ -142,6 +143,30 @@ def test_activation_prompt_treats_fresh_information_evidence_as_remaining_obliga
     asyncio.run(CognitiveActivationResolver(model).resolve(request))
     assert "acquisition completion is not the same" in model.kwargs["system"]
     assert "delivering the requested information" in model.kwargs["system"]
+
+
+@pytest.mark.parametrize("report", [False, True])
+def test_completed_action_keeps_its_original_reporting_scope(report):
+    request = CognitiveActivationContext(
+        request_id="activation:wave", trigger="post_execution", allowed_authorities=["planner"],
+        goal_ids=["goal-wave"], responsibility_refs=["r1"], source_refs=["evidence-1"],
+        responsibilities=[CognitiveResponsibilityProposal(
+            local_ref="r1", outcome="Wave." + (" Tell me when done." if report else ""), confidence=1.0,
+        )],
+        state={"trusted_state_change": {
+            "trusted_terminal_evidence": [{"evidence_id": "evidence-1", "status": "completed"}],
+        }},
+    )
+    selection = dict(authority="planner", goal_ids=request.goal_ids,
+                     responsibility_refs=request.responsibility_refs, source_refs=request.source_refs,
+                     reason_summary="A report depends on this Evidence.")
+    model = Model(dict(cognitive_requests=[selection] if report else [], confidence=1.0,
+                       reason_summary="Checked the original request and the terminal record."))
+    result = asyncio.run(CognitiveActivationResolver(model).resolve(request))
+    assert model.calls == 1
+    assert request.responsibilities[0].outcome in model.prompt
+    assert "evidence-1" in model.prompt
+    assert bool(result.cognitive_requests) is report
 
 
 def test_compact_activation_state_drops_large_owner_envelopes_but_retains_lifecycle() -> None:

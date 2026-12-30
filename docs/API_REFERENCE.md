@@ -17,6 +17,15 @@ owner. Triggers are interpretation, Goal state, Work state, Evidence or Situatio
 UMI is optional for non-turn triggers. Input includes exact source references,
 read-only Goal/Responsibility/Evidence scope, communication needs, trusted
 Situation and disclosure-safe shared context. An optional typed `CognitiveOpportunity` preserves existing source, subject, Situation and depth readiness; local mechanical readiness never calls the model. No synthetic user turn is required.
+A protective interruption that silences an admitted turn also constrains
+its Work and Evidence callbacks. SC may leave a Need pending. The Agent
+excludes spoken acts and sustained attention. Host rejects an invalid
+attention decision and independently suppresses prohibited speech at
+transport, preserving the residual Work response. An anchored wordless
+expression still requires an eligible candidate. The Host checks the
+[validity of the original attention offer](SOCIAL_ATTENTION_BEHAVIOR_DOMAIN.md#ending-attention-across-asynchronous-decisions)
+outside the request and its digest.
+
 For an interpretation-triggered call, the projection removes unbound retained
 task state from both the outer context and its `session_memory` mirror. This keeps
 historical Goals and delivery evidence available for their owned uses without
@@ -248,7 +257,13 @@ whether this independent selection boundary is enabled plus its model and candid
 Catalog entries include `prompt_tier=common|rare`, plus
 `prompt_tier_locked`, `prompt_tier_source`, and `prompt_tier_reason`. The
 Planner receives full unlocked `common` contracts and an index of every
-entry, including unavailable and locked entries. Its Work begins with
+entry, including unavailable and locked entries. In the streaming path the
+Host snapshots the request before catalog I/O. The exchange and assigned
+outcomes precede provider descriptions. After lookup the same ordered
+need texts constrain the prompt, decoder and Host. Activity ownership and
+timing or dependencies precede realization fields in native decoding.
+See [decision order](GOAL_DRIVEN_COGNITIVE_ARCHITECTURE.md#decision-order-within-one-streaming-planner-invocation).
+Work still begins with
 `ability_needs`: each needed ability once, its closest loaded Capability, a
 restatement of what that Capability does, and `fits`. When an ability does not fit,
 the Host stops reading, searches the library with the Planner's need wording

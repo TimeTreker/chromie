@@ -415,21 +415,33 @@ def test_the_agent_catalog_does_not_import_a_long_running_skill() -> None:
     assert "soridormi.nod_yes" in ids and "soridormi.attend_to_person" not in ids
 
 
-def test_a_reflex_during_a_start_still_ends_the_skill() -> None:
+@pytest.mark.parametrize("sent", [False, True])
+def test_a_reflex_during_a_start_still_ends_the_skill(sent) -> None:
     soridormi = FakeSoridormi()
     skill, clocks = _skill(soridormi, InteractionLedger())
+
+    invoke = soridormi.invoke
+
+    async def interrupt_start(tool, args, *, context=None):
+        if tool == "soridormi.attention.start" and sent:
+            skill.schedule_stop("reflex:current_interaction")
+        return await invoke(tool, args, context=context)
+
+    soridormi.invoke = interrupt_start
 
     async def exercise() -> None:
         await skill.sync(last_activity_s=clocks.wall, conversation_id="conv-1")
         skill.schedule(LongRunningSocialSkillDecision.model_validate(ATTEND), context=_context(),
                        session_id="sid-1")
-        skill.schedule_stop("reflex:current_interaction")  # before the start has returned
-        await asyncio.gather(*skill._tasks)
+        if not sent:
+            skill.schedule_stop("reflex:current_interaction")
+        await skill.settle()
 
     asyncio.run(exercise())
 
-    assert [tool for tool in soridormi.tools() if tool.startswith("soridormi.attention.")][-2:] == [
-        "soridormi.attention.start", "soridormi.attention.stop"]
+    assert [tool for tool in soridormi.tools() if tool in {
+        "soridormi.attention.start", "soridormi.attention.stop",
+    }] == (["soridormi.attention.start", "soridormi.attention.stop"] if sent else [])
     assert skill.context()["long_running_social_skill"]["active"] is False
 
 
@@ -487,3 +499,110 @@ def test_a_run_started_after_a_quiet_spell_is_not_stopped_as_idle_at_once() -> N
     asyncio.run(exercise())
 
     assert soridormi.calls[-1] == ("soridormi.attention.stop", {"reason": "conversation_idle"})
+
+
+@pytest.mark.parametrize("trigger", ["work_state", "evidence"])
+@pytest.mark.parametrize("active", [False, True])
+def test_protective_silence_excludes_speech_and_attention_at_all_boundaries(trigger, active):
+    context = {**_context(active=active), "user_turn_envelope": {
+        "admission": "reflex_and_admit", "reflex": {"action": "interrupt", "should_speak": False}}}
+    current = request(context=context, trigger=trigger)
+    assert social_skill_options(context) == {"attend_target_refs": [], "can_stop": False}
+    for deep in (True, False):
+        schema = social_cognition_response_schema(current, [], deep=deep)
+        assert "communicate" not in schema["properties"]["disposition"]["enum"]
+        assert "social_skill" not in schema["properties"]
+        assert Draft202012Validator(schema).is_valid({
+            "disposition": "silence", "activities": [], "reason_summary": "Output is inhibited."})
+    for decision in (_decision(**ATTEND), SocialCognitionOutput.model_validate(response())):
+        with pytest.raises(ValueError):
+            validate_social_cognition_output(decision, current, [])
+        if decision.social_skill is not None:
+            with pytest.raises(ValueError, match="long-running social skill"):
+                SocialCognitionResolution(**decision.model_dump(), request_id=current.request_id,
+                                          snapshot_digest=current.snapshot_digest(), model_call_count=1).validate_request(current)
+
+
+@pytest.mark.asyncio
+async def test_stop_rejects_late_attention_but_allows_a_new_turn():
+    from types import SimpleNamespace
+    from orchestrator.runtime.long_running_social_skill import apply_social_skill_decision, with_social_skill_context
+
+    provider = FakeSoridormi()
+    skill, _ = _skill(provider)
+    runtime = SimpleNamespace(long_running_social_skill=skill)
+    await skill.sync(last_activity_s=None, conversation_id="first")
+
+    def begin():
+        context, offer = with_social_skill_context(runtime, _context())
+        return lambda: apply_social_skill_decision(
+            runtime, _decision(**ATTEND), request=request(context=context), session_id="sid", offer=offer)
+
+    stale = begin()
+    skill.schedule_stop("reflex:output_only")
+    stale()
+    await skill.settle()
+    assert "soridormi.attention.start" not in provider.tools()
+    previous = begin()
+    await skill.sync(last_activity_s=None, conversation_id="second")
+    previous()
+    await skill.settle()
+    assert "soridormi.attention.start" not in provider.tools()
+    begin()()
+    await skill.settle()
+    assert provider.status["active"]
+    late = begin()
+    await skill.shutdown()
+    late()
+    begin()()
+    await skill.settle()
+    assert not provider.status["active"]
+    assert provider.tools().count("soridormi.attention.start") == 1
+
+
+@pytest.mark.asyncio
+async def test_active_stop_receipt_keeps_run_pending_until_release_is_confirmed():
+    provider = FakeSoridormi()
+    skill, _ = _skill(provider)
+    await skill.sync(last_activity_s=None, conversation_id="first")
+    await skill.apply(LongRunningSocialSkillDecision.model_validate(ATTEND), context=_context(), session_id="s")
+    invoke = provider.invoke
+
+    async def active(tool, args, *, context=None):
+        if tool == "soridormi.attention.stop":
+            return ToolCallOutcome.success(dict(provider.status))
+        return await invoke(tool, args, context=context)
+
+    provider.invoke = active
+    skill.schedule_stop("reflex:output_only")
+    await skill.settle()
+    assert skill.context()["long_running_social_skill"]["active"]
+    assert not any(e["event_type"] == "social_skill_ended" for e in skill.events)
+    provider.invoke = invoke
+    await skill.sync(last_activity_s=None, conversation_id="first")
+    assert not skill.context()["long_running_social_skill"]["active"]
+
+
+@pytest.mark.asyncio
+async def test_queued_attention_cannot_restart_after_provider_end():
+    provider = FakeSoridormi()
+    skill, clocks = _skill(provider)
+    await skill.sync(last_activity_s=clocks.wall, conversation_id="first")
+    attend = LongRunningSocialSkillDecision.model_validate(ATTEND)
+    await skill.apply(attend, context=_context(), session_id="first")
+    # A decision is accepted while upkeep is fetching the previous run's status.
+    # Its request must still be current when the provider lock becomes available.
+    invoke = provider.invoke
+
+    async def ended(tool, args, *, context=None):
+        if tool == "soridormi.attention.status":
+            skill.schedule(attend, context=_context(active=True), session_id="first")
+            provider.status.update(status="ended", active=False, end_reason="target_lost")
+        return await invoke(tool, args, context=context)
+
+    provider.invoke = ended
+    clocks.monotonic += 2
+    await skill.sync(last_activity_s=clocks.wall, conversation_id="first")
+    await skill.settle()
+    assert provider.tools().count("soridormi.attention.start") == 1
+    assert not provider.status["active"]

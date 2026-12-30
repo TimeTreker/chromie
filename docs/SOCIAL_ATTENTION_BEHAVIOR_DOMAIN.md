@@ -89,6 +89,23 @@ natural blinking and glancing away, a listening or thinking posture.
 - Social Cognition sees the option only when the live Soridormi catalog declares the skill;
   there is no environment switch.
 
+### Ending attention across asynchronous decisions
+
+The Host captures the attention owner's current revision when it offers the
+skill to Social Cognition. This local revision never enters the model contract.
+A protective stop revokes outstanding offers synchronously, even if no run
+has started. Recheck queued decisions under the provider lock before dispatch.
+A start already sent to Soridormi settles under the same lock
+before its stop. A decision returned after revocation cannot start, switch
+or stop a newer run. Conversation replacement, idle expiry and shutdown
+also invalidate outstanding decisions. Shutdown closes admission permanently.
+
+The admitted protective control survives the residual Work path. A silenced
+turn cannot authorize a fresh attention decision or speech in a later
+planning or evidence callback. Its explicit non-vocal Work remains eligible.
+The next independent turn can choose attention again. Neither silence nor
+attention completion supplies Goal evidence.
+
 Implementation (2026-10-28):
 
 - Soridormi lists the skill in `soridormi.skill.list` with `lifecycle: long_running`, runs it

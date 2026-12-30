@@ -23,6 +23,7 @@ from shared.chromie_contracts.core_interpretation import (
 from shared.chromie_contracts.interaction import (
     InteractionResponse,
 )
+from shared.chromie_contracts.plan import SocialCommunicationNeed, communication_need_id
 from shared.chromie_contracts.user_turn import (
     UserTurnEnvelope,
     normalize_turn_text,
@@ -246,10 +247,10 @@ async def handle_confirmation_reply(
         resolution.decision,
         resolution.fingerprint,
     )
-    # Confirmation state is deterministic authorization truth, not a speech
-    # author.  A rejected/expired/ambiguous token therefore closes fail-safe
-    # without inventing Host dialogue.  A later Planner opportunity may choose
-    # a communicative Activity from the updated Goal/Situation state.
+    # Only an explicit, scope-checked rejection establishes a result for SC.
+    # The token and task scopes have already closed. No held request is forwarded.
+    if resolution.decision == "denied" and turn_envelope is not None:
+        await _acknowledge_denial(host, pending, turn_envelope)
     sessions = getattr(host, "sessions", None)
     state_map = getattr(sessions, "state", None)
     if isinstance(state_map, dict):
@@ -260,6 +261,42 @@ async def handle_confirmation_reply(
     if sessions is not None and callable(maybe_session_done):
         maybe_session_done(session_id)
     return True
+
+
+async def _acknowledge_denial(host: Any, pending: PendingConfirmation, turn: UserTurnEnvelope) -> None:
+    goals = sorted(pending_confirmation_goal_ids(pending))
+    text = turn.normalized_input.text
+    context = host.build_context(turn.session_id)
+    request = CognitiveWorkRequest(
+        sid=turn.session_id, text=text, language=turn.normalized_input.language,
+        responsibilities=[CognitiveResponsibilityProposal(
+            local_ref="pending_confirmation_reply", outcome=text, confidence=1.0,
+        )],
+        interpretation_confidence=1.0,
+        context={**context, "user_turn_envelope": turn.model_dump(mode="json")},
+        history=list(context.get("history", [])),
+    )
+    result = SocialCommunicationNeed(
+        need_id=communication_need_id(pending.confirmation_id, turn.turn_id),
+        owner="runtime", kind="result", reference_id=pending.confirmation_id,
+        source_goal_ids=goals, source_responsibility_refs=["pending_confirmation_reply"],
+        delivery_phase="immediate",
+        facts={
+            "confirmation_decision": "denied",
+            "declined_capabilities": [
+                item.capability_id for item in pending.response.capabilities
+                if item.request_id in pending.confirmed_request_ids
+            ],
+            "effect_execution": "not_authorized", "required_result_update": True,
+        },
+    )
+    delivery = host.cognitive_runtime.start_state_interaction(
+        await host.get_http_session(), work_request=request, turn_id=turn.turn_id,
+        trigger="work_state", source_refs=[pending.confirmation_id], goal_ids=goals,
+        work_decision_pending=False, communication_needs=[result],
+    )
+    if delivery is not None:
+        await delivery
 
 
 async def resolve_pending_confirmation_meaning(

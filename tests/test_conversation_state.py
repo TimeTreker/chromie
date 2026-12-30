@@ -1617,6 +1617,7 @@ class GoalScopedLifecycleTests(unittest.TestCase):
             metadata={
                 "planning_result": "composed_plan",
                 "semantic_plan_confirmation_required": True,
+                "confirmation_prompt": "Should I do both?",
             },
         )
         manager.record_confirmation_scope(
@@ -1646,6 +1647,7 @@ class GoalScopedLifecycleTests(unittest.TestCase):
             confirmed_request_ids={"skill-walk", "skill-blink"},
         )
 
+        self.assertFalse(any(task.get("pending_questions") for task in manager.snapshot()["task_contexts"]))
         self.assertEqual(
             [item["work_status"] for item in manager.active_goal_snapshots()],
             ["scheduled", "scheduled"],

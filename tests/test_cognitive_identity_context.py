@@ -108,11 +108,19 @@ class CognitiveIdentityContextTests(unittest.TestCase):
             }
         )
 
-        prompt = planner_prompt.fast_plan_prompt(request, [], response_schema={})
-
-        self.assertIn('"name":"Nova"', prompt)
-        self.assertNotIn("social identity is Chromie", prompt)
-        self.assertIn("Use the supplied active identity values", prompt)
+        for prompt in (
+            planner_prompt.fast_plan_prompt(request, [], response_schema={}),
+            planner_prompt.fast_advance_layered_prompt(
+                request, responsibilities=request.responsibilities, capabilities=[],
+            ).render(),
+        ):
+            self.assertIn('"name":"Nova"', prompt)
+            self.assertNotIn("social identity is Chromie", prompt)
+            self.assertIn("Use the supplied active identity values", prompt)
+            # Neither the admitted turn nor a provider describes a body here.
+            # The Planner's own instructions cannot supply one as her identity.
+            self.assertNotIn("机器人", prompt)
+            self.assertNotIn("you are a robot", prompt.lower())
 
     def test_unapproved_or_missing_identity_is_not_prompt_evidence(self) -> None:
         self.assertEqual(owner_approved_identity_context({}), {})

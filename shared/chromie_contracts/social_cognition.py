@@ -318,6 +318,10 @@ def social_skill_options(context: Any) -> dict[str, Any]:
     """
 
     context = context if isinstance(context, dict) else {}
+    if user_turn_prohibits_speech(context.get("user_turn_envelope")):
+        # The Gateway already ended attention. Even a late offer with
+        # active=True cannot grant a keep, switch or restart on this turn.
+        return {"attend_target_refs": [], "can_stop": False}
     state = context.get(SOCIAL_SKILL_CONTEXT_KEY)
     state = state if isinstance(state, dict) else {}
     target = trusted_target_evidence(context) if state.get("available") is True else {}
@@ -477,6 +481,12 @@ def confirms_changed_scope(need: SocialCommunicationNeed) -> bool:
     return need.kind == "confirmation" and need.facts.get("plan_relation") in {"alternative", "safe_adjustment"}
 
 
+def confirmation_denied(need: SocialCommunicationNeed) -> bool:
+    """Only Runtime can close a proposal on a scope-bound refusal."""
+    return (need.owner == "runtime" and need.kind == "result"
+            and need.facts.get("confirmation_decision") == "denied")
+
+
 def must_say_now_need_ids(request: "SocialCognitionRequest") -> set[str]:
     """Limitations and questions Social Cognition must say in this turn.
 
@@ -496,6 +506,7 @@ def must_say_now_need_ids(request: "SocialCognitionRequest") -> set[str]:
         if need.kind == "result" and need.need_id not in said and (
             (need.owner == "planner" and need.facts.get("disposition") in {"unavailable", "refused"})
             or (need.owner == "runtime" and bool(need.facts.get("value_declined")))
+            or confirmation_denied(need)
         )
     } | {
         need.need_id for need in request.communication_needs

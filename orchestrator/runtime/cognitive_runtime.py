@@ -779,6 +779,9 @@ class GoalDrivenRuntimeCoordinator:
         source_context["interaction_context"] = self._interaction_context(
             sid=session_id, context=current_context, goal_ids=plan.goal_ids,
         )
+        if user_turn_prohibits_speech(work_request.context.get("user_turn_envelope")):
+            source_context["user_turn_envelope"] = work_request.context["user_turn_envelope"]
+        social_context, offer = with_social_skill_context(self._social_skill_runtime(), source_context)
         request = SocialCognitionRequest(
             request_id=request_id, trigger="evidence" if evidence_refs else "work_state",
             source_refs=[plan.plan_id, *(evidence_refs or [])], goal_ids=list(plan.goal_ids),
@@ -786,7 +789,7 @@ class GoalDrivenRuntimeCoordinator:
             meaning_uncertainties=list(work_request.meaning_uncertainties),
             source_turn=work_request.source_turn_provenance,
             evidence_refs=list(evidence_refs or []), communication_needs=list(plan.communication_needs),
-            context=with_social_skill_context(self._social_skill_runtime(), source_context),
+            context=social_context,
         ).model_copy(deep=True)
         if planning_commit is not None:
             self.adapter.interaction_runtime.runtime.require_current_planning_commit(planning_commit)
@@ -823,7 +826,8 @@ class GoalDrivenRuntimeCoordinator:
                 activity_id=act.activity_id, text=act.text, interaction_context=current_interaction,
                 repair_of_activity_ids=act.repair_of_activity_ids,
             )
-        apply_social_skill_decision(self._social_skill_runtime(), result, request=request, session_id=session_id)
+        apply_social_skill_decision(self._social_skill_runtime(), result, request=request, session_id=session_id,
+                                    offer=offer)
         return await self.adapter.build_social_cognition_response(
             plan=plan, request=request, resolution=result, session_id=session_id,
             language=language, context=source_context,
@@ -842,8 +846,8 @@ class GoalDrivenRuntimeCoordinator:
         """
         if self.policy.mode == "off" or not snapshot_is_current():
             return None
-        request = request.model_copy(deep=True, update={
-            "context": with_social_skill_context(self._social_skill_runtime(), request.context)})
+        social_context, offer = with_social_skill_context(self._social_skill_runtime(), request.context)
+        request = request.model_copy(deep=True, update={"context": social_context})
         metadata = {"semantic_owner": "social_cognition", "trigger": request.trigger,
                     "execution_authority": False}
         logger.info("social_cognition_start sid=%s request_id=%s trigger=%s",
@@ -896,7 +900,8 @@ class GoalDrivenRuntimeCoordinator:
             logger.info("social_cognition_suppressed sid=%s request_id=%s reason=stale_snapshot",
                         session_id, request.request_id)
             return None
-        apply_social_skill_decision(self._social_skill_runtime(), result, request=request, session_id=session_id)
+        apply_social_skill_decision(self._social_skill_runtime(), result, request=request, session_id=session_id,
+                                    offer=offer)
         logger.info(
             "social_cognition_done sid=%s request_id=%s disposition=%s activities=%d "
             "speech=%d capabilities=%d reason=%r",

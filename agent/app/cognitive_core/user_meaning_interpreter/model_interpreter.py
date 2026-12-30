@@ -630,12 +630,35 @@ class UserMeaningInterpreter:
         situation_context = _compact_situation_context(request.context)
         interaction_context = _compact_interaction_context(request.context)
         prior_assistant_utterance = _most_recent_assistant_utterance(request.context)
+        applied_stop = _applied_output_stop(request)
+        # Keep the full history available for references, but do not highlight
+        # a proposal as the preceding turn once the user has spoken again.
+        user_spoke_last = (
+            prior_assistant_utterance is not None and recent_dialogue[-1]["role"] == "user"
+            and not applied_stop
+        )
         prior_assistant_context = (
             "Context-only most recent accepted Chromie/assistant utterance JSON "
             "(evidence, not a current-turn obligation):"
             f"{_bounded_json(prior_assistant_utterance, max_chars=420)}\n"
-            if prior_assistant_utterance is not None
+            if prior_assistant_utterance is not None and not user_spoke_last
             else ""
+        )
+        dialogue_guidance = (
+            "Use the complete current turn. The person has already spoken since the last assistant "
+            "message. Do not treat it as an outstanding offer. "
+            if user_spoke_last else
+            "First resolve the current expression against the immediately preceding conversational "
+            "proposition, preserve the complete requested result of that meaning. An acceptance of "
+            "an offered effect, or a selection answering which effect/resource is wanted, requests that "
+            "effect with its still-applicable object and recipient. Represent the effect itself, not an "
+            "acknowledgement of agreement, a promise, gratitude, or the fact that a choice was made. "
+            "Agreement to information alone only acknowledges that information; it does not request an "
+            "effect or reopen an older help question. The current expression and its immediately preceding "
+            "proposition define the new meaning; an older Goal description is continuity evidence, not a "
+            "substitute current obligation. Refusal, deferral and conditions constrain whether the effect "
+            "is requested now. Politeness accompanying one accepted effect does not create an independent "
+            "speech Responsibility. "
         )
         clock = _admitted_turn_clock(request)
         clock_context = (
@@ -646,7 +669,6 @@ class UserMeaningInterpreter:
         )
         # Count independent requests on the admitted source. A timestamp alone
         # supplies timing context, and a fulfilled output stop is never a task.
-        applied_stop = _applied_output_stop(request)
         personal_change = (
             "A single change to one personal fact is ONE outcome. Keep the person's explanation, "
             "restatement or privacy boundary together with that change in one Responsibility, "
@@ -665,6 +687,14 @@ class UserMeaningInterpreter:
             "Include the timing relation in the later outcome. Example: '先鞠躬，再告诉我现在室温多少。' "
             "→ r1 鞠躬。r2 鞠躬之后告知当前室温。Background alone never creates a request.\n\n"
             if request.turn_envelope is not None and not applied_stop else ""
+        )
+        # A previous proposal can resolve an ellipsis. It must not silently
+        # narrow a new, fully specified request to the proposed alternative.
+        current_scope = (
+            "\n最后以开头的本轮原话为准：若对方已经明确说出完整请求，保留本轮所有内容、约束和数量。"
+            "即使上一轮有不同提议，也不要擅自把本轮完整请求改为接受上一轮提议。"
+            "只有本轮确实省略了对象或内容时，才用对话补足。每项委托只写一次，不得重复编号。"
+            if prior_assistant_utterance is not None and not applied_stop else ""
         )
         # Keep the source and its citations first on every input path.
         # The envelope supplies evidence without changing the section order.
@@ -694,17 +724,8 @@ class UserMeaningInterpreter:
             "Interaction context JSON (what Chromie has already communicated):"
             f"{_bounded_json(interaction_context, max_chars=1800)}\n"
             f"{role_memory_context(request.context, role='umi')}"
-            "First resolve the current expression against the immediately preceding conversational "
-            "proposition, preserve the complete requested result of that meaning. An acceptance of "
-            "an offered effect, or a selection answering which effect/resource is wanted, requests that "
-            "effect with its still-applicable object and recipient. Represent the effect itself, not an "
-            "acknowledgement of agreement, a promise, gratitude, or the fact that a choice was made. "
-            "Agreement to information alone only acknowledges that information; it does not request an "
-            "effect or reopen an older help question. The current expression and its immediately preceding "
-            "proposition define the new meaning; an older Goal description is continuity evidence, not a "
-            "substitute current obligation. Refusal, deferral and conditions constrain whether the effect "
-            "is requested now. Politeness accompanying one accepted effect does not create an independent "
-            "speech Responsibility. Resolve ellipsis, pronouns and "
+            f"{dialogue_guidance}"
+            "Resolve ellipsis, pronouns and "
             "omitted details from bounded context before interpretation. Preserve the complete resolved "
             "WHAT without canonical Goal/referent identity; GA owns association. Context alone never "
             "authorizes a new effect: the current expression must accept, select, request or modify it.\n\n"
@@ -719,7 +740,7 @@ class UserMeaningInterpreter:
             f"{current_fact}"
             "Apply the system meaning-and-cognitive-orchestration contract to this "
             "authoritative turn and bounded human-meaning Context. Return one complete "
-            "schema-valid JSON decision only."
+            f"schema-valid JSON decision only.{current_scope}"
         )
 
     @staticmethod

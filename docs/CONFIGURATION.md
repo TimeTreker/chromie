@@ -218,7 +218,7 @@ post-UMI SC, GA and Planner branches can be admitted together. This covers one
 maximum-size Planner request plus smaller concurrent work, not three simultaneous full
 49K requests. Earlier laptop SGLang+CosyVoice evidence proved only the 32K cache topology;
 the promoted source configuration therefore requires fresh 49K shared-GPU qualification.
-The RTX 5090 profile serves `chromie-gemma4-12b` on one Basalt instance with two running requests and a 65536-token context. Neither topology merges
+The RTX 5090 profile serves `chromie-gemma4-12b` with speculative decoding on one Basalt instance with two running requests and a 65536-token context. Neither topology merges
 role authority or changes ASR/TTS models. Select a fallback explicitly with
 `--tts-backend oute` or `--tts-backend qwen3`; the selection is scoped to that
 launch and does not rewrite `.env.local`.
@@ -1260,7 +1260,9 @@ binding. An unbound role uses the existing deployment profile. An empty deployme
 
 Compose starts Basalt 0.7.1 on its internal network with grammar support. The service accepts its exact Compose hostname, `chromie-llm`. The Agent waits for that hostname to report the loaded model and context. Basalt keeps a 65536-token context and two engine slots; operator modes continue to supply the role budgets. The earlier [frozen model comparison](ACCELERATOR_LATENCY_EVIDENCE.md#gemma-4-12b-on-basalt-for-primary-interpretation) used an 8192-token context and its own interpretation prompt.
 
-`CHROMIE_BASALT_ASSET_ROOT` is an RTX 5090 Compose setting. Its default is `/mnt/DATA/chromie-acceptance/pluggable-inference`; set it in `.env.local` when the assets reside elsewhere. The directory must contain `engines/basalt-v0.7.1-linux-x64/`, `engines/cuda13-libs/` and `models/gemma-local/gemma-4-12b-it-fp8.basalt`. The overlay mounts these read-only and fails startup for missing mounts. The pack digest is pinned in the [model lock](../release/model-lock.json). Other hardware profiles use their own engine configurations. This setting belongs to the overlay for as long as it uses the installed engine and model layout.
+The RTX 5090 overlay starts Basalt with `--spec 7`. Google's Gemma 4 12B assistant drafts up to six tokens per window. The same 12B FP8 target verifies them inside the engine. This keeps one model request per call and preserves the Agent's role bindings and schema checks.
+
+`CHROMIE_BASALT_ASSET_ROOT` defaults to `/mnt/DATA/chromie-acceptance/pluggable-inference`. Set it in `.env.local` for a different installation. Before starting services, install `engines/basalt-v0.7.1-linux-x64/`, `engines/cuda13-libs/` and `models/gemma-local/gemma-4-12b-it-fp8-assistant.basalt` under this root. Check the combined pack's SHA-256 against the [model lock](../release/model-lock.json), which also pins both checkpoint revisions. The overlay mounts these directories read-only. It does not fetch the assistant or fall back to the original pack. Keep `gemma-4-12b-it-fp8.basalt` alongside it for rollback with the previous overlay and model lock. Other hardware profiles keep their own engines.
 
 The operator supplies the deployed model name and reachable endpoint. Ollama
 takes its native root. Basalt, SGLang and Strata take their versioned chat root.

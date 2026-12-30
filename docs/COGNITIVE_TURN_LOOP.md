@@ -44,6 +44,15 @@ likewise cites the Planner-owned gap; UMI interprets the next admitted user repl
 For a material change marked by Planner, the hold covers the proposed Work even
 when the provider normally permits immediate execution.
 
+A protective control can arrive while SC is deciding, while an attention
+request waits for the provider lock or after dispatch. Host revokes the
+offer in the first two cases and serializes the stop behind an in-flight
+start in the third. The residual Work path retains the control even when
+the delivery ledger refreshes. See [attention lifetime](SOCIAL_ATTENTION_BEHAVIOR_DOMAIN.md#ending-attention-across-asynchronous-decisions).
+The [streaming Planner](GOAL_DRIVEN_COGNITIVE_ARCHITECTURE.md#decision-order-within-one-streaming-planner-invocation)
+separates the selected outcome from provider fit. An offer spoken by SC
+cannot retroactively authorize a planned effect.
+
 For a spoken confirmation, Host stages a single-use token with the request
 fingerprint and original expiry. Scheduling the question opens no permission.
 Host records delivery only after the question's interaction, speech request,

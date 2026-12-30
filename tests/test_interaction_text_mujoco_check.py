@@ -1509,9 +1509,26 @@ def test_the_running_social_skills_own_body_turn_settles_before_the_idle_check(s
     turning = {"safe_idle": False, "active_task": {"skill_id": "look_at_person", "purpose": "turn_toward_gaze_target"}}
     idle = {"safe_idle": True, "active_task": None}
     probe = AsyncMock(side_effect=[turning, turning, idle])
-    skill = SimpleNamespace(context=lambda: {"long_running_social_skill": {"active": skill_active}})
+    skill = SimpleNamespace(settle=AsyncMock(), context=lambda: {"long_running_social_skill": {"active": skill_active}})
     with (patch("scripts.interaction_text_mujoco_check._invoke_soridormi_status", probe),
           patch("scripts.interaction_text_mujoco_check.asyncio.sleep", AsyncMock())):
         status = asyncio.run(_settled_soridormi_status(object(), skill))
     assert status == (idle if skill_active else turning)
     assert probe.await_count == (3 if skill_active else 1)
+
+
+@pytest.mark.parametrize("reflex,skill_id", [(True, "look_at_person"), (False, "walk_forward")])
+def test_status_joins_pending_decisions_without_waiting_out_a_reflex_or_unrelated_work(reflex, skill_id):
+    from scripts.interaction_text_mujoco_check import _settled_soridormi_status, safe_idle_errors
+
+    skill = SimpleNamespace(settle=AsyncMock(), context=lambda: {"long_running_social_skill": {"active": True}})
+    busy = {"safe_idle": False, "active_task": {"skill_id": skill_id, "purpose": "turn_toward_gaze_target"}}
+
+    async def inspect(_):
+        skill.settle.assert_awaited_once()
+        return busy
+
+    with patch("scripts.interaction_text_mujoco_check._invoke_soridormi_status", side_effect=inspect) as probe:
+        sampled = asyncio.run(_settled_soridormi_status(object(), skill, reflex=reflex))
+    assert sampled == busy and safe_idle_errors(sampled)
+    probe.assert_awaited_once()

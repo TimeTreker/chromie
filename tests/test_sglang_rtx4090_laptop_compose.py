@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+import shlex
 from pathlib import Path
 
 import yaml
@@ -93,9 +95,20 @@ def test_rtx5090_runs_one_basalt_service_with_two_slots() -> None:
     services = yaml.load(RTX5090_COMPOSE.read_text(), Loader=_ComposeLoader)["services"]
     assert set(services) == {"chromie-llm"}
     service = services["chromie-llm"]
-    assert "exec /basalt/bin/basalt serve" in service["command"][0]
-    assert "--max-running 2 " in service["command"][0]
-    assert "--allowed-host chromie-llm " in service["command"][0]
+    command = shlex.split(service["command"][0].replace("\\\n", ""))
+    start = command.index("exec")
+    assert command[start + 1 : start + 3] == ["/basalt/bin/basalt", "serve"]
+    assert _value_after(command, "--max-running") == "2"
+    assert _value_after(command, "--allowed-host") == "chromie-llm"
+    assert _value_after(command, "--max-context") == "65536"
+    assert _value_after(command, "--spec") == "7"
+    alias = _value_after(command, "--alias")
+    lock = json.loads((ROOT / "release/model-lock.json").read_text(encoding="utf-8"))
+    model = lock["basalt"]["served_models"][alias]
+    assert model["assistant_model_id"] == "google/gemma-4-12B-it-assistant"
+    assert model["assistant_revision"] == "3b0b0a4a3b31b5556516329227fb55f275c23c9f"
+    assert model["sha256"] == "5e1549ce0c3d353c05eb233f3fb08a5d41a7fccd61d0de9b09c70446cea333ad"
+    assert _value_after(command, "serve") == f"/models/{Path(model['artifact']).name}"
 
 
 def test_laptop_sglang_enables_priority_and_preemption_without_new_semantic_owner() -> None:

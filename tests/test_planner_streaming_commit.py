@@ -1032,6 +1032,11 @@ async def test_streaming_planner_respects_admitted_speech_control(muted):
     task = next(line for line in str(model.last_prompt).splitlines() if line.startswith('{"available_delivery"'))
     delivery = json.loads(task)["available_delivery"]
     assert ("complete_response" in delivery) is not muted
+    if muted:
+        # The same admitted outcomes must survive the catalog projection,
+        # including a destination the available skills cannot reach.
+        focus = str(model.last_prompt).rsplit("Assigned outcomes (quoted JSON): ", 1)[-1]
+        assert json.loads(focus.splitlines()[0]) == [r.outcome for r in request.responsibilities]
     schema = model.last_kwargs["response_format"]
     for state in [schema, *schema["oneOf"]]:
         keys = list(state["properties"])
@@ -2209,7 +2214,12 @@ def test_an_activity_names_its_responsibilities_before_its_capability():
         if isinstance(node, dict):
             properties = node.get("properties")
             if isinstance(properties, dict) and "role" in properties and "source_responsibility_refs" in properties:
-                seen.append(list(properties)[:2])
+                names = list(properties)
+                seen.append(names[:2])
+                for constraint in ("timing", "depends_on"):
+                    for realization in ("capability_id", "args", "rationale"):
+                        if constraint in names and realization in names:
+                            assert names.index(constraint) < names.index(realization), names
             for value in node.values():
                 walk(value)
         elif isinstance(node, list):
@@ -3011,11 +3021,14 @@ async def test_streamed_contract_lookup_rejects_rewritten_need_before_any_work(m
               "closest_loaded_does": "No loaded scene reader", "fits": False}]
     from agent.app.planner_schema import fast_streaming_advance_response_schema
     schemas = []
+    prompts = []
+    original = request.responsibilities[0].outcome
 
     class Model:
         async def generate_stream(self, *args, **kwargs):
             schema = kwargs["response_format"]
             schemas.append(schema)
+            prompts.append(str(args[0]))
             if len(schemas) == 1:
                 yield '{"ability_needs": ' + json.dumps(first) + ','
             else:
@@ -3023,12 +3036,20 @@ async def test_streamed_contract_lookup_rejects_rewritten_need_before_any_work(m
                 yield json.dumps({"ability_needs": [{**first[0], "need": "walk forward"}]})
 
     async def context(catalog, source, loaded_ids=()):
-        return source.model_copy(deep=True), [capability], [capability]
+        # The original sender can advance while catalog I/O is pending.
+        request.responsibilities[0] = request.responsibilities[0].model_copy(update={"outcome": "Unrelated later turn."})
+        return source.model_copy(deep=True), [capability] if loaded_ids else [], [capability]
 
     monkeypatch.setattr(module, "fast_capability_context", context)
     monkeypatch.setattr(module, "search_capability_library", lambda *args, **kwargs: [capability.capability_id])
     frames = [f async for f in PlannerResolver(Model(), _Catalog()).stream_advance(request)]
     assert len(schemas) == 2
+    for prompt in prompts:
+        task = next(json.loads(line) for line in prompt.splitlines() if line.startswith('{"available_delivery":'))
+        assert task["assigned_outcomes"][0]["outcome"] == original
+        assert "Unrelated later turn." not in prompt
+    assert first[0]["need"] not in prompts[0]
+    assert prompts[1].index(first[0]["need"]) < prompts[1].index("Trusted source facts JSON")
     fixed = schemas[1]["$defs"]["PlannerAbilityNeeds"]
     assert fixed["prefixItems"][0]["properties"]["need"]["const"] == first[0]["need"]
     assert len(frames) == 1 and isinstance(frames[0], FastPlannerStreamFailure)
@@ -3077,7 +3098,7 @@ def test_fast_planner_reads_the_later_responsibility_before_choosing_reply_timin
     assert "concurrent_with_work only for intended overlap" in reminder
     assert "Only earlier Capability IDs may appear in depends_on" in reminder
     assert "If no external Work is proposed, use plan_relation=exact" in reminder
-    assert "For each assigned outcome" in reminder
+    assert prompt.index("For each assigned outcome") < prompt.index("Trusted source facts JSON")
 
 
 @pytest.mark.parametrize("loaded", [True, False])
@@ -3108,6 +3129,10 @@ def test_planner_keeps_the_exchange_with_the_scoped_assignment(prior, text, outc
     ).render()
     facts = json.loads(prompt.split("Trusted source facts JSON:\n")[1].splitlines()[0])
     task = next(json.loads(line) for line in prompt.splitlines() if line.startswith('{"available_delivery":'))
+    assert prompt.index("IMMUTABLE SOURCE TURN JSON") < prompt.index('{"available_delivery":')
+    assert prompt.index('"assigned_outcomes":') < prompt.index("Trusted source facts JSON")
+    assert prompt.index("A need with no remedy selected") < prompt.index("Trusted source facts JSON")
+    assert prompt.index("No answer before or alongside the read") < prompt.index("Trusted source facts JSON")
     assert "history" not in facts
     assert task["history"] == history[1:]
     assert ("capability" in task["available_delivery"]) == loaded

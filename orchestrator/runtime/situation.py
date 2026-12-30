@@ -870,12 +870,13 @@ async def resolve_goal_free_situation_response(
 
     # Semantic relevance, non-interruption, relationship meaning, and exact outward
     # response remain Social Cognition authority after activation.
+    social_context, offer = with_social_skill_context(getattr(host, "interaction_runtime", None), context)
     request = SocialCognitionRequest(
         request_id=observation.observation_id, trigger="situation",
         source_refs=list(observation.source_refs), opportunity=opportunity,
         situation=observation.projection,
         language=language or "auto",
-        context=with_social_skill_context(getattr(host, "interaction_runtime", None), context),
+        context=social_context,
     )
     cognition_call = getattr(
         host.agent_client,
@@ -924,7 +925,7 @@ async def resolve_goal_free_situation_response(
     if revisions.get(observation.source_id) != identity:
         return None
     apply_social_skill_decision(getattr(host, "interaction_runtime", None), resolution, request=request,
-                                session_id=session_id)
+                                session_id=session_id, offer=offer)
     # Recheck immutable Activity wording against delivery changes that occurred
     # while inference was running, before committing any proposed Memory.
     if interaction_ledger is not None:

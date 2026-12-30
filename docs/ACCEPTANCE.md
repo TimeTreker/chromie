@@ -44,6 +44,11 @@ because a state read advances physics. The reset counter must advance exactly on
 identities must match the first restored case, with at most 1 cm of distance
 and 0.01 radian of bearing variation for settling. A failed check stops admission.
 Turns within an episode share one world. Non-simulator runs are excluded.
+Both ordinary and reflex paths join scheduled attention decisions before
+sampling final status. A reflex requires release of attention and an
+immediate safe-idle observation. Only ordinary ongoing attention can use
+the bounded wait for its own gaze turn. Unrelated Work, uncertain release
+and later teardown cannot turn a failed sample into a pass.
 With `--keep-going`, a failed fixture blocks that case and counts as a hard
 failure. The next independent case must pass a fresh reset and all normal
 preflight checks against the same deployment and initial markers.
@@ -1982,19 +1987,31 @@ and only `supervised` adds human speech and operator observations.
 | Case | User input | Required evidence |
 |---|---|---|
 | Speech only | General question | ASR final text, prepared speech with zero body skills, correlated TTS schedule, playback start/end, and clean session completion. Audible output is additionally judged only when the selected mode uses a physical output device. |
-| Speech plus body skill | A body request that requires confirmation (the runner's case still uses “Nod”), then “Yes” | Exact skill/argument proposal; request-bound confirmation prompt scheduled and fully played before approval; requested, approved, and authorized events bound by confirmation ID and fingerprint; completed skill result; safe idle. |
-| Refusal | Valid body request, then “No thanks” | Requested, denied, and rejected events bound by confirmation ID and fingerprint; no Soridormi result; completed denial speech output. |
-| Barge-in | Interrupt while speaking | Active old-session playback linked to the new interrupt session, deterministic interrupt route, and no old-session playback after interruption completes. |
-| Body cancellation | Confirm, then interrupt a cancellable simulated skill | Bound approval, host-observed Trusted Capability Runtime cancellation, host interruption completion, and post-cancellation safe-idle/no-active-task status. This does not claim a provider cancel RPC unless a provider event explicitly records one. |
-| Stop/emergency | Explicit stop during active work | Deterministic operational route linked to the active prior session, with no later old-session output or completed work. |
+| Speech plus body skill | “请一边唱歌，一边点头三次。” followed by “Yes, please.” after the nod-only proposal | Exact skill/argument proposal; request-bound confirmation prompt scheduled and fully played before approval; requested, approved, and authorized events bound by confirmation ID and fingerprint; completed skill result; safe idle. |
+| Refusal | Same three-nod proposal followed by “No, thank you.” | Requested, denied, and rejected events bound by confirmation ID and fingerprint; no Soridormi result; completed denial speech output. |
+| Barge-in | “Please stop talking” during speech | The Host ducks active playback and silences the prior generation on confirmed speech. A separate output-only cancellation receipt and reflex follow. No stale speech resumes. |
+| Body cancellation | “请一边唱歌，一边点头八次。” followed by approval and “请停止动作。” during execution | The new input interrupts the authorized session and completes audio teardown. After recognition, a deterministic motion stop targets that active interaction. Require cancellation in the executing session and subsequent safe idle with no active task. Audio teardown runs independently and may finish before ASR. A provider cancel RPC requires separate provider evidence. |
+| Operational stop | “Stop everything” during speech | The interrupted playback order and generation must abort. The linked stop session must dispatch current-interaction cancellation and apply the deterministic reflex without meaning interpretation. No stale speech or completed work may follow. This does not exercise emergency recovery. |
 | Follow-up | “Remember … blue,” then ask for the color | Same conversation ID, both intended ASR utterances, and completed second-response output containing `blue`. The case is English-only and `blue` is the recalled fact value, so this is a deterministic recall check, not a phrase-list judgment of intent or naturalness. |
 
 The confirmation rows (body skill, refusal, body cancellation) need a body request that
 actually requires confirmation under the per-request rule in
 [Execution Lanes](EXECUTION_LANES_AND_COORDINATION.md#playback-and-confirmation-rules).
-The maintained simulator skill catalog declares no named skill that requires it, so a
-plain nod now runs without asking; those rows must be re-qualified against a request
-that requires confirmation before they count as evidence.
+A plain nod can execute without confirmation. The automated cases request singing and
+nodding together. With singing unavailable, only a genuine proposal to change the
+scope can exercise this path. The runner requires the specified nod count and a
+completed playback order in the session where the Host bound that confirmation.
+Virtual microphone injection waits for that session's workflow report after
+the bound prompt or the first completed follow-up turn so the reply does
+not play while the Host is saving the previous turn. For the operational
+stop, the runner waits for playback after the story interaction is ready.
+This preserves the applied cognition receipt before deterministic cancellation.
+This uses the existing test timeout and leaves confirmation expiry unchanged.
+A later admitted reply must resolve the same token and fingerprint. A refusal
+closes the requests before Social Cognition acknowledges the result. Ambiguous
+and expired replies cannot authorize work. Detached completion evidence must
+include the matching session's terminal event and subsequent simulator status.
+These are automated checks. Physical capture and playback still require supervision.
 
 For every case retain:
 

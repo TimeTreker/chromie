@@ -31,7 +31,7 @@ from shared.chromie_contracts.social_cognition import (
     SocialCognitionResolution, social_skill_decision_error, social_skill_options,
     SocialStartupGreetingOutput, SocialStartupGreetingRequest, SocialStartupGreetingResolution,
     acknowledgement_answers, active_personal_facts, asks_about_uncertain_meaning, completed_work_need_ids, earlier_acknowledgement_ids,
-    confirms_changed_scope, earlier_speech_replies, must_say_now_need_ids,
+    confirmation_denied, confirms_changed_scope, earlier_speech_replies, must_say_now_need_ids,
     need_asks_uncertain_meaning, pending_work_responsibility_refs, pre_evidence_act_violation,
     uncertain_task_responsibility_refs, value_review_responsibility_refs, value_withheld_need_ids, work_responsibility_refs,
 )
@@ -656,6 +656,9 @@ def social_cognition_response_schema(
             for value in schema["properties"]["disposition"]["enum"]
             if value != "silence"
         ]
+    muted = user_turn_prohibits_speech(request.context.get("user_turn_envelope"))
+    if muted and not candidates:
+        schema["properties"]["disposition"]["enum"] = ["silence"] if deep else ["silence", "deliberate"]
     act_schema = schema["$defs"]["SocialCommunicativeAct"]
     act = act_schema["properties"]
     act_schema.setdefault("required", []).append("text")
@@ -811,7 +814,7 @@ def social_cognition_response_schema(
             function = branch["properties"]["function"]
             functions = [value for value in function.get("enum", [function.get("const")]) if value is not None]
             worded = [value for value in functions if value != "nonverbal"]
-            if worded:
+            if worded and not muted:
                 verbal = copy.deepcopy(branch)
                 verbal["properties"]["function"] = {"type": "string", "enum": worded}
                 verbal["properties"]["text"]["minLength"] = 1
@@ -1065,6 +1068,7 @@ def _message_count_wire_schema(
     )
     work_notice = request.trigger == "work_state" and (
         confirms_changed_scope(need)
+        or confirmation_denied(need)
         or (need.owner == "planner" and need.kind == "input")
         or (need.owner == "planner" and need.kind == "result"
             and need.facts.get("disposition") in ("unavailable", "refused"))
@@ -1282,6 +1286,8 @@ def validate_social_cognition_output(
     candidates: list[dict[str, Any]],
 ) -> None:
     """Check exact provenance and contract; never judge or rewrite social meaning."""
+    if any(act.text for act in output.activities) and user_turn_prohibits_speech(request.context.get("user_turn_envelope")):
+        raise ValueError("protective silence prohibits speech")
     if output.personal_fact:
         output.personal_fact.validate_source(request)
     if _fresh_addressed_turn_requires_acknowledgement(request) and output.disposition == "silence":
@@ -1781,6 +1787,18 @@ def _social_work_delivery_notice(request: SocialCognitionRequest) -> str:
     plan = request.context.get("canonical_plan_resolution")
     if request.trigger != "work_state" or not isinstance(plan, dict) or not plan.get("steps"):
         return ""
+    if any(need.owner == "planner" and need.kind == "answer"
+           and need.delivery_phase == "final" and need.after_step_ids and not need.before_step_ids
+           for need in request.communication_needs):
+        return (
+            '\nAn action on this Plan has NOT happened yet. "final" tells you when words would play. '
+            "It proves nothing about the result. If the requested words tell the person whether the "
+            "action happened, what you found or how it went, this Need MUST stay pending until "
+            "Evidence arrives. No completion notification can be prepared in advance. When that is "
+            "the only Need, return need_outcomes with its ID pending, disposition=silence, activities=[]. "
+            "An independent answer such as a story after an action is different. Write its words now "
+            "with delivery_phase=final, without narrating the action or adding stage directions.\n"
+        )
     if any(need.owner == "planner" and need.kind == "answer" and (
         need.before_step_ids or need.after_step_ids or need.facts.get("timing") == "parallel"
     ) for need in request.communication_needs):
@@ -2149,6 +2167,13 @@ def _social_output_notice(request: SocialCognitionRequest, *, counted: bool, dee
     output_notice += memory
     needs = request.communication_needs
     single = needs[0] if request.trigger == "work_state" and len(needs) == 1 else None
+    if single and confirmation_denied(single):
+        output_notice += (
+            "\nThe person declined the proposal. Briefly acknowledge their decision and say what "
+            "you will not do. The proposed work never started. Do not ask again. "
+            "One brief act is enough. Close the activities array immediately after the acknowledgment. "
+            "No preamble or waiting message."
+        )
     if ((single and single.owner == "runtime" and single.kind == "result" and single.facts.get("status") == "failed")
             or (request.trigger == "interpretation" and len(needs) > 1 and all(n.kind == "answer" for n in needs))):
         output_notice += (
@@ -2175,6 +2200,29 @@ def _social_output_notice(request: SocialCognitionRequest, *, counted: bool, dee
             "\nFor a person reporting a health concern, include appropriate help from someone nearby or "
             "a professional if needed. Stay within the facts. Do not diagnose."
         )
+    if (request.trigger == "evidence" and counted
+            and user_turn_prohibits_speech(request.context.get("user_turn_envelope"))):
+        output_notice += (
+            "\nSpeech is prohibited. If the requested Work already conveys the outcome, choose silence "
+            "with pending needs and activities=[]. For a necessary wordless message choose a single "
+            "relevant expression, then close both arrays. Never repeat a gesture."
+        )
+    elif request.trigger == "evidence" and len(needs) == 1 and len(request.evidence_refs) == 1:
+        # The person may have accepted a narrower alternative than the source
+        # request. Only the current receipt establishes what actually ran.
+        result = needs[0]
+        receipts = _current_receipts(request)
+        if (result.owner == "runtime" and result.kind == "result"
+                and result.facts.get("result_kind") == "requested_work"
+                and result.facts.get("status") == "completed" and len(receipts) == 1
+                and receipts[0].get("status") == "completed" and receipts[0].get("tool_id")
+                and not user_turn_prohibits_speech(request.context.get("user_turn_envelope"))):
+            output_notice += (
+                "\n只说已执行的这一项，直接说出动作本身。不要重复最初的整句请求，不要说“按照要求”或暗示全部完成。"
+                "未见凭据的部分绝不声称做过。唯一已完成的动作是 "
+                + json.dumps(receipts[0]["tool_id"], ensure_ascii=False)
+                + "。只用一个简短的第一人称完成句，不添加任何其他动作。"
+            )
     return output_notice + _withdrawal_reply_notice(request)
 
 
@@ -2191,8 +2239,8 @@ def _social_voice_guard(request: SocialCognitionRequest) -> str:
 
 LIMITATION_RESULT_NOTICE = (
     "\nCurrent limitation result need: part of this request will not be done (a Planner "
-    "result whose facts.disposition is unavailable or refused, or Chromie's own value_declined "
-    "decision). Say it now in a new verbal act that covers that need, using only its facts for "
+    "result whose facts.disposition is unavailable or refused, Chromie's own value_declined "
+    "decision, or a proposal the person declined). Say it now in a new verbal act that covers that need, using only its facts for "
     "what is missing or why; an earlier acknowledgement does not say it, and it is never left "
     "pending.\n"
 )
@@ -2432,8 +2480,13 @@ class SocialCognitionResolver:
         # against its original request and immutable delivery evidence.
         request = disclose_request_context(source_request, policy=self.disclosure, purpose="social_cognition")
         entries = await self.catalog.prompt_entries(scope="all", refresh=False)
-        candidates = [item for item in auxiliary_social_capability_payloads(entries)
-                      if item["capability_id"] not in planner_work_capability_ids(request.context)]
+        # A closed denial has only a verbal receipt. Do not offer the body
+        # action again as an accompanying expression.
+        denied = any(confirmation_denied(need) for need in request.communication_needs)
+        candidates = [] if denied else [
+            item for item in auxiliary_social_capability_payloads(entries)
+            if item["capability_id"] not in planner_work_capability_ids(request.context)
+        ]
         prompt = social_cognition_prompt(request, candidates, num_ctx=self.num_ctx)
         # Runtime/Opportunity never chooses Social Cognition depth. Start with the
         # primary SC authority; that model may request its one deeper pass by returning

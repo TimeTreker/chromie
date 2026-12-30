@@ -212,11 +212,13 @@ class PlannerResolver:
         self, request: CognitiveWorkRequest,
     ) -> AsyncGenerator[FastPlannerStreamFrame, None]:
         """Validate one complete Work decision before releasing any Activity."""
+        # The sender may advance during catalog I/O. Both passes own the same turn.
+        request = request.model_copy(deep=True)
         responsibilities = list(request.responsibilities)
         turn_id = str(request.sid or "turn-fast-stream")
         try:
             loaded_ids: tuple[str, ...] = ()
-            first_needs: list[PlannerAbilityNeed] = []
+            retained_need_texts: list[str] | None = None
             unmet: list[str] = []
             for invocation in range(2):
                 current, catalog, entries = await fast_capability_context(self.catalog, request, loaded_ids)
@@ -242,10 +244,11 @@ class PlannerResolver:
                     situation_source_refs=list(fact_sources.observation_ids.values()), fact_sources=fact_sources,
                     trusted_target_ref=target_ref,
                 ), loaded_capability_ids,
-                    retained_need_texts=[item.need for item in first_needs] if invocation else None,
+                    retained_need_texts=retained_need_texts,
                 )
                 prompt = fast_advance_layered_prompt(current, responsibilities=responsibilities,
-                    capabilities=capabilities, response_schema=schema, fact_sources=fact_sources)
+                    capabilities=capabilities, response_schema=schema, fact_sources=fact_sources,
+                    retained_need_texts=retained_need_texts)
                 raw_text = ""
                 searched: list[str] = []
                 async with aclosing(self.inference.generate_stream(
@@ -275,6 +278,7 @@ class PlannerResolver:
                         searched = [key for key in found if key in by_id]
                         if searched:
                             # Stop reading: no Plan from this pass is used.
+                            retained_need_texts = [item.need for item in first_needs]
                             break
                 if searched:
                     loaded_ids = tuple(searched)
@@ -284,7 +288,7 @@ class PlannerResolver:
                 context_sources = fact_sources.restore_decisions(raw)
                 final_needs = take_ability_needs(
                     raw, loaded_capability_ids=loaded_capability_ids,
-                    retained_need_texts=[item.need for item in first_needs] if invocation else None,
+                    retained_need_texts=retained_need_texts,
                 )
                 take_activity_count(raw)
                 decode_need_timings(raw)

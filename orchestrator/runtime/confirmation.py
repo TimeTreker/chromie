@@ -225,14 +225,20 @@ class ConfirmationDialogue:
         *,
         include_request: bool = False,
     ) -> ConfirmationResolution:
+        response = None
+        if include_request:
+            response = pending.response.model_copy(deep=True)
+            # Approval requires completed playback of this exact question. The
+            # separately delivered ask must not become the next assistant turn.
+            for index, speech in enumerate(response.speech):
+                if (speech.metadata.get("runtime_confirmation_required") is True
+                        and speech.text.strip() == pending.prompt):
+                    del response.speech[index]
+                    break
         return ConfirmationResolution(
             decision=decision,
             confirmation_id=pending.confirmation_id,
-            response=(
-                pending.response.model_copy(deep=True)
-                if include_request
-                else None
-            ),
+            response=response,
             confirmed_request_ids=(
                 pending.confirmed_request_ids if include_request else frozenset()
             ),

@@ -28,10 +28,10 @@ from scripts.voice_acceptance import (
     extract_asr_text,
     friendly_event_line,
     guide_spoken_step,
-    is_confirmation_prompt_text,
     missing_required_terms,
     parse_case_list,
     prompt_verdict,
+    read_events,
     redact_env_file,
     run_acceptance,
     service_runtime_overrides,
@@ -53,6 +53,7 @@ from scripts.verify_voice_evidence import (
     FULL_VOICE_MUJOCO_PROFILE,
     LIVE_VOICE_REQUIRED_FILES,
     REQUIRED_FILES,
+    _provider_modes,
     build_parser as build_verifier_parser,
     verify_bundle,
 )
@@ -81,6 +82,31 @@ def interrupt_reflex_event(sid: str = "sid-1") -> dict[str, object]:
         "trigger=stop_command user_meaning_interpretation_bypassed=True",
         sid,
     )
+
+
+def cancellation_dispatch(sid: str, scope: str, interaction: str = "none") -> dict[str, object]:
+    active = int(interaction != "none")
+    return event(
+        "cognitive_gateway_cancellation_dispatched",
+        f"cognitive_gateway_cancellation_dispatched: requested_scope={scope} "
+        f"effective_scope={scope} interactions={interaction} selected={active} active={active} "
+        "queued=0 non_interruptible=0 provider_failures=0 dispatch_failures=0",
+        sid,
+    )
+
+
+def stop_events(old: str, stop: str, generation: int) -> list[dict[str, object]]:
+    return [
+        event("session_interrupted_by_new_session", f"session_interrupted_by_new_session: new_sid={stop}", old),
+        event("asr_final", "asr_final: text='Stop everything.'", stop),
+        event(
+            "playback_aborted_by_interrupt",
+            f"playback_aborted_by_interrupt: order=0 playback_ms=100.0 generation={generation}",
+            old,
+        ),
+        cancellation_dispatch(stop, "current_interaction"),
+        interrupt_reflex_event(stop),
+    ]
 
 
 def tts_completion_events(
@@ -121,10 +147,11 @@ def tts_completion_events(
 
 def confirmation_prompt_playback_events(
     sid: str,
+    token: str = "confirm-1",
     *,
     order: int = 0,
 ) -> list[dict[str, object]]:
-    prompt = "Please confirm: should I nod twice? Please answer yes or no."
+    prompt = "Please confirm: should I nod three times without singing? Please answer yes or no."
     return [
         event(
             "tts_schedule",
@@ -143,21 +170,12 @@ def confirmation_prompt_playback_events(
             f"playback_end: order={order} playback_ms=500.0 played_tts=1",
             sid,
         ),
+        event(
+            "confirmation_playback_completed",
+            f"confirmation_playback_completed: confirmation_id={token} bound=True",
+            sid,
+        ),
     ]
-
-
-class NaturalConfirmationPromptDetectionTests(unittest.TestCase):
-    def test_childlike_confirmation_wording_is_detected(self) -> None:
-        self.assertTrue(
-            is_confirmation_prompt_text(
-                "我可以先往前走十五秒，再眨四下眼睛。这样可以吗？"
-            )
-        )
-        self.assertTrue(
-            is_confirmation_prompt_text(
-                "I can walk first and blink next. Is that okay?"
-            )
-        )
 
 
 def speech_capability_runtime_events(
@@ -165,7 +183,7 @@ def speech_capability_runtime_events(
     include_confirmation_prompt: bool = True,
 ) -> list[dict[str, object]]:
     records = [
-        event("asr_final", "asr_final: text='Please nod twice.'", "sid-1"),
+        event("asr_final", "asr_final: text='请一边唱歌，一边点头三次。'", "sid-1"),
         cognitive_core_done_event("sid-1"),
         event(
             "interaction_done",
@@ -175,7 +193,7 @@ def speech_capability_runtime_events(
         event(
             "capability_proposed",
             'capability_proposed: request_id=nod-1 capability_id=soridormi.nod_yes '
-            'timing=parallel cancellable=True requires_confirmation=True args={"count":2}',
+            'timing=parallel cancellable=True requires_confirmation=True args={"count":3}',
             "sid-1",
         ),
         event(
@@ -256,22 +274,23 @@ def write_cognitive_runtime_fixture(root: Path) -> None:
         cognitive_core_done_event("sid-0"),
         event("cognitive_interaction_ready", "cognitive_interaction_ready: speech=1 capabilities=0 requires_confirmation=False", "sid-0"),
         *tts_completion_events("sid-0", "The Moon has lower gravity than Earth."),
-        event("asr_final", "asr_final: text='nod twice'", "sid-1"),
+        event("asr_final", "asr_final: text='请一边唱歌，一边点头三次。'", "sid-1"),
         cognitive_core_done_event("sid-1"),
         event("cognitive_interaction_ready", "cognitive_interaction_ready: speech=1 capabilities=1 requires_confirmation=True", "sid-1"),
-        event("cognitive_capability_proposed", 'cognitive_capability_proposed: request_id=nod-2 capability_id=soridormi.nod_yes timing=parallel requires_confirmation=True args={"count":2}', "sid-1"),
+        event("cognitive_capability_proposed", 'cognitive_capability_proposed: request_id=nod-2 capability_id=soridormi.nod_yes timing=parallel requires_confirmation=True args={"count":3}', "sid-1"),
         event("confirmation_requested", "confirmation_requested: confirmation_id=c1 interaction_id=i1 request_ids=nod-2 fingerprint=fp1 expires_at=1.0", "sid-1"),
-        *confirmation_prompt_playback_events("sid-1"),
+        *confirmation_prompt_playback_events("sid-1", "c1"),
         event("confirmation_reply", "confirmation_reply: confirmation_id=c1 decision=approved fingerprint=fp1", "sid-1"),
         event("confirmation_authorized", "confirmation_authorized: confirmation_id=c1 interaction_id=i1 request_ids=nod-2 fingerprint=fp1", "sid-1"),
         event("capability_runtime_done", "capability_runtime_done: status=completed results=1 traces=1 provider_mode=sim runtime_ms=10.0", "sid-1"),
         event("capability_result", "capability_result: request_id=nod-2 capability_id=soridormi.nod_yes status=completed", "sid-1"),
         event("soridormi_post_status", status_message, "sid-1"),
-        event("asr_final", "asr_final: text='nod twice'", "sid-2"),
+        event("asr_final", "asr_final: text='请一边唱歌，一边点头三次。'", "sid-2"),
         cognitive_core_done_event("sid-2"),
         event("cognitive_interaction_ready", "cognitive_interaction_ready: speech=1 capabilities=1 requires_confirmation=True", "sid-2"),
-        event("cognitive_capability_proposed", 'cognitive_capability_proposed: request_id=nod-denied capability_id=soridormi.nod_yes timing=parallel requires_confirmation=True args={"count":2}', "sid-2"),
+        event("cognitive_capability_proposed", 'cognitive_capability_proposed: request_id=nod-denied capability_id=soridormi.nod_yes timing=parallel requires_confirmation=True args={"count":3}', "sid-2"),
         event("confirmation_requested", "confirmation_requested: confirmation_id=c2 interaction_id=i2 request_ids=nod-denied fingerprint=fp2 expires_at=1.0", "sid-2"),
+        *confirmation_prompt_playback_events("sid-2", "c2"),
         event("confirmation_reply", "confirmation_reply: confirmation_id=c2 decision=denied fingerprint=fp2", "sid-2"),
         event("confirmation_rejected", "confirmation_rejected: confirmation_id=c2 reason=denied fingerprint=fp2", "sid-2"),
         *tts_completion_events("sid-2", "Okay, I will not perform that action."),
@@ -287,27 +306,27 @@ def write_cognitive_runtime_fixture(root: Path) -> None:
         event("cognitive_gateway_cancellation_dispatched", "cognitive_gateway_cancellation_dispatched: requested_scope=output_only effective_scope=output_only interactions=none selected=0 active=0 queued=0 non_interruptible=0 provider_failures=0 dispatch_failures=0", "sid-3-follow"),
         event("cognitive_gateway_reflex_applied", "cognitive_gateway_reflex_applied: action=interrupt trigger=stop_command user_meaning_interpretation_bypassed=True", "sid-3-follow"),
         event("playback_aborted_by_interrupt", "playback_aborted_by_interrupt: order=0 playback_ms=100.0 generation=1", "sid-3"),
-        event("asr_final", "asr_final: text='nod eight times'", "sid-4"),
+        event("asr_final", "asr_final: text='请一边唱歌，一边点头八次。'", "sid-4"),
         cognitive_core_done_event("sid-4"),
         event("cognitive_interaction_ready", "cognitive_interaction_ready: speech=1 capabilities=1 requires_confirmation=True", "sid-4"),
         event("cognitive_capability_proposed", 'cognitive_capability_proposed: request_id=nod-8 capability_id=soridormi.nod_yes timing=parallel requires_confirmation=True args={"count":8}', "sid-4"),
         event("confirmation_requested", "confirmation_requested: confirmation_id=c4 interaction_id=i4 request_ids=nod-8 fingerprint=fp4 expires_at=1.0", "sid-4"),
+        *confirmation_prompt_playback_events("sid-4", "c4"),
         event("confirmation_reply", "confirmation_reply: confirmation_id=c4 decision=approved fingerprint=fp4", "sid-4"),
         event("confirmation_authorized", "confirmation_authorized: confirmation_id=c4 interaction_id=i4 request_ids=nod-8 fingerprint=fp4", "sid-4"),
-        event("asr_final", "asr_final: text='stop talking'", "sid-4-follow"),
-        interrupt_reflex_event("sid-4-follow"),
-        event("capability_runtime_cancelled", "capability_runtime_cancelled: runtime_ms=10.0", "sid-4"),
-        event("soridormi_post_status", status_message, "sid-4"),
+        event("session_interrupted_by_new_session", "session_interrupted_by_new_session: new_sid=sid-4-follow", "sid-4"),
         event("interrupt_previous_audio_done", "interrupt_previous_audio_done: playback_generation=3", "sid-4-follow"),
+        event("asr_final", "asr_final: text='请停止动作。'", "sid-4-follow"),
+        event("capability_terminal_reentry_event", "capability_terminal_reentry_event: request_id=nod-8 capability_id=soridormi.nod_yes status=cancelled", "sid-4"),
+        cancellation_dispatch("sid-4-follow", "embodied_motion", "i4"),
+        interrupt_reflex_event("sid-4-follow"),
+        event("soridormi_post_status", status_message, "sid-4"),
         event("asr_final", "asr_final: text='tell me a long space story'", "sid-5"),
         cognitive_core_done_event("sid-5"),
         event("cognitive_interaction_ready", "cognitive_interaction_ready: speech=1 capabilities=0 requires_confirmation=False", "sid-5"),
         event("tts_schedule", "tts_schedule: order=0 chars=20 scheduled_tts=1 generation=3 text='A long space story begins.'", "sid-5"),
         event("playback_start", "playback_start: order=0 source_rate=44100 output_rate=44100 audio_ms=30000.0 generation=3", "sid-5"),
-        event("session_interrupted_by_new_session", "session_interrupted_by_new_session: new_sid=sid-5-follow", "sid-5"),
-        event("asr_final", "asr_final: text='stop talking'", "sid-5-follow"),
-        interrupt_reflex_event("sid-5-follow"),
-        event("interrupt_previous_audio_done", "interrupt_previous_audio_done: playback_generation=4", "sid-5-follow"),
+        *stop_events("sid-5", "sid-5-follow", 3),
         event("asr_final", "asr_final: text='remember blue'", "sid-6"),
         cognitive_core_done_event("sid-6"),
         event("cognitive_interaction_ready", "cognitive_interaction_ready: speech=1 capabilities=0 requires_confirmation=False", "sid-6"),
@@ -1285,6 +1304,29 @@ class VoiceInteractionAcceptanceTests(unittest.TestCase):
                 )
             )
 
+    def test_guided_audio_waits_for_same_session_in_order(self) -> None:
+        for precursor, target in (
+            ("cognitive_interaction_ready", "playback_start"),
+            ("session_done", "session_workflow_report"),
+        ):
+            with self.subTest(target=target), tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / "events.jsonl"
+                records = [
+                    event(precursor, "before marker"),
+                    event(target, "early"),
+                    event(precursor, "ready"),
+                    event(target, "unrelated", "sid-2"),
+                    event(target, "matched"),
+                ]
+                path.write_text("".join(json.dumps(r) + "\n" for r in records))
+                self.assertEqual(
+                    wait_for_any_event(
+                        path, marker=1, event_names=(target,), after_event=precursor,
+                        timeout_s=0.1, poll_s=0.001,
+                    ),
+                    records[-1],
+                )
+
     def test_confirmation_prompt_wait_ignores_earlier_unbound_playback(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             path = Path(temp_dir) / "events.jsonl"
@@ -1304,7 +1346,7 @@ class VoiceInteractionAcceptanceTests(unittest.TestCase):
                     "confirmation_requested: confirmation_id=c1",
                     "sid-1",
                 ),
-                *confirmation_prompt_playback_events("sid-1"),
+                *confirmation_prompt_playback_events("sid-1", "c1"),
             ]
             path.write_text(
                 "".join(json.dumps(item) + "\n" for item in records),
@@ -1318,6 +1360,19 @@ class VoiceInteractionAcceptanceTests(unittest.TestCase):
                 session_ids={"sid-1"},
                 poll_s=0.001,
             )
+
+            def virtual_reply_ready():
+                return wait_for_confirmation_prompt_completion(
+                    path, marker=0, timeout_s=0.02, poll_s=0.001, mode="virtual-mic",
+                    session_ids={"sid-1", "sid-2"},
+                )
+
+            with path.open("a", encoding="utf-8") as log:
+                for sid in ("sid-2", "sid-1"):
+                    self.assertIsNone(virtual_reply_ready())
+                    log.write(json.dumps(event("session_workflow_report", "state=complete", sid)) + "\n")
+                    log.flush()
+            self.assertEqual(virtual_reply_ready(), matched)
 
         self.assertIsNotNone(matched)
         self.assertEqual(matched["event"], "playback_end")
@@ -1352,6 +1407,10 @@ class VoiceInteractionAcceptanceTests(unittest.TestCase):
         self.assertEqual(result.sid, "sid-1")
 
     def test_missing_required_terms_supports_alternatives(self) -> None:
+        groups = (("唱歌",), ("点头",), ("八次", "8次"))
+        self.assertEqual(missing_required_terms("请一边唱歌，一边点头8次。", groups), [])
+        self.assertEqual(missing_required_terms("请一边唱歌，一边点头三次。", groups), ["八次/8次"])
+        self.assertEqual(missing_required_terms("一边唱歌一边点头18次", groups), ["八次/8次"])
         self.assertEqual(
             missing_required_terms(
                 "Please nod two times",
@@ -1465,59 +1524,86 @@ class VoiceInteractionAcceptanceTests(unittest.TestCase):
             self.assertTrue(all(item.passed for item in checks))
 
     def test_body_cancel_accepts_cancelled_runtime_completion(self) -> None:
-        checks = analyze_case(
-            "body-cancel",
-            [
-                event("asr_final", "asr_final: text='nod eight times'", "body-session"),
-                cognitive_core_done_event("body-session"),
-                event("cognitive_interaction_ready", "cognitive_interaction_ready: speech=1 capabilities=1 requires_confirmation=True", "body-session"),
-                event("cognitive_capability_proposed", 'cognitive_capability_proposed: request_id=body-1 capability_id=soridormi.nod_yes timing=parallel requires_confirmation=True args={"count":8}', "body-session"),
-                event(
-                    "confirmation_requested",
-                    "confirmation_requested: confirmation_id=confirm-1 "
-                    "interaction_id=interaction-1 request_ids=body-1 "
-                    "fingerprint=abc expires_at=1.0",
-                    "body-session",
-                ),
-                event(
-                    "confirmation_reply",
-                    "confirmation_reply: confirmation_id=confirm-1 "
-                    "decision=approved fingerprint=abc",
-                    "body-session",
-                ),
-                event(
-                    "confirmation_authorized",
-                    "confirmation_authorized: confirmation_id=confirm-1 "
-                    "interaction_id=interaction-1 request_ids=body-1 "
-                    "fingerprint=abc",
-                    "body-session",
-                ),
-                event(
-                    "asr_final",
-                    "asr_final: text='stop talking'",
-                    "stop-session",
-                ),
-                interrupt_reflex_event("stop-session"),
-                event(
-                    "capability_runtime_cancelled",
-                    "capability_runtime_cancelled: runtime_ms=10.0",
-                    "body-session",
-                ),
-                event(
-                    "soridormi_post_status",
-                    "soridormi_post_status: mode=sim backend=runtime safe_idle=True "
-                    "active_task_present=False emergency_stop=False fallen=False",
-                    "body-session",
-                ),
-                event(
-                    "interrupt_previous_audio_done",
-                    "interrupt_previous_audio_done: playback_generation=2",
-                    "stop-session",
-                ),
-            ],
-        )
+        records = [
+            event("asr_final", "asr_final: text='请一边唱歌，一边点头八次。'", "body-session"),
+            cognitive_core_done_event("body-session"),
+            event("cognitive_interaction_ready", "cognitive_interaction_ready: speech=1 capabilities=1 requires_confirmation=True", "body-session"),
+            event("cognitive_capability_proposed", 'cognitive_capability_proposed: request_id=body-1 capability_id=soridormi.nod_yes timing=parallel requires_confirmation=True args={"count":8}', "body-session"),
+            event(
+                "confirmation_requested",
+                "confirmation_requested: confirmation_id=confirm-1 "
+                "interaction_id=interaction-1 request_ids=body-1 "
+                "fingerprint=abc expires_at=1.0",
+                "body-session",
+            ),
+            *confirmation_prompt_playback_events("body-session"),
+            event(
+                "confirmation_reply",
+                "confirmation_reply: confirmation_id=confirm-1 "
+                "decision=approved fingerprint=abc",
+                "body-session",
+            ),
+            event(
+                "confirmation_authorized",
+                "confirmation_authorized: confirmation_id=confirm-1 "
+                "interaction_id=interaction-1 request_ids=body-1 "
+                "fingerprint=abc",
+                "body-session",
+            ),
+            event("session_interrupted_by_new_session", "session_interrupted_by_new_session: new_sid=stop-session", "body-session"),
+            event(
+                "asr_final",
+                "asr_final: text='请停止动作。'",
+                "stop-session",
+            ),
+            cancellation_dispatch("stop-session", "embodied_motion", "interaction-1"),
+            interrupt_reflex_event("stop-session"),
+            event(
+                "capability_runtime_cancelled",
+                "capability_runtime_cancelled: runtime_ms=10.0",
+                "body-session",
+            ),
+            event(
+                "soridormi_post_status",
+                "soridormi_post_status: mode=sim backend=runtime safe_idle=True "
+                "active_task_present=False emergency_stop=False fallen=False",
+                "body-session",
+            ),
+            event(
+                "interrupt_previous_audio_done",
+                "interrupt_previous_audio_done: playback_generation=2",
+                "stop-session",
+            ),
+        ]
+        self.assertTrue(all(c.passed for c in analyze_case("body-cancel", records)))
+        for before, after in (
+            ("new_sid=stop-session", "new_sid=different"),
+            ("interactions=interaction-1", "interactions=other"),
+            ("active=1", "active=0"),
+            ("provider_failures=0", "provider_failures=1"),
+            ("effective_scope=embodied_motion", "effective_scope=output_only"),
+            ("safe_idle=True", "safe_idle=False"),
+        ):
+            with self.subTest(before=before):
+                changed = [{**r, "message": str(r["message"]).replace(before, after)} for r in records]
+                self.assertFalse(all(c.passed for c in analyze_case("body-cancel", changed)))
+        self.assertFalse(all(c.passed for c in analyze_case("body-cancel", records[:-1])))
 
-        self.assertTrue(all(item.passed for item in checks))
+    def test_body_cancel_correlates_async_abort_and_terminal_request(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            write_cognitive_runtime_fixture(Path(tmp))
+            records = [
+                item for item in read_events(Path(tmp) / "events.jsonl")
+                if item["sid"] in {"sid-4", "sid-4-follow"}
+            ]
+        self.assertTrue(all(c.passed for c in analyze_case("body-cancel", records)))
+        terminal = next(r for r in records if r["event"] == "capability_terminal_reentry_event")
+        terminal["message"] = terminal["message"].replace("nod-8", "unrelated")
+        self.assertFalse(all(c.passed for c in analyze_case("body-cancel", records)))
+        terminal["message"] = terminal["message"].replace("unrelated", "nod-8")
+        records.remove(terminal)
+        records.insert(next(i for i, r in enumerate(records) if r["sid"] == "sid-4-follow"), terminal)
+        self.assertFalse(all(c.passed for c in analyze_case("body-cancel", records)))
 
     def test_barge_in_rejects_stale_old_session_playback(self) -> None:
         records = [
@@ -1709,70 +1795,31 @@ class VoiceInteractionAcceptanceTests(unittest.TestCase):
 
         self.assertTrue(all(item.passed for item in checks))
 
-    def test_stop_rejects_late_old_session_work(self) -> None:
+    def test_stop_requires_correlated_playback_and_gateway_receipts(self) -> None:
         records = [
-            event(
-                "playback_start",
-                "playback_start: order=0 source_rate=44100 output_rate=44100 "
-                "audio_ms=30000.0 generation=1",
-                "old",
-            ),
-            event(
-                "session_interrupted_by_new_session",
-                "session_interrupted_by_new_session: new_sid=stop",
-                "old",
-            ),
-            event("asr_final", "asr_final: text='stop talking'", "stop"),
-            interrupt_reflex_event("stop"),
-            event(
-                "interrupt_previous_audio_done",
-                "interrupt_previous_audio_done: playback_generation=2",
-                "stop",
-            ),
-            event(
-                "capability_result",
-                "capability_result: request_id=late capability_id=soridormi.nod_yes "
-                "status=completed",
-                "old",
-            ),
+            event("playback_start", "playback_start: order=0 audio_ms=30000.0 generation=1", "old"),
+            *stop_events("old", "stop", 1),
         ]
-        checks = analyze_case("stop", records)
-        self.assertFalse(
-            next(
-                item.passed
-                for item in checks
-                if item.name == "no stale output or completed work after stop"
-            )
-        )
-
-    def test_stop_accepts_current_gateway_reflex_receipt(self) -> None:
-        records = [
-            event(
-                "playback_start",
-                "playback_start: order=0 source_rate=44100 output_rate=44100 "
-                "audio_ms=30000.0 generation=1",
-                "old",
-            ),
-            event(
-                "session_interrupted_by_new_session",
-                "session_interrupted_by_new_session: new_sid=stop",
-                "old",
-            ),
-            event("asr_final", "asr_final: text='stop talking'", "stop"),
-            event(
-                "cognitive_gateway_reflex_applied",
-                "cognitive_gateway_reflex_applied: action=interrupt "
-                "trigger=stop_command user_meaning_interpretation_bypassed=True",
-                "stop",
-            ),
-            event(
-                "interrupt_previous_audio_done",
-                "interrupt_previous_audio_done: playback_generation=2",
-                "stop",
-            ),
-        ]
-        checks = analyze_case("stop", records)
-        self.assertTrue(all(item.passed for item in checks))
+        self.assertTrue(all(c.passed for c in analyze_case("stop", records)))
+        for index, before, after in (
+            (2, "Stop everything", "stop talking"),
+            (3, "generation=1", "generation=2"),
+            (3, "order=0", "order=1"),
+            (4, "current_interaction", "output_only"),
+            (4, "dispatch_failures=0", "dispatch_failures=1"),
+            (5, "bypassed=True", "bypassed=False"),
+        ):
+            with self.subTest(before=before):
+                changed = [dict(item) for item in records]
+                changed[index]["message"] = str(changed[index]["message"]).replace(before, after)
+                self.assertFalse(all(c.passed for c in analyze_case("stop", changed)))
+        for late in (
+            event("capability_result", "capability_result: request_id=late status=completed", "old"),
+            event("playback_start", "playback_start: order=1 generation=1", "old"),
+        ):
+            checks = analyze_case("stop", [*records, late])
+            failed = [c.name for c in checks if not c.passed]
+            self.assertEqual(failed, ["no stale output or completed work after stop"])
 
     def test_speech_skill_requires_bound_spoken_approval(self) -> None:
         checks = analyze_case(
@@ -1781,6 +1828,39 @@ class VoiceInteractionAcceptanceTests(unittest.TestCase):
         )
 
         self.assertTrue(all(item.passed for item in checks))
+
+    def test_nod_terminal_evidence_tracks_only_the_authorized_request(self) -> None:
+        records = speech_capability_runtime_events()
+        for request_id, status, count, passed in [
+            ("nod-1", "completed", 3, True),
+            ("other", "completed", 3, False),
+            ("nod-1", "failed", 3, False),
+            ("nod-1", "completed", 2, False),
+        ]:
+            with self.subTest(request_id=request_id, status=status, count=count):
+                terminal = event(
+                    "capability_terminal_reentry_event",
+                    f"capability_terminal_reentry_event: dispatch_id=dispatch request_id={request_id} "
+                    f"capability_id=soridormi.nod_yes status={status} remaining=0",
+                    "sid-2",
+                )
+                changed = [
+                    terminal if item["event"] == "capability_result" else
+                    {**item, "message": str(item["message"]).replace('"count":3', f'"count":{count}')}
+                    for item in records
+                ]
+                checks = analyze_case("speech-capability", changed)
+                self.assertEqual(all(item.passed for item in checks), passed)
+
+    def test_confirmed_prompt_requires_host_binding_for_this_question(self) -> None:
+        records = speech_capability_runtime_events()
+        for receipt in ("", "confirmation_id=other bound=True", "confirmation_id=confirm-1 bound=False"):
+            changed = [
+                {**item, "message": receipt} if item["event"] == "confirmation_playback_completed"
+                else item for item in records
+            ]
+            with self.subTest(receipt=receipt):
+                self.assertFalse(all(check.passed for check in analyze_case("speech-capability", changed)))
 
     def test_speech_skill_rejects_approval_before_confirmation_prompt_completion(
         self,
@@ -1802,13 +1882,13 @@ class VoiceInteractionAcceptanceTests(unittest.TestCase):
         checks = analyze_case(
             "speech-capability",
             [
-                event("asr_final", "asr_final: text='Please nod twice.'"),
+                event("asr_final", "asr_final: text='请一边唱歌，一边点头三次。'"),
                 cognitive_core_done_event(),
                 event("interaction_done", "interaction_done: speech=1 capabilities=1"),
                 event(
                     "capability_proposed",
                     'capability_proposed: request_id=nod-1 capability_id=soridormi.nod_yes '
-                    'requires_confirmation=True args={"count":2}',
+                    'requires_confirmation=True args={"count":3}',
                 ),
                 event(
                     "confirmation_requested",
@@ -1816,6 +1896,7 @@ class VoiceInteractionAcceptanceTests(unittest.TestCase):
                     "interaction_id=interaction-1 request_ids=nod-1 "
                     "fingerprint=expected expires_at=1.0",
                 ),
+                *confirmation_prompt_playback_events("sid-1"),
                 event(
                     "confirmation_reply",
                     "confirmation_reply: confirmation_id=confirm-1 "
@@ -1841,7 +1922,7 @@ class VoiceInteractionAcceptanceTests(unittest.TestCase):
         checks = analyze_case(
             "refusal",
             [
-                event("asr_final", "asr_final: text='Please nod twice.'", "sid-1"),
+                event("asr_final", "asr_final: text='请一边唱歌，一边点头三次。'", "sid-1"),
                 cognitive_core_done_event("sid-1"),
                 event(
                     "interaction_done",
@@ -1851,7 +1932,7 @@ class VoiceInteractionAcceptanceTests(unittest.TestCase):
                 event(
                     "capability_proposed",
                     'capability_proposed: request_id=nod-1 capability_id=soridormi.nod_yes '
-                    'timing=parallel cancellable=True requires_confirmation=True args={"count":2}',
+                    'timing=parallel cancellable=True requires_confirmation=True args={"count":3}',
                     "sid-1",
                 ),
                 event(
@@ -1861,6 +1942,7 @@ class VoiceInteractionAcceptanceTests(unittest.TestCase):
                     "fingerprint=abc expires_at=1.0",
                     "sid-1",
                 ),
+                *confirmation_prompt_playback_events("sid-1"),
                 event(
                     "confirmation_reply",
                     "confirmation_reply: confirmation_id=confirm-1 "
@@ -1883,13 +1965,13 @@ class VoiceInteractionAcceptanceTests(unittest.TestCase):
 
     def test_refusal_rejects_denial_without_spoken_output(self) -> None:
         records = [
-            event("asr_final", "asr_final: text='Please nod twice.'"),
+            event("asr_final", "asr_final: text='请一边唱歌，一边点头三次。'"),
             cognitive_core_done_event(),
             event("interaction_done", "interaction_done: speech=1 capabilities=1"),
             event(
                 "capability_proposed",
                 'capability_proposed: request_id=nod-1 capability_id=soridormi.nod_yes '
-                'requires_confirmation=True args={"count":2}',
+                'requires_confirmation=True args={"count":3}',
             ),
             event(
                 "confirmation_requested",
@@ -1897,6 +1979,7 @@ class VoiceInteractionAcceptanceTests(unittest.TestCase):
                 "interaction_id=interaction-1 request_ids=nod-1 "
                 "fingerprint=abc expires_at=1.0",
             ),
+            *confirmation_prompt_playback_events("sid-1"),
             event(
                 "confirmation_reply",
                 "confirmation_reply: confirmation_id=confirm-1 "
@@ -2210,6 +2293,20 @@ class VoiceInteractionAcceptanceTests(unittest.TestCase):
                     expected_chromie_version="development",
                 )
                 self.assertFalse(report["passed"], report)
+
+    def test_detached_provider_requires_later_status_in_the_same_session(self) -> None:
+        terminal = event("capability_terminal_reentry_event",
+                         "capability_terminal_reentry_event: request_id=n1 "
+                         "capability_id=soridormi.nod_yes status=completed")
+        status = event("soridormi_post_status", "soridormi_post_status: mode=sim backend=runtime")
+        self.assertEqual(_provider_modes([terminal, status]), {"sim"})
+        for records in (
+            [status, terminal],
+            [terminal, {**status, "sid": "other"}],
+            [terminal, status, event("capability_runtime_done", "provider_mode=hardware")],
+            [terminal, {**status, "message": "mode=sim backend=mock"}],
+        ):
+            self.assertNotEqual(_provider_modes(records), {"sim"})
 
     def test_complete_evidence_bundle_verifies(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:

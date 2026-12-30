@@ -13,9 +13,13 @@
     "version": "0.7.1",
     "served_models": {
       "chromie-gemma4-12b": {
-        "artifact": "models/gemma-local/gemma-4-12b-it-fp8.basalt",
+        "artifact": "models/gemma-local/gemma-4-12b-it-fp8-assistant.basalt",
+        "source_model_id": "google/gemma-4-12B-it",
+        "revision": "707f0a3b8a3c7ad586ed01e27eafbad8a27dd0f7",
+        "assistant_model_id": "google/gemma-4-12B-it-assistant",
+        "assistant_revision": "3b0b0a4a3b31b5556516329227fb55f275c23c9f",
         "quantization": "fp8",
-        "sha256": "21a5db46db60e5c0c4a7bdaf6963ecc3d5f7b5cf3507b02fa18a567307125b25"
+        "sha256": "5e1549ce0c3d353c05eb233f3fb08a5d41a7fccd61d0de9b09c70446cea333ad"
       }
     }
   },

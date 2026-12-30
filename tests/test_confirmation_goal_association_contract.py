@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import unittest
 from types import MethodType
 
@@ -91,3 +92,21 @@ class ConfirmationGoalAssociationContractTests(unittest.IsolatedAsyncioTestCase)
         prompt = build_association_prompt(request, [])
         self.assertIn(pending.prompt, prompt)
         self.assertIn("goal-1", prompt)
+        self.assertEqual(json.loads(prompt.rsplit("Current reply (quoted JSON): ", 1)[1]), request.text)
+        ordinary = request.model_copy(update={"context": {}})
+        self.assertNotIn("Current reply (quoted JSON): ", build_association_prompt(ordinary, []))
+        prior = {"goal_id": "goal-1", "responsibility_status": "open", "work_status": "cancelled"}
+        # The pending reply still binds the offered request. Only a subsequent
+        # ordinary turn should compare a new request with cancelled work.
+        self.assertNotIn("已取消的工作", build_association_prompt(request, [prior]))
+        later = ordinary.model_copy(update={
+            "text": "Please wave four times.",
+            "history": [{"role": "user", "text": "No, thanks."}],
+            "responsibilities": [
+                request.responsibilities[0].model_copy(update={"outcome": "Wave four times."}),
+            ],
+        })
+        fresh = build_association_prompt(later, [prior])
+        self.assertIn("已取消的工作", fresh)
+        self.assertIn("Wave four times.", fresh)
+        self.assertNotIn("已取消的工作", build_association_prompt(later, [dict(prior, work_status="active")]))

@@ -264,6 +264,35 @@ def activity(name, args, sources):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("padded", [False, True])
+async def test_completion_report_follows_its_only_declared_effect(padded):
+    request = request_for("Wave and let me know when you are done.")
+    entries = [capability(name, {}) for name in ("wave", "stand")]
+    report = {"role": "complete_response", "activity_id": "report",
+              "source_responsibility_refs": ["r1"], "timing": "ordered_with_work",
+              "rationale": "Report completion only after the wave."}
+    steps = [activity("wave", {}, {}), report]
+    if padded:
+        steps.append(activity("stand", {}, {}))
+    model = Model([{"ability_needs": [need("wave", "test.wave", True, "Wave a hand.")],
+                    **work(steps)}])
+    frames = [frame async for frame in PlannerResolver(model, Catalog(entries)).stream_advance(request)]
+    assert len(model.packets) == len(frames) == 1
+    prompt, _ = model.packets[0]
+    reminder = prompt.split("Trusted source facts JSON:", 1)[1]
+    outcome = reminder.split("Current assignment (quoted outcome): ", 1)[1].splitlines()[0]
+    assert json.loads(outcome) == request.responsibilities[0].outcome
+    if padded:
+        assert isinstance(frames[0], FastPlannerStreamFailure)
+        assert "test.stand" in str(frames[0])
+    else:
+        assert isinstance(frames[0], FastPlannerStreamTerminal)
+        wave, completion = frames[0].advance.activities
+        assert wave.capability_id == "test.wave"
+        assert completion.role == "complete_response" and completion.timing == "sequential"
+
+
+@pytest.mark.asyncio
 async def test_compound_intent_becomes_three_grounded_activities_and_one_goal():
     request = request_for(EPISODES[0])
     entries = [

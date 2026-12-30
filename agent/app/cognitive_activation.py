@@ -85,6 +85,12 @@ class CognitiveActivationResolver:
     ) -> CognitiveActivationDecision:
         request = request.model_copy(deep=True)
         schema = self.response_schema(request)
+        evidence_notice = (
+            "\n请对照原委托，逐项核查哪些结果已经有证据。执行成功只说明动作做完了，不能证明已经把结果告诉了对方。"
+            "如果对方要求事后告知或索取信息，而这里还没有答复已交付的证据，请选择 planner 来处理新证据。"
+            "仅要求执行动作且已做完时无需再规划。"
+            if request.trigger == "post_execution" and "planner" in request.allowed_authorities else ""
+        )
         prompt = (
             "Trusted activation packet JSON:\n"
             + json.dumps(
@@ -93,7 +99,7 @@ class CognitiveActivationResolver:
                 sort_keys=True,
                 separators=(",", ":"),
             )
-            + "\nReturn the cognitive activation decision only."
+            + evidence_notice + "\nReturn the cognitive activation decision only."
         )
         raw = await self.model.generate(
             prompt,

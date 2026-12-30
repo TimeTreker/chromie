@@ -16,9 +16,9 @@ services:
     command:
       - |
         export LD_LIBRARY_PATH="/lib13:$$LD_LIBRARY_PATH"
-        exec /basalt/bin/basalt serve /models/gemma-4-12b-it-fp8.basalt \
+        exec /basalt/bin/basalt serve /models/gemma-4-12b-it-fp8-assistant.basalt \
           --python /opt/sglang/bin/python --host 0.0.0.0 --port 8080 \
-          --allowed-host chromie-llm --alias chromie-gemma4-12b --max-context 65536 --max-running 2 --reasoning-effort none
+          --allowed-host chromie-llm --alias chromie-gemma4-12b --max-context 65536 --max-running 2 --reasoning-effort none --spec 7
     environment:
       CHROMIE_ACTIVE_PROFILE: ${CHROMIE_ACTIVE_PROFILE:?CHROMIE_ACTIVE_PROFILE must be generated}
       CHROMIE_RUNTIME_ENV_FINGERPRINT: ${CHROMIE_RUNTIME_ENV_FINGERPRINT:?CHROMIE_RUNTIME_ENV_FINGERPRINT must be generated}

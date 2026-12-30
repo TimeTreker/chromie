@@ -842,6 +842,10 @@ class OrchestratorTtsAlignmentTests(unittest.IsolatedAsyncioTestCase):
             ["awaiting_confirmation", "awaiting_confirmation"],
         )
         self.assertEqual(await _play_confirmation(assistant, launched[0][0], "sid-confirm"), 1)
+        assistant.cognitive_runtime = Mock()
+        assistant.cognitive_runtime.start_state_interaction = AsyncMock()
+        assistant.get_http_session = AsyncMock(return_value=object())
+        assistant.build_context = Mock(return_value={})
         self.assertTrue(await assistant._handle_confirmation_reply(
             "no", "reply", turn_envelope=_admitted_reply(assistant, "no"),
         ))
@@ -859,10 +863,21 @@ class OrchestratorTtsAlignmentTests(unittest.IsolatedAsyncioTestCase):
             ],
             ["cancelled", "cancelled"],
         )
-        # Denial is an authorization state transition, not a second Host-authored
-        # conversational response. The only launched response is the original
-        # Planner-authored confirmation prompt.
+        # Only the question went through the Host launch path. SC receives a
+        # closed result on the reply turn, without executable requests.
         self.assertEqual(len(launched), 1)
+        assistant.cognitive_runtime.start_state_interaction.assert_awaited_once()
+        event = assistant.cognitive_runtime.start_state_interaction.call_args.kwargs
+        self.assertEqual(event["work_request"].sid, "reply")
+        self.assertEqual(event["trigger"], "work_state")
+        self.assertEqual(event["source_refs"], [pending.confirmation_id])
+        need, = event["communication_needs"]
+        self.assertEqual(set(need.source_goal_ids), {"goal-walk", "goal-blink"})
+        self.assertEqual(need.reference_id, pending.confirmation_id)
+        self.assertEqual((need.owner, need.kind), ("runtime", "result"))
+        self.assertEqual(need.facts["confirmation_decision"], "denied")
+        self.assertEqual(need.facts["declined_capabilities"], ["soridormi.walk_forward", "soridormi.blink_eyes"])
+        self.assertIsNone(assistant.confirmation_dialogue.pending)
 
     async def test_multi_goal_confirmation_approval_schedules_all_scoped_goals(self) -> None:
         assistant = bare_voice_assistant()

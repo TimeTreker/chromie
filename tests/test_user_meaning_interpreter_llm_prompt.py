@@ -359,10 +359,14 @@ class UserMeaningInterpreterPromptTests(unittest.TestCase):
             **quiet.model_dump(), "admission": "reflex_and_admit",
             "reflex": ReflexFilter().evaluate(quiet.normalized_input.text),
         })
-        muted = UserMeaningInterpretationRequest(text=quiet.normalized_input.text, turn_envelope=quiet)
+        muted = UserMeaningInterpretationRequest(
+            text=quiet.normalized_input.text, turn_envelope=quiet,
+            context={"history": [{"role": "assistant", "text": "要我先介绍一下吗？"}]},
+        )
         protected = render(muted)
         self.assertIn("Protective control already applied", protected)
         self.assertNotIn("independent current fact", protected)
+        self.assertNotIn("本轮完整请求", protected)
         self.assertIn(quiet.received_at.isoformat(), protected)
 
     def test_admitted_source_and_token_spans_precede_background_as_one_block(self):
@@ -624,6 +628,39 @@ class UserMeaningInterpreterPromptTests(unittest.TestCase):
         self.assertIn('"output_mode":"speech"', user_text)
         self.assertIn('"original_text":"Yes, please."', user_text)
         self.assertEqual(len(payload["messages"]), 2)
+
+    def test_new_compound_request_keeps_its_scope_after_a_narrower_offer(self) -> None:
+        text = "Please play music and wave four times."
+        offer = "Would you like only the wave?"
+        render = self._interpreter().build_interpretation_user_prompt
+        first = UserMeaningInterpretationRequest(text=text)
+        self.assertNotIn("本轮完整请求", render(first))
+        prompt = render(UserMeaningInterpretationRequest(
+            text=text, context={"history": [{"role": "assistant", "text": offer}]},
+        ))
+        self.assertEqual(json.loads(prompt.splitlines()[2])["original_text"], text)
+        self.assertEqual(prompt.count(text), 1)
+        self.assertLess(prompt.index(offer), prompt.index("本轮完整请求"))
+        self.assertIn("省略", prompt)
+
+    def test_answered_offer_stays_in_history_without_becoming_the_current_proposal(self) -> None:
+        offer = "Shall I wave instead?"
+        history = [
+            {"role": "assistant", "text": offer},
+            {"role": "user", "text": "Yes, please."},
+        ]
+        render = self._interpreter().build_interpretation_user_prompt
+        def with_history(turns):
+            return render(UserMeaningInterpretationRequest(
+                text="Please play music and wave four times.", context={"history": turns},
+            ))
+
+        answered = with_history(history)
+        self.assertEqual(answered.count(offer), 1)
+        self.assertLess(answered.index(offer), answered.index("Yes, please."))
+        # Suppressed input was never an accepted reply.
+        ignored = dict(history[-1], metadata={"cognitive_gateway_admission": "suppress"})
+        self.assertEqual(with_history([history[0], ignored]), with_history(history[:1]))
 
     def test_primary_prompt_does_not_expose_runtime_sid(self) -> None:
         payload = self._interpreter().build_interpretation_payload(

@@ -11,16 +11,10 @@ The current focus remains Goal-driven single-authority architecture.
 
 | Axis | Current evidence |
 | --- | --- |
-| Implementation | The streaming grammar constrains exact Work. Classifying speech as an external ability remains a model failure. Host joins scoped Planner answers to the source execution and SC playback in [either order](../tests/test_planner_staged_progress.py). [Direct reporting](../tests/test_terminal_evidence_reaches_social_cognition.py) retains the original Need. Host binds formal spoken approval to a completed question and a later admitted reply. Context scopes observations and recall to the turn, speaker and audience. [Optional hybrid retrieval](MEMORY_EXTRACTION.md#hybrid-retrieval) reuses unchanged batches. UMI receives source before background. The streaming Planner sees recent dialogue beside assigned outcomes. SC pairs questions with current receipts. [Offline tools](../scripts/finetuning/README.md) provide opt-in Gemma 4 training and evaluation. |
-| Automatic verification | The local gate passed 177 benchmarks, 4,764 main tests, 1,215 subtests and 20 legacy Agent tests with six skips and three warnings. Level A passed 45/45. All 6,000 frozen workflows met offline expectations. See [Planner checks and limits](../HANDOFF.md#planner-decision-verification) and [confirmation verification](../HANDOFF.md#spoken-confirmation-verification). Previously Soridormi passed 212 focused checks. Its full suite had 884 passes, six skips and one Dockerfile assertion failure reproduced on clean `a49a87f`. |
-| Target validation | [Native MuJoCo evaluation](../HANDOFF.md#native-result-on-the-retained-source) closed the forecast Goal in both runs. Two of seven focused cases passed review. The aggregate stopped at 11 with active gaze turning. Eight automatic passes yielded six reviewed passes. The other 274 are unknown. [Local CPU retrieval](../HANDOFF.md#retrieval-evidence) measures ranking and cache equivalence only. Earlier Agent `52ab186c6012` passed 15/21 focused cases and 195/285 in isolated simulation. Reference `149a361c79b6` passed 211/285. Hard failures rose from 13 to 20. The [23-request interpretation comparison](ACCELERATOR_LATENCY_EVIDENCE.md#gemma-4-12b-on-basalt-for-primary-interpretation) is separate. |
-| Deployment state | The combined source uses one two-slot Basalt service on RTX 5090 and lexical Memory by default. No deployment, training, physical voice proof, default target qualification or release. See the [handoff](../HANDOFF.md#current-snapshot). |
-
-The last full simulator run lost 36 strict passes and gained 20. Ten of the losses
-were hard failures. Both the focused and full run preserved the intended
-speaker record in all 20 follow-up inputs for 269–272. Case 271 still
-overpromised. In 274 both answers declined supervision and both missed
-value review. Only the focused answer suggested adult help.
+| Implementation | The [streaming Planner](GOAL_DRIVEN_COGNITIVE_ARCHITECTURE.md#decision-order-within-one-streaming-planner-invocation) considers selected effects, dependencies, alternatives and ordered reports. Interpretation preserves explicit new requests after earlier offers. Goal Association distinguishes cancelled work and bound replies. The Host revokes [attention](SOCIAL_ATTENTION_BEHAVIOR_DOMAIN.md#ending-attention-across-asynchronous-decisions), binds approval to delivered questions and routes explicit denial results to SC. SC owns wording and uses execution receipts for reports. |
+| Automatic verification | The canonical suite passed 4,799 main tests, 1,236 subtests, 177 benchmarks and 20 legacy tests with six skips and three warnings. Level A passed 45/45. [Focused tests](../HANDOFF.md#retained-change-and-verification) include stale decisions, delivery, refusal and cancellation. The earlier 6,000 offline workflows predate these changes. |
+| Target validation | [Isolated MuJoCo diagnostic](../HANDOFF.md#native-model-and-simulator-preflight) with software playback, 285/285 attempted, 255 automatic and 210 strict passes. All first seven passed. Thirteen hard failures remain. The first was case 48. Virtual microphone passed 7/7 automatically. The verifier still rejects the locally modified provider. Synthetic passed 5/6 attempted before an interpretation error blocked the story for the stop case. A separate synthetic run passed stop and follow-up (2/2). |
+| Deployment state | The RTX 5090 profile selects two-slot Basalt 0.7.1 with Gemma 4 12B FP8 and speculative depth 7. The test services are stopped. Provider edits are local. No clean paired qualification, physical microphone, speaker, robot or release claim. |
 
 ## Social Cognition migration
 
@@ -64,43 +58,29 @@ The [checkpoint](../DEVELOPMENT_CHECKPOINT.md) owns the active Issue and owner d
 Native model and isolated simulation checks are authorized. Physical audio
 and hardware remain paused.
 
-1. Reproduce the [safe-idle stop](../HANDOFF.md#native-result-on-the-retained-source)
-   with output-only control and concurrent listening attention. Verify
-   the prohibited SC act and task lifetime without weakening the stop.
-   Keep evidence-bound delivery tests in both orders. For Planner,
-   compare ordinary speech with missing abilities and selected actions
-   with open help. Preserve UMI and the single Planner decision. Use a
-   fresh deployment identity and all 285 scenarios. Review 7, 36, 57 and
-   the related controls together.
-   Check 15, 20, 43, 75, 89, 99, 106, 132 and 134 in the same run.
-   Preserve hard stops and keep all unrun cases unknown.
-2. Retain UMI planning omissions in 68 and 113, missed review in 282
-   and grouping in 271–272 as controls for the untested order change.
-   Focused runs acted before acceptance in 36 and 57. [Fixed outputs](../HANDOFF.md#planner-decision-verification)
-   still admit the premature action in 57 and the omission in 36.
-   Neither exercised formal confirmation. Compare accepted and undelivered offers,
-   direct requests, refusal and withdrawal. Revalidate the target and
-   recipient against a control with only unrelated scene changes. Check
-   actual effects and missing supervision review in 274. Preserve independent confirmation,
-   safety and privacy boundaries. Cases 82–83 stopped attention but the
-   spoken explanation contradicted the action.
-   When broader testing resumes, verify the six incompatible timing outcomes,
-   including valid multi-provider Work, and trace method eligibility from
-   the verified acquisition through the actual Planner input. Only four
-   of 36 lost cases had Evidence re-entry. Keep provider restrictions in
-   force and distinguish ordinary communication from missing abilities.
-3. Keep personal facts scoped to their speaker and acknowledgements within
-   the recorded facts. In 271 the acknowledgement included a guest. In 182
-   the initial reply reversed the speaker. Keep dated withdrawals and
-   consecutive corrections as controls. Measure answer support on nearby
-   subjects with missing attributes. Before any voice rollout, measure
-   timeout and interruption during cold lookup, eviction and speaker changes.
-   Multi-person use needs verified identities and a complete audience.
-4. Review all 20 hard failures including validation, Goal omission, response
-   truncation, speech delivery and synchronized start failures. Retain the
-   order of local checks, supervised voice proof and default target evidence.
-   The [inference roadmap](../ROADMAP.md#pluggable-inference-runtime)
-   tracks separate engine comparisons.
+1. Keep physical work paused. Investigate the bow executed without the
+   required music onset in 253 and the unsupported promise to supervise a
+   child in 274. Both passed automatic checks. Retain safety, silence,
+   refusal, permission and later independent action as controls. Check the
+   identity and request at each stage before changing any authority.
+2. Keep the failed synthetic story setup as a control. UMI duplicated
+   one request over the same span. Preserve rejection of duplicates and
+   rerun all seven together before claiming a full synthetic pass.
+   Reproduce the [first integrity failure](../HANDOFF.md#native-model-and-simulator-preflight)
+   and its counterpart in 124. Preserve the missing-target guard. Review
+   five Planner contract failures, three Goal omissions, two timeouts and
+   the HTTP 503. No isolated success clears a hard failure.
+3. Use the per-case judgments for the other omissions, premature actions,
+   memory, unsupported claims and response latency. Preserve the distinction
+   between first sound and a useful answer. Keep 2, 4, 7, 11 and 57 as
+   repaired controls. Rerun the complete frozen cohort on a newly bound
+   revision before any revision-level claim. Qualification stops at the
+   first integrity failure.
+4. Resolve the paired Soridormi provenance and provider test gap. Retain
+   the [local checks](../HANDOFF.md#resume-and-verify), supervised narrow
+   voice proof when authorized and default target evidence in order. The
+   [inference roadmap](../ROADMAP.md#pluggable-inference-runtime) tracks
+   separate engine comparisons.
 
 ## Evidence interpretation
 
