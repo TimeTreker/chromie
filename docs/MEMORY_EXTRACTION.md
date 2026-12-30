@@ -113,7 +113,9 @@ The [primary Reflection result](../agent/app/reflection.py) must include
 `actions` and `memory_candidates`. Explicit empty lists allow abstention.
 A summary alone cannot request a write. Practice feedback can support a
 local lesson with its examples and amendments. Assignment counts or provider
-status alone do not teach a convention. Reflection owns that distinction.
+status alone do not teach a convention. A quantity in the finding itself
+can be essential. Reflection retains the condition and result together,
+including any amendment, even when the enclosing check failed.
 
 For execution outcomes the [Reflection projection](../agent/app/reflection.py)
 omits the evaluator clock, Goal maintenance times and internal task handles.
@@ -127,16 +129,19 @@ request and evidence records are never edited.
 
 Ordered decoders receive the candidate fields before the actions. The
 required fields and validation rules are unchanged. A candidate without
-the corresponding action still invalidates the whole proposal. Three
-mixed Mandarin reports still caused inappropriate proposals in the
-[offline comparison](../HANDOFF.md#current-snapshot).
+the corresponding action still invalidates the whole proposal. In the
+[offline comparison](../HANDOFF.md#current-snapshot) three mixed Mandarin
+reports now yield empty proposals. One new English report still led
+to an unnecessary entry.
 
 The [Host](../orchestrator/runtime/goal_outcome_state.py) records the raw
 candidate count and counts distinct accepted Memory IDs in `memory_promoted`
 per Goal for the result. An accepted ID can already exist. For a direct
 question without pending work, Social Cognition can use the disclosed
 examples or acknowledge that a needed private rule is unknown. It owns
-the answer and the effect of a correction on the examples.
+the answer and the effect of a correction on the examples. The same
+tile lessons led to different answers when bookkeeping timestamps and
+source session IDs varied in the [isolated replay](../HANDOFF.md#current-snapshot).
 
 Durable preference and experience-fed memory still need consent, deletion, retention,
 and review rules before broad use.

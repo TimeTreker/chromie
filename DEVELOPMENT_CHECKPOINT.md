@@ -145,27 +145,26 @@ A temporary interest expiring as designed does not establish a lost
 choice. Retain a real episode before introducing Personal Deliberation.
 The two-subject review set has had no deliberation calls.
 
-Stage 2.1 remains open. The branch patch on `6f7b69de5` keeps the
-[Reflection change](agent/app/reflection.py) for offline evaluation.
-The Host still selects the opportunity, qualifies freshness and binds
-sources. Only the model projection omits administrative clocks and task
-handles. Within budget, it groups the relevant observations by evidence
-ID. Ordered decoders can propose content before the corresponding action.
-The same validators and Host determine what is accepted. No extra call,
-new authority, durable retention or deployment.
+Stage 2.1 remains open. The branch candidate on `0b52a3843` clarifies
+how [Reflection](agent/app/reflection.py) distinguishes assignments from
+numerical conditions in actual findings. The primary still owns the
+proposal. The Host owns source binding, disclosure, expiry and withdrawal.
+No new authority, model call, durable retention or deployment.
 
-The [offline checks](HANDOFF.md#current-snapshot) improved from 35/62
-to 59/62. All 36 useful lessons survived. Three Mandarin reports still
-led to a write even though they gave only task history and status. The
-eight linked exercises passed, including correction and withdrawal.
-The independent questions reproduced all 88 prior answers, including
-failures on refuted guesses and four earlier street corrections.
+The [offline comparison](HANDOFF.md#current-snapshot) improved from
+59/62 to 62/62 with all 36 useful lessons preserved. New subjects held at
+15/16. One English assignment history still became an entry. No tested
+Social Cognition change preserved the earlier correct answers. The retained
+path repeated all 88 answers and their limitations. Linked use fell from
+8/8 to 7/8 despite 16 valid lessons. Two Mandarin tile answers failed
+with the same learned content and different timestamps and session IDs.
 
-Next compare reports with and without a useful finding across topics and
-languages. Keep all affected and unaffected examples after correction.
-Require the same linked coverage. Separately check Social Cognition on
-direct support, inferred rules and contrary examples. Each existing
-owner must make its own decision in one primary result.
+Next isolate which administrative fields Social Cognition needs for
+direct answers. Compare fixed inputs with varied metadata before another
+prompt change. Preserve the complete authoritative snapshot for Host
+checks, provenance, meaningful time, ordering and disclosure. Recheck
+counterexamples, independent corrections, the new task histories and every
+linked exercise. The current result does not qualify the stage.
 
 Keep Goal-driven single-authority ownership, the 28 role budgets and the
 owner-approved memory lifecycle. Preserve the current interpretation of

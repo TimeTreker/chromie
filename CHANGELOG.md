@@ -5,6 +5,9 @@ remains available in Git history.
 
 ## Unreleased
 
+- Keep numerical findings while skipping three Mandarin assignment histories.
+  Reproduce changes in two linked answers when session metadata varies.
+
 - Stabilize Reflection inputs and preserve corrected lessons. In offline checks,
   unnecessary writes fell from 26 to three and all eight linked exercises passed.
 
