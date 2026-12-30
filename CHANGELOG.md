@@ -5,6 +5,9 @@ remains available in Git history.
 
 ## Unreleased
 
+- Stabilize Reflection inputs and preserve corrected lessons. In offline checks,
+  unnecessary writes fell from 26 to three and all eight linked exercises passed.
+
 - Cover four Reflection outcomes at the Host boundary. Reproduce an unwanted
   memory with changed evaluation times and record Stage 2.1 transfer failures.
 

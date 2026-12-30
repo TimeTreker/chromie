@@ -464,6 +464,143 @@ def test_reflection_prompt_surfaces_terminal_history_and_forbids_global_shortcut
     assert "trusted runtime, not this model, bounds their lifetime" in prompt
 
 
+@pytest.mark.parametrize("variable", ["evaluation", "maintenance", "task"])
+def test_reflection_ignores_bookkeeping_but_keeps_evidence_and_goal_history(variable):
+    opportunity = CognitiveOpportunity.create(
+        trigger="execution_outcome", goal_ids=["goal-arm"], evidence_refs=["outcome-a", "evidence-a"],
+        reason_codes=["provider_failed"], recommended_cognition="slow",
+    )
+    request = request_for(opportunity)
+    context = request.context
+    evidence = {
+        "evidence_id": "evidence-a",
+        "completion_qualification": {
+            "evaluated_at": "2026-01-01T01:00:00Z",
+            "status": "stale",
+            "reason_codes": ["evidence_expired"],
+        },
+        "observation": {"data": {
+            "evaluated_at": "inspection time", "updated_ms": 2184, "source_task_id": "reported by provider",
+        }},
+    }
+    context["execution_outcome_bundle"]["evidence"] = [evidence]
+    context["recent_goal_snapshots"] = [{"goal_id": "goal-old", "responsibility_status": "satisfied"}]
+    for snapshots in ("active_goal_snapshots", "recent_goal_snapshots"):
+        [goal] = context[snapshots]
+        goal.update(source_task_id="task-1", updated_ms=1701, metadata={"updated_ms": 1701.2, "plan_version": 3})
+
+    def render():
+        before = request.model_dump()
+        model = FakeOllama({"actions": [], "memory_candidates": []})
+        result = asyncio.run(ReflectionResolver(model).resolve(request))
+        assert model.calls == 1 and result.evidence_refs == opportunity.evidence_refs
+        assert request.model_dump() == before
+        return model.prompt
+
+    original = render()
+    if variable == "evaluation":
+        evidence["completion_qualification"]["evaluated_at"] = "2026-01-02T02:00:00Z"
+    else:
+        for snapshots in ("active_goal_snapshots", "recent_goal_snapshots"):
+            [goal] = context[snapshots]
+            if variable == "maintenance":
+                goal["updated_ms"] = 2701
+                goal["metadata"]["updated_ms"] = 2701.4
+            else:
+                goal["source_task_id"] = "task-2"
+    assert render() == original
+    assert all(value in original for value in (
+        "goal-old", "satisfied", "plan_version", "evidence_expired", "stale",
+        "inspection time", "2184", "reported by provider",
+    ))
+    evidence["observation"]["data"]["updated_ms"] = 3550
+    assert render() != original
+    evidence["observation"]["data"]["updated_ms"] = 2184
+    evidence["completion_qualification"]["status"] = "established"
+    assert render() != original
+
+
+def test_reflection_groups_only_qualified_observations_on_the_current_opportunity():
+    import json
+
+    from agent.app.reflection import ReflectionModelOutput
+
+    opportunity = CognitiveOpportunity.create(
+        trigger="execution_outcome", goal_ids=["goal-arm"],
+        evidence_refs=["outcome-a", "first", "second", "unavailable", "untrusted"],
+        reason_codes=["provider_failed"], recommended_cognition="slow",
+    )
+    request = request_for(opportunity)
+    bundle = request.context["execution_outcome_bundle"]
+    bundle["evidence"] = [
+        {
+            "evidence_id": key,
+            "observation": {
+                "schema_validated": key != "untrusted",
+                "status": "missing" if key == "unavailable" else "available",
+                "data": {"summary": f"original-{key}"},
+            },
+        }
+        for key in ("first", "other", "second", "unavailable", "untrusted")
+    ]
+    before = request.model_dump()
+    model = FakeOllama({"actions": ["correct_user"], "correction_text": "My estimate was wrong.", "memory_candidates": []})
+    result = asyncio.run(ReflectionResolver(model).resolve(request))
+    assert result.actions == ["correct_user"] and not result.memory_candidates
+    assert result.evidence_refs == opportunity.evidence_refs and before == request.model_dump()
+    [(_, options)] = model.prompts
+    schema = options["response_format"]
+    assert schema == ReflectionModelOutput.model_json_schema()
+    assert next(iter(schema["properties"])) == "memory_candidates"
+
+    rows = [json.loads(line) for line in model.prompt.splitlines() if line.startswith(("{", "["))]
+    [outcome] = [row for row in rows if isinstance(row, dict) and row.get("outcome_id") == "outcome-a"]
+    [readings] = [row for row in rows if isinstance(row, list) and row and "evidence_id" in row[0]]
+    assert [r["evidence_id"] for r in readings] == ["first", "second"]
+    by_id = {r["evidence_id"]: r["data"] for r in readings}
+    for row in outcome["evidence"]:
+        key = row["evidence_id"]
+        assert model.prompt.count(f"original-{key}") == 1
+        if key in by_id:
+            assert "data" not in row["observation"]
+            row["observation"]["data"] = by_id[key]
+    assert outcome == bundle
+
+
+def test_reflection_preserves_large_bound_observation_within_the_outcome_budget():
+    import json
+
+    opportunity = CognitiveOpportunity.create(
+        trigger="execution_outcome", goal_ids=["goal-arm"], evidence_refs=["outcome-a", "first"],
+        reason_codes=["provider_failed"], recommended_cognition="slow",
+    )
+    request = request_for(opportunity)
+    bundle = request.context["execution_outcome_bundle"]
+    data = {"content": ""}
+    bundle["evidence"] = [{
+        "evidence_id": "first",
+        "observation": {"schema_validated": True, "status": "available", "data": data},
+    }]
+    data["content"] = "X" * (9000 - len(json.dumps(bundle, separators=(",", ":"))))
+    model = FakeOllama({"actions": [], "memory_candidates": []})
+    asyncio.run(ReflectionResolver(model).resolve(request))
+    [line] = [line for line in model.prompt.splitlines() if data["content"] in line]
+    assert len(line) == 9000
+    assert json.loads(line) == bundle
+
+
+def test_reflection_keeps_provider_state_context_outside_execution_projection():
+    opportunity = CognitiveOpportunity.create(
+        trigger="provider_state", goal_ids=["goal-arm"], evidence_refs=["state-1"],
+        reason_codes=["provider_failed"], recommended_cognition="slow",
+    )
+    request = request_for(opportunity)
+    request.context["active_goal_snapshots"][0].update(source_task_id="original-task", updated_ms=847321)
+    model = FakeOllama({"actions": [], "memory_candidates": []})
+    asyncio.run(ReflectionResolver(model).resolve(request))
+    assert "original-task" in model.prompt and "847321" in model.prompt
+
+
 def test_reflection_actions_require_evidence_refs() -> None:
     import pytest
 

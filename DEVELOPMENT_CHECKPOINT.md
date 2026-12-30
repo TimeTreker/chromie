@@ -145,26 +145,27 @@ A temporary interest expiring as designed does not establish a lost
 choice. Retain a real episode before introducing Personal Deliberation.
 The two-subject review set has had no deliberation calls.
 
-Stage 2.1 remains open. The offline comparison on `404e6c253` retained
-four [Host tests](tests/test_reflection_host_handoff.py) and no prompt
-changes. A missing action invalidates the entire Reflection proposal.
-Those controls protect the write path. They cannot prevent a valid
-proposal from including irrelevant history. The best focused trials
-stopped all seven unnecessary writes but lost useful evidence twice.
+Stage 2.1 remains open. The branch patch on `6f7b69de5` keeps the
+[Reflection change](agent/app/reflection.py) for offline evaluation.
+The Host still selects the opportunity, qualifies freshness and binds
+sources. Only the model projection omits administrative clocks and task
+handles. Within budget, it groups the relevant observations by evidence
+ID. Ordered decoders can propose content before the corresponding action.
+The same validators and Host determine what is accepted. No extra call,
+new authority, durable retention or deployment.
 
-In a linked exercise Reflection copied a failed check and assignment
-history along with the correct rule. In one matched pair, changing only
-two evaluation times reproduced the difference. Test that irrelevant
-time and ID changes preserve the lesson across topics and languages.
-Keep meaningful order, freshness, provenance and withdrawal intact.
-Repeat linked exercises after controlling this first failure.
+The [offline checks](HANDOFF.md#current-snapshot) improved from 35/62
+to 59/62. All 36 useful lessons survived. Three Mandarin reports still
+led to a write even though they gave only task history and status. The
+eight linked exercises passed, including correction and withdrawal.
+The independent questions reproduced all 88 prior answers, including
+failures on refuted guesses and four earlier street corrections.
 
-Social Cognition improved from 38 to 48 complete answers out of 56 in
-one trial but lost two English cases. A Mandarin-only trial passed 47/56
-and fell from 28 to 25 on 32 earlier questions. Keep both sets, including
-refuted guesses. Require correct predictions and explanations consistent
-with all available evidence in the same answer. No second reviewer,
-choice authority or new retention is approved.
+Next compare reports with and without a useful finding across topics and
+languages. Keep all affected and unaffected examples after correction.
+Require the same linked coverage. Separately check Social Cognition on
+direct support, inferred rules and contrary examples. Each existing
+owner must make its own decision in one primary result.
 
 Keep Goal-driven single-authority ownership, the 28 role budgets and the
 owner-approved memory lifecycle. Preserve the current interpretation of

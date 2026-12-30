@@ -114,6 +114,23 @@ The [primary Reflection result](../agent/app/reflection.py) must include
 A summary alone cannot request a write. Practice feedback can support a
 local lesson with its examples and amendments. Assignment counts or provider
 status alone do not teach a convention. Reflection owns that distinction.
+
+For execution outcomes the [Reflection projection](../agent/app/reflection.py)
+omits the evaluator clock, Goal maintenance times and internal task handles.
+The Host already checked freshness and selected the Goal history. Ordered
+snapshots, Goal identity and versions, qualification decisions, provider
+times and original provenance remain intact. Within the outcome budget,
+validated available observations cited by this opportunity are shown once
+with their evidence IDs, next to the learning decision. If grouping would
+exceed the budget, the original bounded layout is used. The original
+request and evidence records are never edited.
+
+Ordered decoders receive the candidate fields before the actions. The
+required fields and validation rules are unchanged. A candidate without
+the corresponding action still invalidates the whole proposal. Three
+mixed Mandarin reports still caused inappropriate proposals in the
+[offline comparison](../HANDOFF.md#current-snapshot).
+
 The [Host](../orchestrator/runtime/goal_outcome_state.py) records the raw
 candidate count and counts distinct accepted Memory IDs in `memory_promoted`
 per Goal for the result. An accepted ID can already exist. For a direct

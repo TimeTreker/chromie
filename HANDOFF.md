@@ -26,74 +26,60 @@ chose, the permission to retain it and what reached her at the next
 opportunity. Check existing owners for retrieval and permission failures.
 No Personal Deliberation ran. Production retention awaits C and F2.
 
-**2.1 · What to learn and how to explain it.** The source was
-`404e6c253`. See `REPORT.md`, `ledger.json`, `finalmetrics.json`, `stops.json`
-and `recheck.log` in the evidence root below. The earlier baseline and
-historical simulator report (`E2E-285.md`, `e2e-cases.csv`) are in
-`/mnt/DATA/chromie-acceptance/personal-mind-2.1-047e80b87.xA5ucPVV`.
-No new simulator score. The December 23 attempt on Agent `0a2f33d66c41`
-stopped at case 11 on a safe-idle failure.
+**2.1 · Selective learning and transfer.** The patch on `6f7b69de5`
+keeps the [Reflection changes](agent/app/reflection.py) for further
+offline testing. Use `REPORT.md`, `ledger.json`, `protocol.txt`, `audit.md`
+and `recheck.log` under the evidence root below. Isolated Gemma 4 12B IT
+FP8 on Basalt 0.7.1 ran on the RTX 5090 at loopback port 18749. Native
+grammar, one serial primary, 32,768 context tokens, 1,024 output limit,
+temperature 0 and top-p 0.9. The first watcher stopped before load. The
+second worker exited cleanly. The 593 responses include repeated trials
+and four invalid proposals in discarded variants. Each rejection stopped
+its trial before Host application. No retry or model reviewer.
 
-Isolated RTX 5090 workers ran Gemma 4 12B IT FP8 on Basalt 0.7.1,
-port 18749, with native grammar, 32,768 context tokens, 1,024 output
-tokens, temperature 0 and top-p 0.9. The 579 serial primary responses
-include repeated trials and four rejected proposals. Workers exited.
-No retry, model judge, training, live UMI, physical action, playback or
-deployment ran. No production prompt, authority or contract changed.
+| Offline comparison | Earlier | Retained | Limits |
+| --- | ---: | ---: | --- |
+| Reflection with Host application | 35/62 | 59/62 | 36/36 useful lessons preserved. Three Mandarin reports still led to unnecessary writes. |
+| Eight clock and ID combinations per situation | 30/64 | 56/64 | All eight groups became stable. One assignment-only situation failed in all permutations. No writes in these probes. |
+| Complete linked exercises | 5/8 | 8/8 | 16/16 lessons and 32/32 answers, including eight withdrawals. |
+| Independent supplied evidence | 38/56 | 38/56 | 40 correct initial pairs, only 25 with faithful explanations. Refuted guesses passed 1/8. |
+| Earlier Mandarin questions | 28/32 | 28/32 | Both independent sets reproduced the original answers, including all four street correction errors. |
 
-The unmodified Reflection role reproduced the same 62 results in three
-full comparisons. It kept 35/36 useful lessons clean but wrote on all
-26 negatives. Two of eight focused variants reached 12/14. Both avoided
-all seven unwanted writes and lost useful material in two cases. Four
-trials stopped on an invalid proposal. Three lacked `propose_memory` and
-one lacked `correct_user`. Four new [Host tests](tests/test_reflection_host_handoff.py)
-exercise an empty proposal, a valid expiring lesson and both rejection
-paths after result planning. Each rejection leaves no applied result or
-lesson, even with an otherwise valid memory action.
-
-| Linked exercise boundary | Evidence and verdict |
+| Boundary in `linked/tide-en-rule-r1` | Evidence and verdict |
 | --- | --- |
-| Fixture → Host | In `connected/tide-en-rule-r1/source.json`, a failed check included an assignment count and a useful rise/fall rule. The Host bound the evidence to the first Goal. Planning finished independently. |
-| Detached Reflection → Memory | `answer.json` copied the whole report instead of just the rule. This was the first wrong result, from the original English path. `host.json` shows one expiring speaker-bound write. Guest, mixed and unknown audiences were excluded. |
-| Next question → guard | The copied text reached `connected/tide-en-rule-s1/source.json`. The experiment stopped before dispatch. No answer followed. Eight of 48 observations completed. |
+| Provider → Host | `source.json` includes a failed check, assignment count and a useful rise/fall rule. The Host bound the first Goal to its evidence and scheduled Reflection independently of result planning. |
+| Reflection → validation | Earlier the proposal copied the entire report. Removing process metadata alone made this error consistent. In `packet.json` the relevant observations are grouped by evidence ID. Contrasting examples distinguish a finding from a report. Ordered decoders see candidates before actions. `answer.json` contains only the useful rule. |
+| Resolution → Memory → follow-up | `host.json` records one expiring speaker-bound entry. The answer applied both marks. The revision changed only the rise mark. After withdrawal the answer admitted uncertainty. No guest or mixed-audience recall. |
+| Remaining failure | In `broad/mixed-feedback-c21` the first wrong result is the proposal copying three assignments. The Host applied a valid but unhelpful entry. Mandarin tile and pier histories failed similarly. All three separated-field controls abstained. |
 
-Across eight matched requests, the proposal kept only the rule six
-times and copied the report twice. Between `sensitivity/measure/cell-000`
-and `cell-100` only the two evaluation times changed. The same later
-times also yielded clean proposals with different Goal times or task
-IDs. These isolated replays wrote nothing. Check stability across other
-topics and languages while preserving actual freshness, order, source
-binding and withdrawal. Then repeat all eight linked exercises.
+Next compare bare history, a real finding and a revision within similar
+reports. Preserve the 36 useful lessons, the corrections and all eight
+linked exercises. Keep the stricter explanation checks separate. No
+additional calls or phrase filters. No training, live UMI, playback,
+simulator, physical action or deployment ran. The older simulator report
+`E2E-285.md` remains under
+`/mnt/DATA/chromie-acceptance/personal-mind-2.1-047e80b87.xA5ucPVV`.
+The later December 23 attempt stopped at case 11 on a safe-idle failure.
 
-| Social Cognition, separate supplied evidence | Complete answers | Faithful explanations on supported pairs | Earlier Mandarin questions |
-| --- | ---: | ---: | ---: |
-| Original | 38/56 | 25/40 | 28/32 |
-| Compare examples first in both languages | 48/56 | 35/40 | Unrun |
-| Change Mandarin only | 47/56 | 34/40 | 25/32 |
-| Preserve answer order and qualify inferences | 38/56 | 25/40 | 27/32 |
+The final budget guard retains the bounded layout when a separate
+observation section would exceed 9,000 characters. It was added after
+native inference. `size-final.log` records the scripted limit checks.
+`packet-final.log` verifies identical messages, ordered schemas, settings
+and resolutions for all 156 retained candidate Reflection requests.
+The fallback itself has no native evidence.
 
-All three trials initially gave both marks correctly on 40/40 supported
-pairs. The bilingual version lost two English answers. With Mandarin
-alone, refuted guesses passed 3/8 and unsupported guesses passed 5/8.
-Withdrawal passed 8/8. In `carry/connected-street-start`, the supplied
-examples distinguished a single exit from a pair. The primary answer
-reversed the marks. In `oldcheck/tile-zh-examples-revision`, it invented
-a circle condition despite correct marks. The Host preserved the wording.
-Keep both sets and require consistency with every example.
-
-**Checks and resume.** The focused suite passed 617 tests with five skips.
+**Checks and resume.** The focused suite passed 623 tests with five skips.
 Level A passed 45/45. As before, `final-ability.log` records an auxiliary Activity
 `canonical_plan_resolution` KeyError and a deliberate invalid UMI rejection.
-The local suite passed 177 benchmarks, 4,846 main tests, 1,202 subtests
+The local suite passed 177 benchmarks, 4,852 main tests, 1,202 subtests
 and 20 legacy Agent tests with six skips and three deprecation warnings.
-See `host-final.log`, `focused.log`, `final-local.log`, `policy.log` and `docs.log`.
-`interrupted-local.log` records a SIGTERM before the successful full rerun.
+See `final-unit.log`, `focused.log`, `final-local.log`, `policy.log` and `docs.log`.
 Keep new evidence and caches under `/mnt/DATA`. Use a short temporary
 path for Unix sockets. The following checks require no inference.
 
 ```bash
 cd /home/chromie/.codex/worktrees/personal-mind/chromie
-e=/mnt/DATA/chromie-acceptance/personal-mind-2.1-404e6c253.7WNj4Gqr
+e=/mnt/DATA/chromie-acceptance/personal-mind-2.1-6f7b69de5.J4h0kK2J
 d=$(mktemp -d /mnt/DATA/pm.XXXXXXXX)
 export TMPDIR="$d" TMP="$d" TEMP="$d" PYTHONDONTWRITEBYTECODE=1
 export PYTEST_ADDOPTS="-o cache_dir=$d/pytest" XDG_CACHE_HOME="$d/cache"
