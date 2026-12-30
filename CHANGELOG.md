@@ -5,6 +5,9 @@ remains available in Git history.
 
 ## Unreleased
 
+- Cover four Reflection outcomes at the Host boundary. Reproduce an unwanted
+  memory with changed evaluation times and record Stage 2.1 transfer failures.
+
 - Record 118 Stage 2.1 observations. Separate provider fields preserved useful
   lessons but left unwanted writes. Forty correct pairs had 25 sound explanations.
 

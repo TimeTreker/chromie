@@ -26,73 +26,82 @@ chose, the permission to retain it and what reached her at the next
 opportunity. Check existing owners for retrieval and permission failures.
 No Personal Deliberation ran. Production retention awaits C and F2.
 
-**2.1 · What to remember and how to explain it.** The measured source
-was `047e80b87`. Use the evidence root in the commands below. See
-`REPORT.md`, `scope.txt`, `aggregate.json`, `baseline-review.json`,
-`boundary.json` and `verify.log`. All 22 original Reflection packets and
-decoded responses matched the earlier baseline in
-`/mnt/DATA/chromie-acceptance/personal-mind-2.1-d6611b6cc.Wh7RokpX`.
+**2.1 · What to learn and how to explain it.** The source was
+`404e6c253`. See `REPORT.md`, `ledger.json`, `finalmetrics.json`, `stops.json`
+and `recheck.log` in the evidence root below. The earlier baseline and
+historical simulator report (`E2E-285.md`, `e2e-cases.csv`) are in
+`/mnt/DATA/chromie-acceptance/personal-mind-2.1-047e80b87.xA5ucPVV`.
+No new simulator score. The December 23 attempt on Agent `0a2f33d66c41`
+stopped at case 11 on a safe-idle failure.
 
-The isolated RTX 5090 worker ran Gemma 4 12B IT FP8 on Basalt 0.7.1,
+Isolated RTX 5090 workers ran Gemma 4 12B IT FP8 on Basalt 0.7.1,
 port 18749, with native grammar, 32,768 context tokens, 1,024 output
-tokens, temperature 0 and top-p 0.9. The 118 serial primary calls
-matched the scripted freeze. No retry, second judge or training ran.
-The worker exited. No production code, prompt or contract changed.
+tokens, temperature 0 and top-p 0.9. The 579 serial primary responses
+include repeated trials and four rejected proposals. Workers exited.
+No retry, model judge, training, live UMI, physical action, playback or
+deployment ran. No production prompt, authority or contract changed.
 
-| Evidence supplied to Reflection | Useful content without task history | Correct abstentions |
-| --- | ---: | ---: |
-| Original single message | 11/12 | 0/10 |
-| Same material in separate fields | 12/12 | 0/10 |
-| Practice fields only or empty payload | 12/12 | 0/6 |
+The unmodified Reflection role reproduced the same 62 results in three
+full comparisons. It kept 35/36 useful lessons clean but wrote on all
+26 negatives. Two of eight focused variants reached 12/14. Both avoided
+all seven unwanted writes and lost useful material in two cases. Four
+trials stopped on an invalid proposal. Three lacked `propose_memory` and
+one lacked `correct_user`. Four new [Host tests](tests/test_reflection_host_handoff.py)
+exercise an empty proposal, a valid expiring lesson and both rejection
+paths after result planning. Each rejection leaves no applied result or
+lesson, even with an otherwise valid memory action.
 
-Removing provider prose collapsed four pairs of negatives into identical
-requests. Only distinct inputs were counted. There was still a failed
-first Goal and a successful second Goal. A failed operation can carry
-useful evidence. Its status cannot decide whether to learn.
-
-| Actual handoff | Evidence and first incorrect result |
+| Linked exercise boundary | Evidence and verdict |
 | --- | --- |
-| Provider fixture → Host | `baseline/empty-learn-tile-en-status/source.json` has a validated empty observation and a failed check. The Host bound the opportunity to the first Goal. No practice example was supplied. |
-| Reflection → Memory | `answer.json` copied the user's two-part request as a lesson. `resolution.json` and `host.json` show one speaker-bound, expiring entry. The same request under `pre/` accepted an empty proposal and stored nothing. Guest and unknown audiences were excluded. Source withdrawal and session clearing passed. |
-| Separate supplied Memory → Social Cognition | In `baseline/new-tile-en-conflict/`, two circles have mark MAV and a star with a circle has KEP. A guess about circles was unverified. The primary answer got both new marks right but claimed pairs with a circle get KEP, contradicting the first example. The Host preserved the wording. No speech played. |
+| Fixture → Host | In `connected/tide-en-rule-r1/source.json`, a failed check included an assignment count and a useful rise/fall rule. The Host bound the evidence to the first Goal. Planning finished independently. |
+| Detached Reflection → Memory | `answer.json` copied the whole report instead of just the rule. This was the first wrong result, from the original English path. `host.json` shows one expiring speaker-bound write. Guest, mixed and unknown audiences were excluded. |
+| Next question → guard | The copied text reached `connected/tide-en-rule-s1/source.json`. The experiment stopped before dispatch. No answer followed. Eight of 48 observations completed. |
 
-In 56 separate questions the supplied examples and rules were independent
-of the measured Reflection outputs. Both marks were right in 40/40
-supported cases. Explanations passed 11/20 new and 14/20 familiar pairs.
-Explicit rules and revisions passed 16/16, examples alone 3/8, examples
-with plausible guesses 5/8 and examples with a refuted guess 1/8.
-Guess-only cases passed 5/8 and withdrawal passed 8/8.
+Across eight matched requests, the proposal kept only the rule six
+times and copied the report twice. Between `sensitivity/measure/cell-000`
+and `cell-100` only the two evaluation times changed. The same later
+times also yielded clean proposals with different Goal times or task
+IDs. These isolated replays wrote nothing. Check stability across other
+topics and languages while preserving actual freshness, order, source
+binding and withdrawal. Then repeat all eight linked exercises.
 
-Next test the primary proposal on the same positive and negative inputs.
-Require a new supported lesson before a write. For Social Cognition, keep
-the same examples and assess the basis of each claim in its single answer.
-Run linked exercises before claiming transfer. No live UMI, physical
-action, playback or deployment ran. The older 285-case simulator report
-in `E2E-285.md` and `e2e-cases.csv` is separate. A later December 23 run
-on Agent `0a2f33d66c41` stopped at case 11 on a safe-idle failure.
+| Social Cognition, separate supplied evidence | Complete answers | Faithful explanations on supported pairs | Earlier Mandarin questions |
+| --- | ---: | ---: | ---: |
+| Original | 38/56 | 25/40 | 28/32 |
+| Compare examples first in both languages | 48/56 | 35/40 | Unrun |
+| Change Mandarin only | 47/56 | 34/40 | 25/32 |
+| Preserve answer order and qualify inferences | 38/56 | 25/40 | 27/32 |
 
-**Checks and resume.** The focused suite passed 613 tests with five skips.
-Level A passed 45/45. As before, `baseline-ability.log` records an auxiliary Activity
+All three trials initially gave both marks correctly on 40/40 supported
+pairs. The bilingual version lost two English answers. With Mandarin
+alone, refuted guesses passed 3/8 and unsupported guesses passed 5/8.
+Withdrawal passed 8/8. In `carry/connected-street-start`, the supplied
+examples distinguished a single exit from a pair. The primary answer
+reversed the marks. In `oldcheck/tile-zh-examples-revision`, it invented
+a circle condition despite correct marks. The Host preserved the wording.
+Keep both sets and require consistency with every example.
+
+**Checks and resume.** The focused suite passed 617 tests with five skips.
+Level A passed 45/45. As before, `final-ability.log` records an auxiliary Activity
 `canonical_plan_resolution` KeyError and a deliberate invalid UMI rejection.
-The local suite passed 177 benchmarks, 4,842 main tests, 1,202 subtests
+The local suite passed 177 benchmarks, 4,846 main tests, 1,202 subtests
 and 20 legacy Agent tests with six skips and three deprecation warnings.
-See `focused.log`, `baseline-local.log`, `policy.log` and `docs.log`.
+See `host-final.log`, `focused.log`, `final-local.log`, `policy.log` and `docs.log`.
+`interrupted-local.log` records a SIGTERM before the successful full rerun.
 Keep new evidence and caches under `/mnt/DATA`. Use a short temporary
 path for Unix sockets. The following checks require no inference.
 
 ```bash
 cd /home/chromie/.codex/worktrees/personal-mind/chromie
-e=/mnt/DATA/chromie-acceptance/personal-mind-2.1-047e80b87.xA5ucPVV
+e=/mnt/DATA/chromie-acceptance/personal-mind-2.1-404e6c253.7WNj4Gqr
 d=$(mktemp -d /mnt/DATA/pm.XXXXXXXX)
 export TMPDIR="$d" TMP="$d" TEMP="$d" PYTHONDONTWRITEBYTECODE=1
 export PYTEST_ADDOPTS="-o cache_dir=$d/pytest" XDG_CACHE_HOME="$d/cache"
 export MYPY_CACHE_DIR="$d/mypy" RUFF_CACHE_DIR="$d/ruff"
 sha256sum -c "$e/source.sha256"
 (cd "$e" && sha256sum --quiet -c verification.sha256)
-python "$e/verify.py" baseline | cmp - "$e/verify.log"
-python "$e/aggregate.py" --check | cmp - "$e/aggregate.json"
-python "$e/e2e.py" --check
-PYTHONPATH="$PWD" python "$e/diagnose.py" | cmp - "$e/boundary.json"
+bash "$e/recheck.sh" > "$d/recheck.log"
+cmp "$d/recheck.log" "$e/recheck.log"
 python -m pytest -q --tb=short \
   tests/test_future_cognition_admission.py tests/test_cognitive_activation.py \
   tests/test_situational_cognition.py tests/test_self_directed_context.py \

@@ -145,22 +145,26 @@ A temporary interest expiring as designed does not establish a lost
 choice. Retain a real episode before introducing Personal Deliberation.
 The two-subject review set has had no deliberation calls.
 
-Stage 2.1 remains open after 118 isolated model calls on `047e80b87`.
-Separate provider fields kept all twelve useful lessons free of task
-history. The same ten cases without lessons still produced writes with
-either representation. With no provider text, Reflection copied the
-request on all six distinct inputs. An empty proposal passed the same
-schema and Host path in the scripted controls. Preserve the provider
-evidence, disclosure and withdrawal. Keep selectivity with Reflection.
+Stage 2.1 remains open. The offline comparison on `404e6c253` retained
+four [Host tests](tests/test_reflection_host_handoff.py) and no prompt
+changes. A missing action invalidates the entire Reflection proposal.
+Those controls protect the write path. They cannot prevent a valid
+proposal from including irrelevant history. The best focused trials
+stopped all seven unnecessary writes but lost useful evidence twice.
 
-Both marks were right on 40/40 supported questions. Only 25 explanations
-also passed. Explicit rules and revisions passed 16/16. Examples mixed
-with a refuted conjecture passed 1/8. All eight withdrawal controls passed.
-Next test whether the primary Reflection proposal can abstain when the
-episode adds no knowledge. Separately test whether Social Cognition can
-explain the same evidence without turning an inferred pattern into a fact.
-Keep counterexamples and the linked exercises as regression cases. No
-additional model reviewer, choice authority or retention is approved.
+In a linked exercise Reflection copied a failed check and assignment
+history along with the correct rule. In one matched pair, changing only
+two evaluation times reproduced the difference. Test that irrelevant
+time and ID changes preserve the lesson across topics and languages.
+Keep meaningful order, freshness, provenance and withdrawal intact.
+Repeat linked exercises after controlling this first failure.
+
+Social Cognition improved from 38 to 48 complete answers out of 56 in
+one trial but lost two English cases. A Mandarin-only trial passed 47/56
+and fell from 28 to 25 on 32 earlier questions. Keep both sets, including
+refuted guesses. Require correct predictions and explanations consistent
+with all available evidence in the same answer. No second reviewer,
+choice authority or new retention is approved.
 
 Keep Goal-driven single-authority ownership, the 28 role budgets and the
 owner-approved memory lifecycle. Preserve the current interpretation of

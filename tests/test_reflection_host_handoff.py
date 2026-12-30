@@ -101,6 +101,67 @@ def test_ready_result_precedes_blocked_reflection_and_mind_crosses_real_request(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("proposal", ["none", "lesson", "missing_action", "unrequested_correction"])
+async def test_reflection_applies_only_a_complete_proposal_after_result_planning(proposal):
+    """A candidate alone cannot authorize a write. Invalid advice rejects the whole reply."""
+    from pydantic import ValidationError
+    from tests.model_fakes import FakeOllama
+
+    host, sid, response, execution, *_, planner_calls, ordering = episode()
+    state = host.conversation_state
+    state.speaker_person_refs = ["person:owner"]
+    lesson = "For this exercise, matching pairs use blue and different pairs use green."
+    report = "Check failed." if proposal == "none" else f"Check failed. {lesson}"
+    execution.results[0].output = {"user_summary": report}
+    raw: dict[str, object] = {
+        "actions": ["propose_memory"] if proposal in ("lesson", "unrequested_correction") else [],
+        "memory_candidates": [] if proposal == "none" else [{"text": lesson}],
+    }
+    if proposal == "unrequested_correction":
+        raw.update(actions=["propose_memory", "clarify"], correction_text="I will use this convention.")
+    model = FakeOllama(raw)
+    rejected = []
+
+    async def reflect(session, *, request, **kwargs):
+        ordering.append("reflection_started")
+        try:
+            return await ReflectionResolver(model).resolve(request)
+        except ValidationError as exc:
+            rejected.extend(error["msg"] for error in exc.errors())
+            raise
+
+    host.agent_client.resolve_reflection = reflect
+    result = await host._close_cognitive_execution(
+        response=response, execution=execution, session_id=sid, generation=4, provider_status=None,
+    )
+    await asyncio.wait_for(asyncio.gather(*host.active_cognitive_runtime_tasks), 2)
+
+    assert result == "planner_reentry_unavailable"
+    assert ordering == ["planner_started", "planner_finished", "reflection_started"]
+    assert model.calls == len(planner_calls) == 1
+    assert (lesson in model.prompt) == (proposal != "none")
+    entries = [entry for entry in state._memory_store.entries() if entry.kind == "experience"]
+    if proposal in ("missing_action", "unrequested_correction"):
+        [reason] = rejected
+        required = "propose_memory" if proposal == "missing_action" else "correct_user"
+        assert required in reason
+        assert "reflection_resolutions" not in response.metadata
+        assert "reflection_state_results" not in response.metadata
+        assert not entries
+        return
+
+    assert not rejected
+    [applied] = response.metadata["reflection_state_results"]
+    assert applied["goal_id"] == "goal-first"
+    assert applied["memory_promoted"] == len(entries) == int(proposal == "lesson")
+    if entries:
+        [entry] = entries
+        assert entry.text == lesson
+        assert entry.audience_refs == ["person:owner"]
+        assert entry.persistence_policy == "ephemeral" and entry.expires_ms
+
+
+@pytest.mark.asyncio
 async def test_result_planning_cannot_rebind_reflection_to_a_new_speaker():
     host, sid, response, execution, _, release, _, requests, *_ = episode()
     state = host.conversation_state
